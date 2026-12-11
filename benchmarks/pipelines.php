@@ -1,0 +1,91 @@
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__).'/vendor/autoload.php';
+
+use Anneal\Compiler\Compiler;
+use Anneal\Configuration;
+use Anneal\Generated\PipelinePlans;
+use Anneal\Project;
+use Anneal\Support\Filesystem;
+use Illuminate\Container\Container;
+use Illuminate\Pipeline\Pipeline;
+use PipelineBenchmark\Stage;
+
+$measuring = ($argv[1] ?? '') === 'measure';
+$stock = $measuring ? ($argv[4] ?? '') === 'stock' : in_array('--stock-helpers', $argv, true);
+$root = $measuring ? $argv[2] : sys_get_temp_dir().'/anneal-pipeline-benchmark-'.bin2hex(random_bytes(6));
+if (! $measuring) {
+    mkdir($root, 0700);
+}
+$root = realpath($root);
+try {
+    if (! $measuring) {
+        Filesystem::write($root.'/app/Stage.php', '<?php namespace PipelineBenchmark; class Stage { public function handle($value, $next, $amount = 1) { return $next($value + $amount); } }');
+        Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if ($class === \'PipelineBenchmark\\\\Stage\') { require_once __DIR__.\'/../app/Stage.php\'; } });');
+        $config = new Configuration($root, passes: ['pipelines'], intrinsics: $stock ? ['framework.stock-helpers'] : []);
+        Project::load($config, false);
+        (new Compiler)->run($config);
+        $command = [PHP_BINARY];
+        foreach (['opcache.enable_cli', 'opcache.jit', 'opcache.jit_buffer_size'] as $option) {
+            $command = [...$command, '-d', $option.'='.ini_get($option)];
+        }
+        foreach (['native', 'compiled'] as $mode) {
+            $process = proc_open([...$command, '-d', 'opcache.file_update_protection=0', __FILE__, 'measure', $root, $mode, $stock ? 'stock' : 'guarded'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            $output = stream_get_contents($pipes[1]);
+            $error = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            if (proc_close($process) !== 0) {
+                throw new RuntimeException('Pipeline benchmark child failed: '.$error);
+            }
+            echo $output;
+        }
+    } else {
+        require $root.'/vendor/autoload.php';
+        $mode = $argv[3];
+        if ($mode === 'compiled') {
+            require $root.'/.anneal/autoload.php';
+        }
+        $container = new Container;
+        $objects = array_fill(0, 3, new Stage);
+        $classes = array_fill(0, 3, Stage::class.':2');
+        $cases = ['objects' => [Pipeline::class, $objects, 4],
+            'container strings' => [Pipeline::class, $classes, 7],
+            'routing objects' => [Illuminate\Routing\Pipeline::class, $objects, 4]];
+        $samples = [];
+        foreach ($cases as $name => [$pipeline, $pipes, $expected]) {
+            for ($i = 0; $i < 512; $i++) {
+                (new $pipeline($container))->send(1)->through($pipes)->thenReturn();
+            }
+        }
+        if ($mode === 'compiled' && ((new ReflectionClass(Pipeline::class))->getFileName() !== $root.'/.anneal/framework/Pipeline.php'
+            || (PipelinePlans::$accepted[Stage::class] ?? null) !== true)) {
+            throw new RuntimeException('Pipeline fast path was not activated.');
+        }
+        for ($round = 0; $round < 9; $round++) {
+            foreach ($round % 2 ? array_reverse($cases, true) : $cases as $name => [$pipeline, $pipes, $expected]) {
+                $start = hrtime(true);
+                for ($i = 0; $i < 20000; $i++) {
+                    $result = (new $pipeline($container))->send(1)->through($pipes)->thenReturn();
+                }
+                $samples[$name][] = (hrtime(true) - $start) / 20000;
+                if ($result !== $expected) {
+                    throw new RuntimeException('Timed pipeline result changed.');
+                }
+            }
+        }
+        $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
+        echo 'PHP '.PHP_VERSION.'; OPcache '.(($status['opcache_enabled'] ?? false) ? 'on' : 'off').'; JIT '.(($status['jit']['on'] ?? false) ? 'on' : 'off')."\n";
+        echo $mode.($stock ? '; explicit stock helper contract' : '; guarded helpers')."; three middleware stages; 9 rounds x 20,000 pipelines; startup and I/O excluded.\n";
+        foreach ($samples as $name => $values) {
+            sort($values);
+            printf("%-28s %8.1f ns/pipeline\n", $name, $values[4]);
+        }
+    }
+} finally {
+    if (! $measuring) {
+        Filesystem::remove($root);
+    }
+}

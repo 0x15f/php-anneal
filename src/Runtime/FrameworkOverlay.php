@@ -28,10 +28,20 @@ final class FrameworkOverlay
     }
 
     /** Called inside a generated pure-declaration file, immediately before its conditional class. */
-    public static function prepare(string $class, array $original, array $traits, array $expected): bool
+    public static function prepare(string $class, array $original, array $traits, array $expected, array $interfaces = []): bool
     {
         foreach ($traits as $trait) {
             if (! trait_exists($trait) || ! DefinitionPlan::accepts($trait, $expected)) {
+                $source = self::source($original);
+                DefinitionPlan::framework($source, $source);
+                require_once $source;
+
+                return false;
+            }
+        }
+        // PHP binds direct traits in source order before direct interfaces for parentless classes.
+        foreach ($interfaces as $interface) {
+            if (! interface_exists($interface) || ! DefinitionPlan::accepts($interface, $expected)) {
                 $source = self::source($original);
                 DefinitionPlan::framework($source, $source);
                 require_once $source;

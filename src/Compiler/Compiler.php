@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 47;
+    public const FORMAT = 48;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -42,6 +42,10 @@ final class Compiler
         if (in_array('release.immutable', $config->intrinsics, true)) {
             $diagnostics[] = new Diagnostic('release', 'compiled', 'release.immutable',
                 'Explicit immutable filesystem contract: verify at deployment; generated activation skips file fingerprint scans.');
+        }
+        $stockHelpers = in_array('framework.stock-helpers', $config->intrinsics, true);
+        if ($stockHelpers) {
+            $diagnostics[] = new Diagnostic('framework', 'compiled', 'framework.stock-helpers', 'Explicit contract: owned SDK helper namespaces remain stock for the process lifetime; calls target global helpers directly.');
         }
         $generated = [];
         $metadata = $application === null ? ['classes' => [], 'registrations' => []] : ApplicationMetadata::capture($application);
@@ -179,10 +183,17 @@ final class Compiler
         $scoped = in_array('data.scope', $config->intrinsics, true);
         $frameworkOverlays = ['map' => [], 'files' => []];
         if ($scoped) {
-            $frameworkOverlays = ScopedSerializer::generate($serializerPlans, $config->root);
+            $frameworkOverlays = ScopedSerializer::generate($serializerPlans, $config->root, $stockHelpers);
             $generated += $frameworkOverlays['files'];
         } else {
             $generated += NativeSerializerPass::generate($serializerPlans, $config->root);
+        }
+        if (in_array('pipelines', $config->passes, true)) {
+            $pipeline = new PipelineCompiler;
+            $pipelineFiles = $pipeline->compile($classes, $config->root, $stockHelpers);
+            $frameworkOverlays['map'] += $pipelineFiles['map'];
+            $generated += $pipelineFiles['files'];
+            $diagnostics = [...$diagnostics, ...$pipeline->diagnostics];
         }
         if ($helperDefinitions !== []) {
             $generated['HelperGuards.php'] = HelperPass::generate($helperDefinitions);
@@ -234,7 +245,7 @@ final class Compiler
         ] : null;
         $controllerDefinition = in_array('controllers', $config->passes, true)
             ? Definition::of(new \ReflectionClass('Illuminate\\Routing\\ControllerDispatcher'), $config->root) : [];
-        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true), $release, $origins, $sourcePlans, $controllerDefinition, $bodies['map'], $helperDefinitions !== [], $serializerPlans !== [], $frameworkOverlays['map']);
+        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true), $release, $origins, $sourcePlans, $controllerDefinition, $bodies['map'], $helperDefinitions !== [], $serializerPlans !== [], $frameworkOverlays['map'], $scoped);
         $generated['.gitignore'] = "*\n";
         usort($diagnostics, static fn (Diagnostic $a, Diagnostic $b) => [$a->file, $a->line, $a->pass, $a->symbol] <=> [$b->file, $b->line, $b->pass, $b->symbol]);
         $inputs = array_map(static fn ($source) => hash('sha256', $source), $files);
@@ -283,7 +294,7 @@ final class Compiler
             'Illuminate\\Database\\Eloquent\\Model', 'Illuminate\\Database\\Eloquent\\Concerns\\HasAttributes',
             'Illuminate\\Database\\DatabaseManager', 'Illuminate\\Cache\\CacheManager',
             'Illuminate\\Routing\\ControllerDispatcher', 'Illuminate\\Routing\\ResolvesRouteDependencies',
-            'Illuminate\\Support\\Facades\\Facade', 'Spatie\\LaravelData\\Data',
+            'Illuminate\\Support\\Facades\\Facade', 'Illuminate\\Pipeline\\Pipeline', 'Illuminate\\Routing\\Pipeline', 'Spatie\\LaravelData\\Data',
             'Spatie\\LaravelData\\Concerns\\TransformableData', 'Spatie\\LaravelData\\Concerns\\ContextableData',
             'Spatie\\LaravelData\\Concerns\\AppendableData', 'Spatie\\LaravelData\\Resolvers\\TransformedDataResolver'] as $class) {
             if (class_exists($class) || trait_exists($class)) {
@@ -296,7 +307,7 @@ final class Compiler
         return ['hashes' => $hashes, 'sources' => $sources];
     }
 
-    private function autoload(array $map, bool $container, bool $methods, bool $controllers, ?array $release, array $origins, array $sourcePlans, array $controllerDefinition, array $bodyTraits, bool $helpers, bool $serializers, array $frameworkOverlays): string
+    private function autoload(array $map, bool $container, bool $methods, bool $controllers, ?array $release, array $origins, array $sourcePlans, array $controllerDefinition, array $bodyTraits, bool $helpers, bool $serializers, array $frameworkOverlays, bool $scopedSerializers): string
     {
         return "<?php\n\n// Require before application classes are loaded. Runtime services remain dynamic.\n".
             ($release === null ? '\\Anneal\\Runtime\\Artifact::activate(__DIR__, autoloadFramework: '.($frameworkOverlays === [] ? 'true' : 'false').');'
@@ -307,8 +318,10 @@ final class Compiler
             '        throw new \\RuntimeException(\'Generated application must load before original application classes.\');'."\n    }\n}\n".
             '\\Anneal\\Runtime\\DefinitionPlan::sources('.var_export($origins, true).', __DIR__, \\Anneal\\Generated\\PROJECT_ROOT);'."\n".
             '\\Anneal\\Runtime\\DefinitionPlan::compilerTraits('.var_export($bodyTraits, true).', __DIR__);'."\n".
-            ($frameworkOverlays !== [] ? '\\Anneal\\Runtime\\FrameworkOverlay::install('.var_export($frameworkOverlays, true).', __DIR__);'."\n".'require_once __DIR__.\'/SerializerPlans.php\';'."\n" : '').
-            ($serializers && $frameworkOverlays === [] ? 'require_once __DIR__.\'/SerializerPlans.php\'; require_once __DIR__.\'/SerializerTransform.php\'; require_once __DIR__.\'/SerializerExecute.php\'; require_once __DIR__.\'/SerializerFields.php\';'."\n" : '').
+            ($frameworkOverlays !== [] ? '\\Anneal\\Runtime\\FrameworkOverlay::install('.var_export($frameworkOverlays, true).', __DIR__);'."\n" : '').
+            ($serializers && $scopedSerializers ? 'require_once __DIR__.\'/SerializerPlans.php\';'."\n" : '').
+            (isset($frameworkOverlays['Illuminate\\Pipeline\\Pipeline']) ? 'require_once __DIR__.\'/PipelinePlans.php\';'."\n" : '').
+            ($serializers && ! $scopedSerializers ? 'require_once __DIR__.\'/SerializerPlans.php\'; require_once __DIR__.\'/SerializerTransform.php\'; require_once __DIR__.\'/SerializerExecute.php\'; require_once __DIR__.\'/SerializerFields.php\';'."\n" : '').
             ($helpers ? 'require_once __DIR__.\'/HelperGuards.php\';'."\n" : '').
             'require_once __DIR__.\'/Facades.php\';'."\n".
             'require_once __DIR__.\'/EloquentDispatch.php\';'."\n".

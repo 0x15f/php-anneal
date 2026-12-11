@@ -27,6 +27,7 @@ use Spatie\LaravelData\Transformers\Transformer;
 $measuring = ($argv[1] ?? '') === 'measure';
 $scope = $measuring ? ($argv[3] ?? '') === 'data.scope' : in_array('--scope', $argv, true);
 $nativePlan = $scope || ($measuring ? ($argv[3] ?? '') === 'data.native' : in_array('--native', $argv, true));
+$stock = $measuring ? ($argv[5] ?? '') === 'stock' : in_array('--stock-helpers', $argv, true);
 $baseline = $measuring && ($argv[4] ?? '') === 'baseline';
 $contract = $scope ? 'data.scope' : ($nativePlan ? 'data.native' : 'data.plain');
 $root = $measuring ? $argv[2] : sys_get_temp_dir().'/anneal-serializer-benchmark-'.bin2hex(random_bytes(6));
@@ -45,7 +46,7 @@ SOURCE;
         Filesystem::write($root.'/Native.php', '<?php namespace SerializerBenchmarkNative; '.$classes);
         Filesystem::write($root.'/app/Types.php', '<?php namespace SerializerBenchmarkCompiled; '.$classes);
         Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if (str_starts_with($class, \'SerializerBenchmarkCompiled\\\\\')) { require_once __DIR__.\'/../app/Types.php\'; } });');
-        $config = new Configuration($root, passes: ['serializers'], intrinsics: [$contract]);
+        $config = new Configuration($root, passes: ['serializers'], intrinsics: [$contract, ...($stock ? ['framework.stock-helpers'] : [])]);
         Project::load($config, false);
         (new Compiler)->run($config);
         $command = [PHP_BINARY];
@@ -53,7 +54,7 @@ SOURCE;
             $command = [...$command, '-d', $option.'='.ini_get($option)];
         }
         foreach ($scope ? ['baseline', 'compiled'] : ['compiled'] as $mode) {
-            $process = proc_open([...$command, '-d', 'opcache.file_update_protection=0', __FILE__, 'measure', $root, $contract, $mode], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            $process = proc_open([...$command, '-d', 'opcache.file_update_protection=0', __FILE__, 'measure', $root, $contract, $mode, $stock ? 'stock' : 'guarded'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
             $output = stream_get_contents($pipes[1]);
             $error = stream_get_contents($pipes[2]);
             fclose($pipes[1]);
@@ -140,7 +141,7 @@ SOURCE;
         }
         $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
         echo 'PHP '.PHP_VERSION.'; OPcache '.(($status['opcache_enabled'] ?? false) ? 'on' : 'off').'; JIT '.(($status['jit']['on'] ?? false) ? 'on' : 'off')."\n";
-        echo $contract."; warm DTO serialization, 9 rounds x 20,000 calls. Startup excluded; no I/O.\n";
+        echo $contract.($stock ? '; explicit stock helper contract' : '; guarded helpers')."; warm DTO serialization, 9 rounds x 20,000 calls. Startup excluded; no I/O.\n";
         foreach ($samples as $name => $values) {
             sort($values);
             printf("%-28s %8.1f ns/op\n", $name, $values[4]);

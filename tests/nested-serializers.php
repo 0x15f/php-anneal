@@ -25,6 +25,7 @@ function nativeSerializerChild(string $script, string $mode, bool $ignoreArgumen
 }
 
 $scope = in_array('--scope', $argv, true);
+$stock = in_array('--stock-helpers', $argv, true);
 $root = sys_get_temp_dir().'/anneal-native-data-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
@@ -79,7 +80,7 @@ class Contextual extends \Spatie\LaravelData\Data {
 }
 SOURCE);
     Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if (str_starts_with($class, \'NativeDataFixture\\\\\')) { require_once __DIR__.\'/../app/Types.php\'; } });');
-    $config = new Configuration($root, passes: ['serializers'], intrinsics: [$scope ? 'data.scope' : 'data.native']);
+    $config = new Configuration($root, passes: ['serializers'], intrinsics: [$scope ? 'data.scope' : 'data.native', ...($stock ? ['framework.stock-helpers'] : [])]);
     Project::load($config, false);
     $manifest = (new Compiler)->run($config);
     foreach ([['data.plain', 'data.native'], ['data.plain', 'data.scope'], ['data.native', 'data.scope']] as $contracts) {
@@ -101,12 +102,14 @@ SOURCE);
         throw new RuntimeException('Compiler executed Data callbacks.');
     }
     Filesystem::write($root.'/vendor-helper.php', '<?php namespace Spatie\\LaravelData\\Resolvers; function array_key_exists($key, $array) { return \\array_key_exists($key, $array); }');
+    Filesystem::write($root.'/stock.php', '<?php return '.var_export($stock, true).';');
     Filesystem::write($root.'/scope.php', '<?php return '.var_export($scope, true).';');
     Filesystem::write($root.'/run.php', <<<'SOURCE'
 <?php
 require __DIR__.'/vendor/autoload.php';
-$compiled = $argv[1] === 'compiled';
+$compiled = $argv[1] !== 'native';
 $scope = require __DIR__.'/scope.php';
+$stock = require __DIR__.'/stock.php';
 if ($compiled) { require __DIR__.'/.anneal/autoload.php'; }
 $app = new \Illuminate\Foundation\Application(__DIR__);
 $app->instance('env', 'testing');
@@ -219,7 +222,15 @@ if ($compiled) {
 }
 
 $encoded = json_encode($results, JSON_THROW_ON_ERROR);
-if ($compiled) {
+if ($argv[1] === 'sdk-helper') {
+    $container->reset();
+    $app->bind(\Spatie\LaravelData\Resolvers\TransformedDataResolver::class, fn ($app) => new \Spatie\LaravelData\Resolvers\TransformedDataResolver($app->make(\Spatie\LaravelData\Support\DataConfig::class), new \Spatie\LaravelData\Resolvers\VisibleDataFieldsResolver));
+    eval('namespace Spatie\\LaravelData\\Resolvers; function is_array($value) { return true; }');
+    try { (new NativeDataFixture\Child('helper'))->toArray(); throw new RuntimeException('SDK helper substitution was accepted.'); }
+    catch (LogicException $error) { if ($error->getMessage() !== 'Framework overlays require stock helper namespaces.') { throw $error; } }
+    echo 'sdk-helper'; exit;
+}
+if ($compiled && ! $stock) {
     if ($scope) { $container->reset(); $app->bind(\Spatie\LaravelData\Resolvers\TransformedDataResolver::class, fn ($app) => new \Spatie\LaravelData\Resolvers\TransformedDataResolver($app->make(\Spatie\LaravelData\Support\DataConfig::class), new \Spatie\LaravelData\Resolvers\VisibleDataFieldsResolver)); }
     require __DIR__.'/vendor-helper.php';
     try { $warm->toArray(); throw new RuntimeException('Unsupported vendor helper mutation was accepted.'); }
@@ -227,6 +238,12 @@ if ($compiled) {
 }
 echo $encoded;
 SOURCE);
+    if ($scope && ! $stock) {
+        [$code, $output, $error] = nativeSerializerChild($root.'/run.php', 'sdk-helper', false);
+        if ($code !== 0 || $output !== 'sdk-helper' || $error !== '') {
+            throw new RuntimeException('Copied SDK helper substitution guard failed: '.$output.$error);
+        }
+    }
     if ($scope) {
         Filesystem::write($root.'/overlay.php', <<<'SOURCE'
 <?php

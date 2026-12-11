@@ -37,12 +37,12 @@ final readonly class Configuration
             }
         }
         foreach ($passes as $pass) {
-            if (! in_array($pass, ['container', 'methods', 'controllers', 'facades', 'managers', 'eloquent', 'models', 'serializers', 'macros', 'raw', 'helpers'], true)) {
+            if (! in_array($pass, ['container', 'methods', 'controllers', 'facades', 'managers', 'eloquent', 'models', 'serializers', 'macros', 'raw', 'helpers', 'pipelines'], true)) {
                 throw new InvalidArgumentException('Unknown compiler pass: '.$pass);
             }
         }
         foreach ($intrinsics as $intrinsic) {
-            if (! in_array($intrinsic, ['db.raw', 'data.plain', 'data.native', 'data.scope', 'macros.static', 'release.immutable'], true)) {
+            if (! in_array($intrinsic, ['db.raw', 'data.plain', 'data.native', 'data.scope', 'macros.static', 'release.immutable', 'framework.stock-helpers'], true)) {
                 throw new InvalidArgumentException('Unknown intrinsic: '.$intrinsic);
             }
         }

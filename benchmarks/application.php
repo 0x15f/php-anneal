@@ -13,7 +13,8 @@ use Illuminate\Container\Container;
 
 $smoke = in_array('--smoke', $argv, true);
 $resolution = in_array('--resolution', $argv, true);
-$stages = in_array('--graph-stages', $argv, true);
+$pure = in_array('--pure-graphs', $argv, true);
+$stages = $pure || in_array('--graph-stages', $argv, true);
 $graphs = $stages || in_array('--graphs', $argv, true);
 if ($graphs && $resolution) {
     throw new InvalidArgumentException('Benchmark graphs and resolution separately.');
@@ -34,6 +35,7 @@ interface Port { public function value(): int; }
 class Leaf implements Port { public function value(): int { return 2; } }
 class Branch { public function __construct(public Port $leaf) {} }
 class Graph { public function __construct(public Port $leaf, public Branch $branch) {} public function value(): int { return $this->leaf->value() + $this->branch->leaf->value(); } }
+class NestedGraph { public int $observed; public function __construct(public Graph $graph) { $this->observed = $graph->value(); } }
 class Scope { public function __construct(public int $value) {} }
 class Hop { public function __construct(public Port $leaf) {} public function handle($request, $next, $increment = '1') { $request->attributes->set('hops', $request->attributes->get('hops', 0) + (int) $increment); return $next($request); } }
 class Payload { public function __construct(public int $value) {} }
@@ -60,6 +62,9 @@ SOURCE);
     }
     if ($stages) {
         $compiledModes['stages'] = ['framework.stock-helpers', 'graphs.stages'];
+    }
+    if ($pure) {
+        $compiledModes['pure'] = ['framework.stock-helpers', 'graphs.stages', 'graphs.pure'];
     }
     foreach ($compiledModes as $mode => $intrinsics) {
         $modePasses = $mode === 'constructors' ? array_values(array_diff($passes, ['graphs'])) : $passes;
@@ -110,6 +115,8 @@ $cycle = static function () use ($app, $kernel, $hash, &$expected) {
     hash_update($hash, $body);
     return $elapsed;
 };
+$pureReady = null;
+$pureCallbacks = [];
 $cold = $cycle();
 for ($i = 0; $i < ($smoke ? 8 : 1024); $i++) { $cycle(); }
 if ($mode !== 'native') {
@@ -121,11 +128,21 @@ if ($mode !== 'native') {
         if (($resolutionPolicies[$app::class] ?? null) !== true) { throw new RuntimeException('Specialized service resolution did not activate.'); }
     }
     if ($graphs) {
-        if (\Anneal\Generated\GraphDefinition::POLICY['inline_stages'] !== ($mode === 'stages')) { throw new RuntimeException('SDK graph stage control did not activate.'); }
+        if (\Anneal\Generated\GraphDefinition::POLICY['inline_stages'] !== in_array($mode, ['stages', 'pure'], true)) { throw new RuntimeException('SDK graph stage control did not activate.'); }
         $graphPolicies = (new ReflectionClass($app))->getStaticPropertyValue('__annealGraphPolicies');
         $recipes = (new ReflectionClass(\Anneal\Runtime\BindingRecipe::class))->getStaticPropertyValue('recipes');
         $binding = $app->getBindings()[\ApplicationBenchmark\Port::class]['concrete'];
         if (($graphPolicies[$app::class] ?? null) !== true || ($recipes[$binding] ?? null) !== [\ApplicationBenchmark\Port::class, \ApplicationBenchmark\Leaf::class]) { throw new RuntimeException('Executable graph binding recipe did not activate.'); }
+    }
+    if ($mode === 'pure') {
+        $pureMethod = '__annealPure_'.substr(hash('sha256', \ApplicationBenchmark\Graph::class), 0, 20);
+        if (! method_exists($app, $pureMethod)) { throw new RuntimeException('Pure graph plan was not emitted.'); }
+        $pureReady = (new ReflectionMethod($app, $pureMethod))->invoke($app) instanceof \ApplicationBenchmark\Graph;
+        if (! $pureReady) {
+            foreach (['globalBeforeResolvingCallbacks', 'beforeResolvingCallbacks', 'globalResolvingCallbacks', 'resolvingCallbacks', 'globalAfterResolvingCallbacks', 'afterResolvingCallbacks'] as $property) {
+                $pureCallbacks[$property] = array_keys((new ReflectionProperty($app, $property))->getValue($app));
+            }
+        }
     }
     $policy = (new ReflectionClass($app))->getStaticPropertyValue('__annealBuildCallbacks');
     $calls = (new ReflectionClass($app))->getStaticPropertyValue('__annealCallCallbacks');
@@ -138,14 +155,14 @@ if ($mode !== 'native') {
 $samples = [];
 for ($round = 0; $round < ($smoke ? 1 : 9); $round++) { for ($i = 0; $i < ($smoke ? 3 : 200); $i++) { $samples[] = $cycle(); } }
 $di = [];
-foreach (['transient', 'singleton'] as $kind) {
+foreach (['transient', 'nested', 'singleton'] as $kind) {
     if ($kind === 'singleton') { $app->singleton(\ApplicationBenchmark\Graph::class); $shared = $app->make(\ApplicationBenchmark\Graph::class); }
     $iterations = $smoke ? 3 : 5000;
     for ($round = 0; $round < ($smoke ? 1 : 9); $round++) {
         $before = hrtime(true);
-        for ($i = 0; $i < $iterations; $i++) { $graph = $app->make(\ApplicationBenchmark\Graph::class); }
+        for ($i = 0; $i < $iterations; $i++) { $graph = $app->make($kind === 'nested' ? \ApplicationBenchmark\NestedGraph::class : \ApplicationBenchmark\Graph::class); }
         $di[$kind][] = (hrtime(true) - $before) / $iterations;
-        if ($graph->value() !== 4 || ($kind === 'singleton' && $graph !== $shared)) { throw new RuntimeException('Application DI value or singleton identity changed.'); }
+        if (($kind === 'nested' ? $graph->observed : $graph->value()) !== 4 || ($kind === 'singleton' && $graph !== $shared)) { throw new RuntimeException('Application DI value or singleton identity changed.'); }
     }
     sort($di[$kind]);
 }
@@ -153,7 +170,7 @@ sort($samples); $count = count($samples);
 $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
 $usage = function_exists('getrusage') ? getrusage() : [];
 $rss = isset($usage['ru_maxrss']) ? $usage['ru_maxrss'] / (PHP_OS_FAMILY === 'Darwin' ? 1048576 : 1024) : null;
-echo json_encode(['mode' => $mode, 'di_transient_ns' => $di['transient'][intdiv(count($di['transient']), 2)], 'di_singleton_ns' => $di['singleton'][intdiv(count($di['singleton']), 2)], 'php' => PHP_VERSION, 'opcache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false, 'requests' => $count, 'throughput' => $count * 1e9 / array_sum($samples), 'p50_us' => $samples[(int) floor(($count - 1) * 0.50)] / 1000, 'p95_us' => $samples[(int) floor(($count - 1) * 0.95)] / 1000, 'p99_us' => $samples[(int) floor(($count - 1) * 0.99)] / 1000, 'setup_ms' => $setup / 1e6, 'activation_ms' => $activation / 1e6, 'cold_request_ms' => $cold / 1e6, 'cold_start_ms' => ($setup + $cold) / 1e6, 'php_peak_mib' => memory_get_peak_usage(true) / 1048576, 'rss_peak_mib' => $rss, 'opcache_mib' => ($status['memory_usage']['used_memory'] ?? 0) / 1048576, 'response_hash' => hash_final($hash)], JSON_THROW_ON_ERROR);
+echo json_encode(['mode' => $mode, 'pure_graph_ready' => $pureReady, 'pure_callback_boundaries' => $pureCallbacks, 'di_transient_ns' => $di['transient'][intdiv(count($di['transient']), 2)], 'di_nested_ns' => $di['nested'][intdiv(count($di['nested']), 2)], 'di_singleton_ns' => $di['singleton'][intdiv(count($di['singleton']), 2)], 'php' => PHP_VERSION, 'opcache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false, 'requests' => $count, 'throughput' => $count * 1e9 / array_sum($samples), 'p50_us' => $samples[(int) floor(($count - 1) * 0.50)] / 1000, 'p95_us' => $samples[(int) floor(($count - 1) * 0.95)] / 1000, 'p99_us' => $samples[(int) floor(($count - 1) * 0.99)] / 1000, 'setup_ms' => $setup / 1e6, 'activation_ms' => $activation / 1e6, 'cold_request_ms' => $cold / 1e6, 'cold_start_ms' => ($setup + $cold) / 1e6, 'php_peak_mib' => memory_get_peak_usage(true) / 1048576, 'rss_peak_mib' => $rss, 'opcache_mib' => ($status['memory_usage']['used_memory'] ?? 0) / 1048576, 'response_hash' => hash_final($hash)], JSON_THROW_ON_ERROR);
 SOURCE);
     $command = [PHP_BINARY];
     foreach (['opcache.enable_cli', 'opcache.jit', 'opcache.jit_buffer_size'] as $option) {
@@ -162,6 +179,9 @@ SOURCE);
     $modes = $graphs ? ['native', 'constructors', 'guarded', 'stock', 'immutable'] : ['native', 'guarded', 'stock', 'immutable'];
     if ($stages) {
         $modes[] = 'stages';
+    }
+    if ($pure) {
+        $modes[] = 'pure';
     }
     $raw = [];
     for ($trial = 0; $trial < $trials; $trial++) {
@@ -193,7 +213,7 @@ SOURCE);
         $summary = $rows[0];
         unset($summary['trial']);
         $summary['trials'] = count($rows);
-        foreach (['throughput', 'p50_us', 'p95_us', 'p99_us', 'setup_ms', 'activation_ms', 'cold_request_ms', 'cold_start_ms', 'php_peak_mib', 'rss_peak_mib', 'opcache_mib', 'di_transient_ns', 'di_singleton_ns'] as $metric) {
+        foreach (['throughput', 'p50_us', 'p95_us', 'p99_us', 'setup_ms', 'activation_ms', 'cold_request_ms', 'cold_start_ms', 'php_peak_mib', 'rss_peak_mib', 'opcache_mib', 'di_transient_ns', 'di_nested_ns', 'di_singleton_ns'] as $metric) {
             $values = array_values(array_filter(array_column($rows, $metric), static fn ($value) => is_int($value) || is_float($value)));
             if ($values === []) {
                 $summary[$metric] = null;

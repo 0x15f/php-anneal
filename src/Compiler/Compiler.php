@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 63;
+    public const FORMAT = 64;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -49,6 +49,9 @@ final class Compiler
         }
         if (in_array('attributes.noop', $config->intrinsics, true) && ! in_array('container', $config->passes, true)) {
             throw new RuntimeException('attributes.noop requires the container pass.');
+        }
+        if (in_array('graphs.pure', $config->intrinsics, true) && ! in_array('graphs', $config->passes, true)) {
+            throw new RuntimeException('graphs.pure requires the graphs pass.');
         }
         $generated = [];
         $metadata = $application === null ? ['classes' => [], 'registrations' => []] : ApplicationMetadata::capture($application);
@@ -83,7 +86,7 @@ final class Compiler
                 throw new RuntimeException('The graphs pass requires the container pass.');
             }
             $graphs = new GraphCompiler;
-            $factories = $graphs->compile($generated['BuildsServices.php'], $dependencyGraph, $config->root, $stockHelpers, in_array('graphs.stages', $config->intrinsics, true));
+            $factories = $graphs->compile($generated['BuildsServices.php'], $dependencyGraph, $config->root, $stockHelpers, in_array('graphs.stages', $config->intrinsics, true), in_array('graphs.pure', $config->intrinsics, true));
             $generated['BuildsServices.php'] = $factories['builds'];
             $generated['GraphFactories.php'] = $factories['factories'];
             foreach (['Container.php', 'Application.php'] as $file) {

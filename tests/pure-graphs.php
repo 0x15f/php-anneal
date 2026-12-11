@@ -1,0 +1,184 @@
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__).'/vendor/autoload.php';
+
+use Anneal\Compiler\Compiler;
+use Anneal\Configuration;
+use Anneal\Project;
+use Anneal\Support\Filesystem;
+use Illuminate\Container\Container;
+
+$root = sys_get_temp_dir().'/anneal-pure-graphs-'.bin2hex(random_bytes(6));
+mkdir($root, 0700);
+try {
+    Filesystem::write($root.'/app/Graph.php', <<<'SOURCE'
+<?php
+namespace PureFixture;
+interface Port {}
+class Other implements Port {}
+class Branch { public function __construct(public Port $leaf) {} }
+class Root { public function __construct(public Port $leaf, public Branch $branch) {} }
+class ParentRoot { public function __construct(public Root $root) { $GLOBALS['parentState'] = (new \ReflectionProperty(\Illuminate\Container\Container::class, 'buildStack'))->getValue($GLOBALS['coldContainer']->get()); } }
+class Impure { public function __construct(public Port $leaf) { $GLOBALS['impure'] = true; } }
+class Lost { public function __construct(Port $leaf) {} }
+class ConstantRoot { public const VALUE = 1; public function __construct(public Port $leaf) {} }
+class DefaultRoot { public string $label = 'default'; public function __construct(public Port $leaf) {} }
+SOURCE);
+    Filesystem::write($root.'/app/Leaf.php', <<<'SOURCE'
+<?php
+namespace PureFixture;
+if (isset($GLOBALS['coldContainer']) && ($container = $GLOBALS['coldContainer']->get()) !== null) {
+    $stack = (new \ReflectionProperty(\Illuminate\Container\Container::class, 'buildStack'))->getValue($container);
+    $GLOBALS['coldStack'] = array_map(static fn ($entry) => is_string($entry) && str_starts_with($entry, 'PureFixture\\') ? $entry : 'binding', $stack);
+}
+class Leaf implements Port {}
+SOURCE);
+    Filesystem::write($root.'/app/Tick.php', '<?php declare(ticks=1); namespace PureFixture; class TickRoot { public function __construct(public Port $leaf) {} }');
+    require $root.'/app/Graph.php';
+    require $root.'/app/Leaf.php';
+    require $root.'/app/Tick.php';
+    $configuration = new Configuration($root, passes: ['container', 'graphs'], intrinsics: ['framework.stock-helpers', 'graphs.stages', 'graphs.pure']);
+    Project::load($configuration, false);
+    $metadata = new Container;
+    $metadata->bind('PureFixture\\Port', 'PureFixture\\Leaf');
+    $manifest = (new Compiler)->run($configuration, application: $metadata);
+    Filesystem::write($root.'/run.php', <<<'SOURCE'
+<?php
+require $argv[1];
+$autoload = [];
+spl_autoload_register(static function ($class) use (&$autoload) { $autoload[] = $class; if ($class === 'PureFixture\\Leaf') { require_once __DIR__.'/app/Leaf.php'; } elseif (str_starts_with($class, 'PureFixture\\')) { require_once __DIR__.'/app/Graph.php'; } });
+$compiled = $argv[2] === 'compiled';
+if ($compiled) { require __DIR__.'/.anneal/autoload.php'; }
+$type = $compiled ? Anneal\Generated\Container::class : Illuminate\Container\Container::class;
+$c = new $type;
+$GLOBALS['coldContainer'] = WeakReference::create($c);
+$c->bind(PureFixture\Port::class, PureFixture\Leaf::class);
+$rows = [];
+$take = static function () use (&$c, &$rows) {
+    $object = $c->make(PureFixture\Root::class);
+    $state = [];
+    foreach (['resolved', 'checkedForAttributeBindings', 'checkedForSingletonOrScopedAttributes', 'with', 'buildStack'] as $name) {
+        $state[$name] = (new ReflectionProperty(Illuminate\Container\Container::class, $name))->getValue($c);
+    }
+    $rows[] = [$object->leaf::class, $object->branch->leaf::class, $object->leaf === $object->branch->leaf, $state];
+    return $object;
+};
+$take(); $take();
+if (($GLOBALS['coldStack'] ?? []) !== [PureFixture\Root::class, 'binding']) { throw new RuntimeException('Cold dependency autoload moved outside native construction context.'); }
+$rows[] = $GLOBALS['coldStack'];
+$name = '__annealPure_'.substr(hash('sha256', PureFixture\Root::class), 0, 20);
+if ($compiled) {
+    if (! method_exists($c, $name) || ! (new ReflectionMethod($c, $name))->invoke($c) instanceof PureFixture\Root) {
+        throw new RuntimeException('Warm pure graph did not activate.');
+    }
+    foreach ([PureFixture\Impure::class, PureFixture\Lost::class, PureFixture\ConstantRoot::class, PureFixture\DefaultRoot::class, PureFixture\TickRoot::class] as $unsupported) {
+        if (method_exists($c, '__annealPure_'.substr(hash('sha256', $unsupported), 0, 20))) {
+            throw new RuntimeException('Application behavior or default initialization was flattened.');
+        }
+    }
+}
+$parent = $c->make(PureFixture\ParentRoot::class);
+$rows[] = [$parent->root->leaf::class, $GLOBALS['parentState']];
+$first = $take(); $second = $take();
+if ($first === $second || $first->leaf === $second->leaf) { throw new RuntimeException('Transient identity was cached.'); }
+$c->singleton(PureFixture\Port::class, PureFixture\Leaf::class);
+$take();
+$c->forgetInstance(PureFixture\Port::class);
+$c->bind(PureFixture\Port::class, PureFixture\Leaf::class);
+$c->afterResolving(PureFixture\Leaf::class, static function ($leaf) { $GLOBALS['callbackCount'] = ($GLOBALS['callbackCount'] ?? 0) + 1; });
+$take();
+$rows[] = $GLOBALS['callbackCount'] ?? 0;
+$reset = static function () use (&$c, $type, $take) {
+    $c = new $type;
+    $c->bind(PureFixture\Port::class, PureFixture\Leaf::class);
+    $take(); $take();
+};
+$fallback = static function () use (&$c, $name, $compiled) {
+    if ($compiled && (new ReflectionMethod($c, $name))->invoke($c) !== null) {
+        throw new RuntimeException('Changed live policy did not reject the pure plan.');
+    }
+};
+$reset();
+$c->when(PureFixture\Root::class)->needs(PureFixture\Port::class)->give(PureFixture\Other::class);
+$fallback(); $take();
+$reset();
+$c->extend(PureFixture\Port::class, static fn ($leaf) => new PureFixture\Other);
+$fallback(); $take();
+$reset();
+$c->bind(PureFixture\Port::class, static function () { $GLOBALS['opaque'] = true; return new PureFixture\Other; });
+$fallback(); $take(); $rows[] = $GLOBALS['opaque'] ?? false;
+$reset();
+$c->scoped(PureFixture\Port::class, PureFixture\Leaf::class);
+$fallback(); $previous = $take(); $c->forgetScopedInstances(); $next = $take();
+$rows[] = $previous->leaf !== $next->leaf;
+$reset();
+$c->alias(PureFixture\Other::class, PureFixture\Port::class);
+$fallback(); $take();
+$reset();
+$c->afterResolving('FuturePureAlias', static function () { $GLOBALS['futureCallbacks'] = ($GLOBALS['futureCallbacks'] ?? 0) + 1; });
+if ($compiled && ! (new ReflectionMethod($c, $name))->invoke($c) instanceof PureFixture\Root) {
+    throw new RuntimeException('Unrelated callback prevented a pure graph.');
+}
+$take();
+class_alias(PureFixture\Leaf::class, 'FuturePureAlias');
+$fallback(); $take();
+$rows[] = $GLOBALS['futureCallbacks'] ?? 0;
+$rows[] = in_array('FuturePureAlias', $autoload, true);
+$reset();
+eval('class PureScopePolicy extends '.$type.' { protected function getScopedTyped(ReflectionClass|string $reflection): ?string { return "singleton"; } }');
+$c = new PureScopePolicy;
+$c->bind(PureFixture\Port::class, PureFixture\Leaf::class);
+$take(); $take(); $fallback();
+eval('class PureStoragePolicy extends '.$type.' { protected $with = []; }');
+$c = new PureStoragePolicy;
+$c->bind(PureFixture\Port::class, PureFixture\Leaf::class);
+$take(); $take(); $fallback();
+$reset();
+foreach (['buildStack' => ['ambient-a', 'ambient-b'], 'with' => [[], []]] as $property => $value) {
+    (new ReflectionProperty(Illuminate\Container\Container::class, $property))->setValue($c, $value);
+}
+$c->build(PureFixture\Root::class);
+$pointers = [];
+foreach (['buildStack', 'with'] as $property) {
+    $value = (new ReflectionProperty(Illuminate\Container\Container::class, $property))->getValue($c);
+    $pointers[$property] = [key($value), $value];
+}
+$rows[] = $pointers;
+$reset();
+$weak = WeakReference::create($c);
+$c = null; gc_collect_cycles();
+$rows[] = $weak->get() === null;
+echo json_encode($rows, JSON_THROW_ON_ERROR);
+SOURCE);
+    $results = [];
+    foreach (['native', 'compiled'] as $mode) {
+        $pipes = [];
+        $flags = [];
+        foreach (['opcache.enable_cli', 'opcache.file_update_protection', 'opcache.jit', 'opcache.jit_buffer_size', 'zend.exception_ignore_args'] as $setting) {
+            $flags[] = '-d';
+            $flags[] = $setting.'='.ini_get($setting);
+        }
+        $process = proc_open([PHP_BINARY, ...$flags, $root.'/run.php', dirname(__DIR__).'/vendor/autoload.php', $mode], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $output = stream_get_contents($pipes[1]);
+        $error = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        if (proc_close($process) !== 0) {
+            throw new RuntimeException($mode.': '.$output.$error);
+        }
+        $results[$mode] = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
+    }
+    if ($results['native'] !== $results['compiled']) {
+        foreach ($results['native'] as $position => $native) {
+            if ($native !== ($results['compiled'][$position] ?? null)) {
+                throw new RuntimeException('Pure graph state differs at '.$position.': '.json_encode([$native, $results['compiled'][$position] ?? null]));
+            }
+        }
+        throw new RuntimeException('Pure graph row counts differ.');
+    }
+    echo "PASS warm pure graphs, discovery/resolution state, transient/scoped identity, live binding/context/alias/extender/callback fallback and weak lifetime\n";
+} finally {
+    Filesystem::remove($root);
+}

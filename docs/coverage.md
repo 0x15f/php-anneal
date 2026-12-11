@@ -23,6 +23,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Reference-returning method/controller targets preserve value-returning wrapper semantics and existing nested/object identity.
 - Opaque method-level annotations remain on original methods during generated injection; engine attributes and explicit reflection remain available.
 - Attributed class graph factories retain fresh class/parameter attribute handling, callback-driven rebinding, live configuration, attribute-based scoped lifetimes, exception behavior and container release; class attributes are recorded as live planning metadata rather than a blanket native boundary.
+- Experimental warm pure-graph flattening emits nested direct allocations for empty promoted-property constructor trees, including subgraphs in ordinary constructors. Cold definitions, mutable registration/lifetime policy, applicable callbacks, opaque factories, execution hooks and unsupported declarations keep the existing backend. Live callback-type filtering retains late class aliases without keeping callbacks or containers alive. Tests cover cold loading context, native discovery/resolution state, stack/override pointer state, transient/scoped identities and policy mutation fallback.
 - Real HTTP and serialized sync-queue parity tests, including validation/authorization, middleware/events, failure hooks, method rebinding and consecutive scope reset.
 - Literal facade targets in the native SDK magic frame, preserving dynamic roots and access scope; preloaded base facades retain native dispatch.
 - Guarded stock database/cache manager forwarding.
@@ -70,7 +71,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 
 ## Next compiler work
 
-1. Prioritize complete DI service-graph and facade/manager chain elimination over small dispatch rewrites. Constructor-metadata compilation still retains nested container resolution. Expand unsupported default-expression policies; reduce reflective policy work only under equivalent metadata contracts. Match Laravel's exact version-specific policies.
+1. Prioritize complete DI service-graph and facade/manager chain elimination over small dispatch rewrites. Warm purely structural graphs can now flatten; user-code and dynamic graph boundaries still retain nested resolution. Expand unsupported default-expression policies; reduce reflective policy work only under equivalent metadata contracts. Match Laravel's exact version-specific policies.
 2. Complete source-overlay compatibility: Composer eager files, includes/requires, anonymous-class identity and source reflection. Source magic constants support constant-expression contexts; currently unsafe file-identity cases disable overlays rather than emitting misleading output.
 3. Expand local receiver analysis with unloaded external-ancestor, unknown-consumer and dynamic property/method-return analysis, and use them for managers, model calls and helper specialization.
 4. Expand capture-free Macroable recipes into additional lexical forms and framework-owned macro call sites without snapshotting bound objects/resources. Retain registration identity guards and lexical scope.

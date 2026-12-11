@@ -24,12 +24,20 @@ final class GraphCompiler
 {
     public array $diagnostics = [];
 
-    public function compile(string $builds, array $graph, string $root, bool $stockHelpers = false, bool $stages = false): array
+    public function compile(string $builds, array $graph, string $root, bool $stockHelpers = false, bool $stages = false, bool $pure = false): array
     {
         try {
             $policy = $this->policy($root);
             $inlineStages = $stages && $stockHelpers && GraphStages::supported();
             $policy['inline_stages'] = $inlineStages;
+            $inlinePure = $pure && $inlineStages && PureGraphCompiler::supported();
+            $policy['pure'] = $inlinePure;
+            if ($inlinePure) {
+                $policy['methods'][] = 'getScopedTyped';
+                $policy['properties'][] = 'checkedForSingletonOrScopedAttributes';
+            } elseif ($pure) {
+                $this->diagnostics[] = new Diagnostic('graphs', 'fallback', 'pure graphs', 'Unproven SDK warm-cache protocol retains ordinary graph factories.');
+            }
             $policy['legacy_concrete'] = $inlineStages && GraphStages::legacyConcrete();
             if ($inlineStages) {
                 $policy['methods'] = [...$policy['methods'], 'getConcrete', 'getExtenders', 'isShared'];
@@ -37,7 +45,7 @@ final class GraphCompiler
             } elseif ($stages) {
                 $this->diagnostics[] = new Diagnostic('graphs', 'fallback', 'helper stages', 'Unproven SDK binding/extender/sharing helpers retain their native methods.');
             }
-            $helpers = ['is_null', 'array_pop', $policy['binding_marker'], ...($policy['legacy_contextual'] ? ['end'] : []), ...($inlineStages ? ['is_string', 'class_exists', 'in_array'] : [])];
+            $helpers = ['is_null', 'array_pop', $policy['binding_marker'], ...($policy['legacy_contextual'] ? ['end'] : []), ...($inlineStages ? ['is_string', 'class_exists', 'in_array'] : []), ...($inlinePure ? ['array_key_exists', 'count', 'array_last', 'is_a'] : [])];
             if ($stockHelpers) {
                 foreach ($helpers as $helper) {
                     if (function_exists('Illuminate\\Container\\'.$helper)) {
@@ -164,6 +172,40 @@ final class GraphCompiler
         foreach ($finder->findInstanceOf($nodes, Node\Stmt\ClassMethod::class) as $generatedMethod) {
             if ($generatedMethod === $build || str_starts_with($generatedMethod->name->toString(), '__annealArguments_')) {
                 $generatedMethod->stmts = GeneratedSyntax::statements($rewrite($generatedMethod->stmts));
+            }
+        }
+        if ($inlinePure) {
+            $pureCompiler = new PureGraphCompiler;
+            foreach ($finder->findInstanceOf($build->stmts, Node\Stmt\Case_::class) as $case) {
+                if (! $case->cond instanceof Node\Expr\ClassConstFetch || ! $case->cond->class instanceof Node\Name) {
+                    continue;
+                }
+                $class = $case->cond->class->toString();
+                $node = $graph['nodes'][$class] ?? null;
+                if ($node === null || $node['concrete'] !== $class || ($plan = $pureCompiler->plan($class, $graph)) === null) {
+                    continue;
+                }
+                $name = '__annealPure_'.substr(hash('sha256', $class), 0, 20);
+                $targets = [$case];
+                if (isset($constructors[$class])) {
+                    $targets[] = $constructors[$class];
+                }
+                $emitted = false;
+                foreach ($targets as $target) {
+                    foreach ($target->stmts as $position => $statement) {
+                        if ($statement instanceof Node\Stmt\Expression && $statement->expr instanceof Node\Expr\Assign
+                            && $statement->expr->var instanceof Node\Expr\ArrayDimFetch && $statement->expr->var->var instanceof Node\Expr\PropertyFetch
+                            && $statement->expr->var->var->name instanceof Node\Identifier && $statement->expr->var->var->name->toString() === 'buildStack') {
+                            array_splice($target->stmts, $position, 0, GeneratedSyntax::method('private function entry() { if (($annealPure = $this->'.$name.'()) !== null) { return $annealPure; } }')->stmts);
+                            $emitted = true;
+                            break;
+                        }
+                    }
+                }
+                if ($emitted) {
+                    $factoryMethods[] = GeneratedSyntax::method($pureCompiler->method($name, $plan, $policy));
+                    $this->diagnostics[] = new Diagnostic('graphs', 'compiled', $class, 'Warm pure constructor graph flattened into '.$plan['count'].' direct allocations with live fallback guards.');
+                }
             }
         }
         Metadata::useClass(new ReflectionClass('Illuminate\\Container\\Container'));

@@ -78,7 +78,9 @@ try {
         $last = $container->make(SelfService::class);
         $results[] = [$first->label, $override->label, $message, $last->label, $container->factories, $first !== $last];
     }
-    if ($results[0] !== $results[1] || $results[0] !== ['context', 'context', 'factory failed', 'context', 4, true]) {
+    // Laravel 12 retains callable context after failure; 13 unwinds it.
+    $factoryCount = version_compare(\Illuminate\Foundation\Application::VERSION, '13.0.0', '<') ? 3 : 4;
+    if ($results[0] !== $results[1] || $results[0] !== ['context', 'context', 'factory failed', 'context', $factoryCount, true]) {
         throw new RuntimeException('Self-building factory, recursion or cleanup diverged: '.json_encode($results));
     }
     echo "PASS: self-building factories retain custom hooks, recursive constructor wiring, context, overrides and failure cleanup.\n";

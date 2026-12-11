@@ -62,7 +62,9 @@ class OtherCounter {
     use \Illuminate\Support\Traits\Macroable;
     public function __construct(private int $base = 11) {}
 }
-class Holder {
+interface HolderContract { public function get(): Counter|OtherCounter; }
+interface ChildHolderContract extends HolderContract {}
+class Holder implements ChildHolderContract {
     public int $reads = 0;
     public Counter $plain;
     public function __construct(public Counter|OtherCounter $counter) { $this->plain = new Counter; }
@@ -71,6 +73,10 @@ class Holder {
 function propertyAlias(Holder $holder): int { $counter = $holder->counter; $number = 3; return $counter->add($number); }
 function declaredPropertyAlias(Holder $holder): int { $counter = $holder->plain; return $counter->add(3); }
 function methodAlias(Holder $holder): int { $counter = $holder->get(); $number = 3; return $counter->add($number); }
+class ChildHolder extends Holder {}
+function interfaceMethodAlias(ChildHolderContract $holder): int { $counter = $holder->get(); $number = 3; return $counter->add($number); }
+function inheritedPropertyAlias(ChildHolder $holder): int { $counter = $holder->counter; $number = 3; return $counter->add($number); }
+function inheritedMethodAlias(ChildHolder $holder): int { $counter = $holder->get(); $number = 3; return $counter->add($number); }
 class ReferenceCounter extends Counter {
     public function add(int &$number): int { $number += 100; return $number; }
 }
@@ -128,7 +134,7 @@ PHP);
     Project::load($config, false);
     (new Compiler)->run($config);
     $nodes = (new ParserFactory)->createForNewestSupportedVersion()->parse(file_get_contents($root.'/.anneal/source/app/Types.php'));
-    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias'] as $function) {
+    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias'] as $function) {
         if (! receiverHasPath($nodes, $function, 'Anneal\Generated\MacroDispatch')) {
             throw new RuntimeException('Missing compiled macro receiver path: '.$function);
         }
@@ -212,6 +218,8 @@ $memberResults[] = ReceiverFixture\propertyAlias($holder);
 $memberResults[] = ReceiverFixture\methodAlias($holder);
 $memberResults[] = $holder->reads;
 if ($memberResults !== [14, 8, 14, 1, 103, 103, 2]) { throw new RuntimeException('Member hint dispatch changed evaluation or subclass fallback.'); }
+$child = new ReceiverFixture\ChildHolder(new ReceiverFixture\OtherCounter);
+if ([ReceiverFixture\inheritedPropertyAlias($child), ReceiverFixture\inheritedMethodAlias($child), ReceiverFixture\interfaceMethodAlias($child), $child->reads] !== [14, 14, 14, 2]) { throw new RuntimeException('Inherited member dispatch changed evaluation.'); }
 restore_error_handler();
 $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
 echo json_encode([$results, $warnings, ['cache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false]], JSON_THROW_ON_ERROR);

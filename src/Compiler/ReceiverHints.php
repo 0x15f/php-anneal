@@ -21,6 +21,10 @@ final class ReceiverHints extends NodeVisitorAbstract
 
     private array $members = [];
 
+    private array $ancestors = [];
+
+    private array $memberHints = [];
+
     public function __construct(array $files)
     {
         $finder = new NodeFinder;
@@ -30,6 +34,11 @@ final class ReceiverHints extends NodeVisitorAbstract
                     continue;
                 }
                 $name = $class->namespacedName->toString();
+                $parents = $class instanceof Node\Stmt\Class_ && $class->extends !== null ? [$class->extends] : [];
+                if ($class instanceof Node\Stmt\Interface_) {
+                    $parents = $class->extends;
+                }
+                $this->ancestors[strtolower($name)] = array_map(static fn (Node\Name $parent) => strtolower($parent->toString()), $parents);
                 foreach ($class->getProperties() as $property) {
                     foreach ($property->props as $item) {
                         $this->members[strtolower($name)]['property'][$item->name->toString()] = self::types($property->type, $name);
@@ -118,7 +127,7 @@ final class ReceiverHints extends NodeVisitorAbstract
             $member = $kind === 'method' ? strtolower($node->name->toString()) : $node->name->toString();
             $types = [];
             foreach ($node->var->getAttribute('annealReceivers', []) as $class) {
-                $types = [...$types, ...($this->members[strtolower($class)][$kind][$member] ?? [])];
+                $types = [...$types, ...$this->memberTypes(strtolower($class), $kind, $member)];
             }
             $node->setAttribute('annealReceivers', array_values(array_unique($types)));
         } elseif ($node instanceof Node\Expr\Assign && $node->var instanceof Node\Expr\Variable && is_string($node->var->name)) {
@@ -145,6 +154,27 @@ final class ReceiverHints extends NodeVisitorAbstract
         array_pop($this->parents);
 
         return null;
+    }
+
+    private function memberTypes(string $class, string $kind, string $member, array $seen = []): array
+    {
+        $key = $class.'::'.$kind.'::'.$member;
+        if (isset($this->memberHints[$key])) {
+            return $this->memberHints[$key];
+        }
+        if (isset($seen[$class])) {
+            return [];
+        }
+        $seen[$class] = true;
+        if (array_key_exists($member, $this->members[$class][$kind] ?? [])) {
+            return $this->memberHints[$key] = $this->members[$class][$kind][$member];
+        }
+        $types = [];
+        foreach ($this->ancestors[$class] ?? [] as $parent) {
+            $types = [...$types, ...$this->memberTypes($parent, $kind, $member, $seen)];
+        }
+
+        return $this->memberHints[$key] = array_values(array_unique($types));
     }
 
     private static function types(?Node $type, ?string $class = null): array

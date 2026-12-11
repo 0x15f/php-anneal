@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Follow source-declared parent classes and interface inheritance for cached member receiver candidates without autoloading or evaluating members.
+
 - Track source-declared/promoted property and method result types through local aliases into guarded dispatch candidates.
 
 - Compile conditional default expressions without evaluating their branches during compilation; parenthesize embedded defaults to preserve precedence.

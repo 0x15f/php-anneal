@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add fresh-process model-cast benchmarks with implementation/result checks, alternating order and explicit fallback measurements.
+
 - Specialize native float/JSON/object/collection model casts while preserving live model helpers, decoder changes/errors and cast-registry fallback.
 
 - Compile capture-free generator macros with deferred execution, send/throw/return/finally behavior and live registration guards.

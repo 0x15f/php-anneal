@@ -16,6 +16,11 @@ use Illuminate\Container\Container;
 
 final class MethodWorkload
 {
+    public static function staticHandle(Leaf $leaf, int $limit = 2): int
+    {
+        return $limit;
+    }
+
     public function handle(Leaf $leaf, int $limit = 2): int
     {
         return $limit;
@@ -37,15 +42,17 @@ try {
     $cases = [];
     foreach (['Laravel' => $normal, 'Anneal' => $compiled] as $name => $container) {
         $container->instance(Leaf::class, $leaf);
-        foreach (['default' => [], 'named override' => ['limit' => 9]] as $kind => $parameters) {
-            $cases[$name.' '.$kind] = static function (int $iterations) use ($container, $target, $parameters): int {
-                $result = 0;
-                for ($i = 0; $i < $iterations; $i++) {
-                    $result += $container->call([$target, 'handle'], $parameters);
-                }
+        foreach (['object' => [$target, 'handle'], 'static array' => [MethodWorkload::class, 'staticHandle'], 'static string' => MethodWorkload::class.'::staticHandle'] as $shape => $callback) {
+            foreach (['default' => [], 'named override' => ['limit' => 9]] as $kind => $parameters) {
+                $cases[$name.' '.$shape.' '.$kind] = static function (int $iterations) use ($container, $callback, $parameters): int {
+                    $result = 0;
+                    for ($i = 0; $i < $iterations; $i++) {
+                        $result += $container->call($callback, $parameters);
+                    }
 
-                return $result;
-            };
+                    return $result;
+                };
+            }
         }
     }
     foreach ($cases as $case) {
@@ -67,7 +74,7 @@ try {
         ($status['opcache_enabled'] ?? false) ? 'on' : 'off', ($status['jit']['on'] ?? false) ? 'on' : 'off');
     foreach ($samples as $name => $times) {
         sort($times);
-        printf("%-25s median %.1f ns/call; range %.1f–%.1f\n", $name, $times[4], min($times), max($times));
+        printf("%-37s median %.1f ns/call; range %.1f–%.1f\n", $name, $times[4], min($times), max($times));
     }
 } finally {
     Filesystem::remove($directory);

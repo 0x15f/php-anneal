@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compile public static array/string container callbacks with Laravel method-binding distinctions, live attributes, cold-autoload order and version-specific exception cleanup.
+
 - Guard Eloquent/macro dispatch and macro registration against substituted definitions before argument evaluation; preserve lexical calls, references and cold registration autoload.
 
 - Guard injected methods before source loading; unresolved or substituted parents, traits and interfaces use original files without early dependency autoload.

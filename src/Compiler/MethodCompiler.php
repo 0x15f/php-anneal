@@ -36,7 +36,7 @@ final class MethodCompiler
                 continue;
             }
             foreach ($reflection->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
-                if ($method->isStatic() || $method->isConstructor() || $method->isDestructor()
+                if ($method->isConstructor() || $method->isDestructor()
                     || $method->isAbstract() || $method->returnsReference() || $method->getAttributes() !== []
                     || $method->getDeclaringClass()->getName() !== $class
                     || (str_starts_with($method->getName(), '__') && $method->getName() !== '__invoke')) {
@@ -93,7 +93,8 @@ final class MethodCompiler
                 $key = $class.'::'.$method->getName();
                 Metadata::useClass($reflection);
                 $cases[$key] = '            case '.var_export($key, true).':'."\n".
-                    '                if (! \\Anneal\\Runtime\\DefinitionPlan::accepts($callback[0]::class, '.var_export(Definition::of($reflection, $root), true).')) { return parent::call($callback, $parameters, $defaultMethod); }'."\n".
+                    ($method->isStatic() ? '' : '                if (! is_object($callback[0])) { return parent::call($annealOriginalCallback, $parameters, $defaultMethod); }'."\n").
+                    '                if (! \\Anneal\\Runtime\\DefinitionPlan::accepts($annealClass, '.var_export(Definition::of($reflection, $root), true).')) { return parent::call($annealOriginalCallback, $parameters, $defaultMethod); }'."\n".
                     '                $class = \\'.$class.'::class;'."\n".
                     '                $pushed = ! in_array($class, $this->buildStack, true);'."\n".
                     '                if ($pushed) { $this->buildStack[] = $class; }'."\n".
@@ -103,7 +104,7 @@ final class MethodCompiler
                     ($attributed ? '                    $annealParameters = (new \\ReflectionMethod(\\'.$class.'::class, '.var_export($method->getName(), true).'))->getParameters();'."\n" : '').
                     implode("\n", $instructions)."\n".
                     ($attributed ? '                    unset($annealParameters);'."\n" : '').
-                    '                    '.($cleanupOnFailure ? 'return ' : '$result = ').'$callback[0]->'.$method->getName().'(...array_values(array_merge($arguments, array_values($remaining))));'."\n".
+                    '                    '.($cleanupOnFailure ? 'return ' : '$result = ').'$callback[0]'.($method->isStatic() ? '::' : '->').$method->getName().'(...array_values(array_merge($arguments, array_values($remaining))));'."\n".
                     ($cleanupOnFailure ? '' : '                    $completed = true; return $result;'."\n").
                     '                }'."\n".
                     '                finally { if ($pushed'.($cleanupOnFailure ? '' : ' && $completed').') { array_pop($this->buildStack); } }';
@@ -115,11 +116,16 @@ final class MethodCompiler
 
         return "<?php\n\nnamespace Anneal\\Generated;\n\ntrait CallsServices\n{\n".
             '    public function call($callback, array $parameters = [], $defaultMethod = null)'."\n    {\n".
+            '        $annealOriginalCallback = $callback; $annealStringCallback = false;'."\n".
+            '        if (is_string($callback) && substr_count($callback, \'::\') === 1) {'."\n".
+            '            $callback = explode(\'::\', $callback); $annealStringCallback = true;'."\n        }\n".
             '        if (! is_array($callback) || count($callback) !== 2 || ! isset($callback[0], $callback[1])'."\n".
-            '            || ! is_object($callback[0]) || ! is_string($callback[1]) || $defaultMethod !== null'."\n".
-            '            || $this->hasMethodBinding($callback[0]::class.\'@\'.$callback[1])) {'."\n".
-            '            return parent::call($callback, $parameters, $defaultMethod);'."\n        }\n".
-            '        switch ($callback[0]::class.\'::\'.$callback[1]) {'."\n".implode("\n", $cases)."\n        }\n".
-            '        return parent::call($callback, $parameters, $defaultMethod);'."\n    }\n}\n";
+            '            || (! is_object($callback[0]) && ! is_string($callback[0])) || ! is_string($callback[1]) || $defaultMethod !== null) {'."\n".
+            '            return parent::call($annealOriginalCallback, $parameters, $defaultMethod);'."\n        }\n".
+            '        $annealClass = is_object($callback[0]) ? $callback[0]::class : $callback[0];'."\n".
+            '        if (! $annealStringCallback && $this->hasMethodBinding($annealClass.\'@\'.$callback[1])) {'."\n".
+            '            return parent::call($annealOriginalCallback, $parameters, $defaultMethod);'."\n        }\n".
+            '        switch ($annealClass.\'::\'.$callback[1]) {'."\n".implode("\n", $cases)."\n        }\n".
+            '        return parent::call($annealOriginalCallback, $parameters, $defaultMethod);'."\n    }\n}\n";
     }
 }

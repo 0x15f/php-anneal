@@ -25,13 +25,14 @@ try {
         'UsesTrait' => 'final class UsesTrait { use Fields; }',
     ];
     foreach ($sources as $name => $body) {
+        $body = str_replace('public function handle(', 'public static function action(int $value = 7): int { return $value; } public function handle(', $body);
         Filesystem::write($root.'/app/'.$name.'.php', '<?php namespace IdentityFixture; '.$body);
     }
     Filesystem::write($root.'/alternative/Marker.php', '<?php namespace IdentityFixture; interface Marker extends \\Illuminate\\Contracts\\Container\\SelfBuilding {}');
-    Filesystem::write($root.'/alternative/Simple.php', "<?php namespace IdentityFixture; final class Simple { public function __construct(public string \$value = 'alternative') {} public function handle(string \$value = 'method-alternative'): array { return ['new', \$value]; } }");
-    Filesystem::write($root.'/alternative/Base.php', "<?php namespace IdentityFixture; class Base { public function __construct(public string \$value = 'parent-alternative') {} public function handle(string \$value = 'parent-method-alternative'): array { return ['new-parent', \$value]; } }");
-    Filesystem::write($root.'/alternative/Fields.php', "<?php namespace IdentityFixture; trait Fields { public function __construct(public string \$value = 'trait-alternative') {} public function handle(string \$value = 'trait-method-alternative'): array { return ['new-trait', \$value]; } }");
-    Filesystem::write($root.'/alternative/Alias.php', "<?php namespace IdentityFixture; final class Actual { public function __construct(public string \$value = 'alias') {} public function handle(string \$value = 'alias-method'): array { return ['alias', \$value]; } } class_alias(Actual::class, 'IdentityFixture\\\\Simple');");
+    Filesystem::write($root.'/alternative/Simple.php', "<?php namespace IdentityFixture; final class Simple { public function __construct(public string \$value = 'alternative') {} public static function action(string \$value = 'alternative-static'): string { return \$value; } public function handle(string \$value = 'method-alternative'): array { return ['new', \$value]; } }");
+    Filesystem::write($root.'/alternative/Base.php', "<?php namespace IdentityFixture; class Base { public function __construct(public string \$value = 'parent-alternative') {} public static function action(string \$value = 'alternative-static'): string { return \$value; } public function handle(string \$value = 'parent-method-alternative'): array { return ['new-parent', \$value]; } }");
+    Filesystem::write($root.'/alternative/Fields.php', "<?php namespace IdentityFixture; trait Fields { public function __construct(public string \$value = 'trait-alternative') {} public static function action(string \$value = 'alternative-static'): string { return \$value; } public function handle(string \$value = 'trait-method-alternative'): array { return ['new-trait', \$value]; } }");
+    Filesystem::write($root.'/alternative/Alias.php', "<?php namespace IdentityFixture; final class Actual { public function __construct(public string \$value = 'alias') {} public static function action(string \$value = 'alternative-static'): string { return \$value; } public function handle(string \$value = 'alias-method'): array { return ['alias', \$value]; } } class_alias(Actual::class, 'IdentityFixture\\\\Simple');");
     Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { $prefix = '.var_export('IdentityFixture\\', true).'; if (str_starts_with($class, $prefix)) { require_once __DIR__.\'/../app/\'.substr($class, strlen($prefix)).\'.php\'; } });');
     $config = new Configuration($root, passes: ['container', 'methods', 'controllers']);
     Project::load($config, false);
@@ -64,7 +65,7 @@ $route = new \Illuminate\Routing\Route(['GET'], '/', []);
 $route->bind(\Illuminate\Http\Request::create('/'));
 $dispatcher = ($argv[1] ?? '') === 'compiled'
     ? new \Anneal\Generated\ControllerDispatcher($container) : new \Illuminate\Routing\ControllerDispatcher($container);
-echo json_encode([$one::class, $one->value, $two->value, $container->call([$one, 'handle']), $dispatcher->dispatch($route, $one, 'handle')], JSON_THROW_ON_ERROR);
+echo json_encode([$one::class, $one->value, $two->value, $container->call([$one, 'handle']), $dispatcher->dispatch($route, $one, 'handle'), $container->call($one::class.'::action')], JSON_THROW_ON_ERROR);
 PHP);
     $results = [];
     foreach (['original', 'alternative', 'parent', 'trait', 'interface', 'alias', 'misowned'] as $mode) {
@@ -89,6 +90,7 @@ PHP);
     }
     if ($results['original'][1] !== 'original' || $results['alternative'][1] !== 'alternative'
         || $results['parent'][1] !== 'parent-alternative' || $results['trait'][1] !== 'trait-alternative'
+        || $results['alternative'][5] !== 'alternative-static'
         || $results['alternative'][3] !== ['new', 'method-alternative'] || $results['parent'][4] !== ['new-parent', 'parent-method-alternative']
         || $results['trait'][3] !== ['new-trait', 'trait-method-alternative']
         || $results['interface'][1] !== 'factory'

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Anneal\Source;
 
 use LogicException;
+use PhpParser\Node\Scalar\Int_;
+use PhpParser\Node\Stmt\Declare_;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\NameResolver;
 use PhpParser\ParserFactory;
@@ -26,6 +28,21 @@ final class Syntax
         }
 
         return self::$files[$file]['nodes'];
+    }
+
+    public static function strictTypes(string|array $file): bool
+    {
+        foreach (is_array($file) ? $file : self::file($file) as $node) {
+            if ($node instanceof Declare_) {
+                foreach ($node->declares as $declare) {
+                    if ($declare->key->toString() === 'strict_types') {
+                        return $declare->value instanceof Int_ && $declare->value->value === 1;
+                    }
+                }
+            }
+        }
+
+        return false;
     }
 
     public static function digest(string $file): string

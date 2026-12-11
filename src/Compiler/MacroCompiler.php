@@ -7,6 +7,7 @@ namespace Anneal\Compiler;
 use Anneal\Diagnostic;
 use Anneal\Source\Metadata;
 use Anneal\Source\StableClass;
+use Anneal\Source\Syntax;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
 use PhpParser\PrettyPrinter\Standard;
@@ -87,7 +88,8 @@ final class MacroCompiler
                     }
                     $id = substr(hash('sha256', $class.'::'.$name.'@'.$file.':'.$call->getStartLine().$printer->prettyPrintExpr($closure)), 0, 24);
                     Metadata::useClass($reflection);
-                    $this->recipes[$class][$name][$id] = ['closure' => $closure, 'file' => $file, 'line' => $call->getStartLine()];
+                    $this->recipes[$class][$name][$id] = ['closure' => $closure, 'file' => $file, 'line' => $call->getStartLine(), 'strict' => Syntax::strictTypes($nodes),
+                        'bodyTrait' => Syntax::strictTypes($nodes) !== Syntax::strictTypes($reflection->getFileName()) ? 'Anneal\\Generated\\MacroBodies\\Recipe_'.$id : null];
                     $call->setAttribute('annealMacro', ['class' => $class, 'name' => $name, 'id' => $id]);
                     $this->diagnostics[] = new Diagnostic('macros', 'compiled', $class.'::'.$name,
                         'Capture-free macro recipe compiled; current closure identity guards replacement and flush.', $file, $call->getStartLine());

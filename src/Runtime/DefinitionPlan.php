@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Anneal\Runtime;
 
+use Anneal\Support\Filesystem;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use ReflectionClass;
 use ReflectionException;
@@ -18,6 +19,36 @@ final class DefinitionPlan
     private static array $originals = [];
 
     private static ?string $root = null;
+
+    private static array $compilerTraits = [];
+
+    /** Load only pure, artifact-owned traits before any consuming application class. */
+    public static function compilerTraits(array $map, string $directory): void
+    {
+        foreach ($map as $name => $relative) {
+            $file = realpath(Filesystem::within($directory, $relative));
+            if ($file === false || class_exists($name, false) || interface_exists($name, false)) {
+                throw new \RuntimeException('Generated macro trait ownership mismatch.');
+            }
+            if (! trait_exists($name, false)) {
+                require_once $file;
+            }
+            if (! trait_exists($name, false)) {
+                throw new \RuntimeException('Generated macro trait is missing.');
+            }
+            $trait = new ReflectionClass($name);
+            if ($trait->getName() !== $name || $trait->getFileName() !== $file) {
+                throw new \RuntimeException('Generated macro trait ownership mismatch.');
+            }
+            self::$compilerTraits[$name] = $file;
+        }
+    }
+
+    private static function ownsTrait(ReflectionClass $trait): bool
+    {
+        return isset(self::$compilerTraits[$trait->getName()])
+            && self::$compilerTraits[$trait->getName()] === $trait->getFileName();
+    }
 
     public static function sources(array $map, string $directory, string $root): void
     {
@@ -70,7 +101,7 @@ final class DefinitionPlan
         $file = isset($entry['project'])
             ? (self::$sources[$entry['project']] ?? self::$root.'/'.$entry['project']) : $entry['external'];
         $parent = $class->getParentClass();
-        $traits = $class->getTraitNames();
+        $traits = array_keys(array_filter($class->getTraits(), static fn (ReflectionClass $trait): bool => ! self::ownsTrait($trait)));
         sort($traits);
         $interfaces = $class->getInterfaceNames();
         sort($interfaces);
@@ -86,7 +117,7 @@ final class DefinitionPlan
             }
         }
         foreach ($class->getTraits() as $trait) {
-            if (! self::matches($trait, $expected)) {
+            if (! self::ownsTrait($trait) && ! self::matches($trait, $expected)) {
                 return false;
             }
         }

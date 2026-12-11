@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 38;
+    public const FORMAT = 39;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -167,6 +167,13 @@ final class Compiler
         $generated['Facades.php'] = FacadePass::generate($proxies, in_array('managers', $config->passes, true));
         $generated['EloquentDispatch.php'] = EloquentPass::generate($eloquentMethods, $config->root);
         $generated['MacroDispatch.php'] = MacroPass::generate($macros->recipes, $config->root);
+        $bodies = MacroPass::bodies($macros->recipes);
+        foreach ($bodies['map'] as $trait => $_) {
+            if (isset($index->symbols[$trait])) {
+                throw new RuntimeException('Generated macro trait conflicts with application source: '.$trait);
+            }
+        }
+        $generated += $bodies['files'];
         foreach ($index->symbols as $class => $location) {
             if ($overlay && (class_exists($class, false) || interface_exists($class, false) || trait_exists($class, false))) {
                 $owner = (new \ReflectionClass($class))->getFileName();
@@ -204,7 +211,7 @@ final class Compiler
         ] : null;
         $controllerDefinition = in_array('controllers', $config->passes, true)
             ? Definition::of(new \ReflectionClass('Illuminate\\Routing\\ControllerDispatcher'), $config->root) : [];
-        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true), $release, $origins, $sourcePlans, $controllerDefinition);
+        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true), $release, $origins, $sourcePlans, $controllerDefinition, $bodies['map']);
         $generated['.gitignore'] = "*\n";
         usort($diagnostics, static fn (Diagnostic $a, Diagnostic $b) => [$a->file, $a->line, $a->pass, $a->symbol] <=> [$b->file, $b->line, $b->pass, $b->symbol]);
         $inputs = array_map(static fn ($source) => hash('sha256', $source), $files);
@@ -261,7 +268,7 @@ final class Compiler
         return $hashes;
     }
 
-    private function autoload(array $map, bool $container, bool $methods, bool $controllers, ?array $release, array $origins, array $sourcePlans, array $controllerDefinition): string
+    private function autoload(array $map, bool $container, bool $methods, bool $controllers, ?array $release, array $origins, array $sourcePlans, array $controllerDefinition, array $bodyTraits): string
     {
         return "<?php\n\n// Require before application classes are loaded. Runtime services remain dynamic.\n".
             ($release === null ? '\\Anneal\\Runtime\\Artifact::activate(__DIR__);'
@@ -271,6 +278,7 @@ final class Compiler
             '    if (class_exists($class, false) || interface_exists($class, false) || trait_exists($class, false)) {'."\n".
             '        throw new \\RuntimeException(\'Generated application must load before original application classes.\');'."\n    }\n}\n".
             '\\Anneal\\Runtime\\DefinitionPlan::sources('.var_export($origins, true).', __DIR__, \\Anneal\\Generated\\PROJECT_ROOT);'."\n".
+            '\\Anneal\\Runtime\\DefinitionPlan::compilerTraits('.var_export($bodyTraits, true).', __DIR__);'."\n".
             'require_once __DIR__.\'/Facades.php\';'."\n".
             'require_once __DIR__.\'/EloquentDispatch.php\';'."\n".
             'require_once __DIR__.\'/MacroDispatch.php\';'."\n".

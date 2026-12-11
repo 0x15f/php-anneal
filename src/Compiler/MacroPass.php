@@ -10,6 +10,7 @@ use PhpParser\Node;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\CloningVisitor;
 use PhpParser\NodeVisitorAbstract;
+use PhpParser\PrettyPrinter\Standard;
 
 final class MacroPass extends NodeVisitorAbstract
 {
@@ -32,15 +33,9 @@ final class MacroPass extends NodeVisitorAbstract
                     ))],
                 ]);
                 foreach ($recipes as $id => $recipe) {
-                    $copy = (new NodeTraverser(new CloningVisitor))->traverse([$recipe['closure']])[0];
-                    $copy = (new NodeTraverser(new SourceLocationPass($recipe['file'])))->traverse([$copy])[0];
-                    if (! $copy instanceof Node\Expr\Closure) {
-                        throw new \UnexpectedValueException('Compiler lost the macro closure while cloning its recipe.');
-                    }
-                    $node->stmts[] = new Node\Stmt\ClassMethod('__anneal_body_'.$id, [
-                        'flags' => Node\Stmt\Class_::MODIFIER_PUBLIC,
-                        'params' => $copy->params, 'returnType' => $copy->returnType, 'stmts' => $copy->stmts,
-                    ]);
+                    $node->stmts[] = $recipe['bodyTrait'] === null
+                        ? self::bodyMethod($id, $recipe)
+                        : new Node\Stmt\TraitUse([new Node\Name\FullyQualified($recipe['bodyTrait'])]);
                 }
             }
 
@@ -92,6 +87,47 @@ final class MacroPass extends NodeVisitorAbstract
         }
 
         return GuardedCall::wrap($node, $paths);
+    }
+
+    private static function bodyMethod(string $id, array $recipe): Node\Stmt\ClassMethod
+    {
+        $copy = (new NodeTraverser(new CloningVisitor))->traverse([$recipe['closure']])[0];
+        $copy = (new NodeTraverser(new SourceLocationPass($recipe['file'])))->traverse([$copy])[0];
+        if (! $copy instanceof Node\Expr\Closure) {
+            throw new \UnexpectedValueException('Compiler lost the macro closure while cloning its recipe.');
+        }
+
+        return new Node\Stmt\ClassMethod('__anneal_body_'.$id, [
+            'flags' => Node\Stmt\Class_::MODIFIER_PUBLIC,
+            'params' => $copy->params, 'returnType' => $copy->returnType, 'stmts' => $copy->stmts,
+        ]);
+    }
+
+    /** Pure traits preserve the recipe file's scalar-call and return coercion mode. */
+    public static function bodies(array $classes): array
+    {
+        $files = $map = [];
+        $printer = new Standard;
+        foreach ($classes as $methods) {
+            foreach ($methods as $recipes) {
+                foreach ($recipes as $id => $recipe) {
+                    if ($recipe['bodyTrait'] === null) {
+                        continue;
+                    }
+                    $path = 'MacroBodies/'.$id.'.php';
+                    $trait = new Node\Stmt\Trait_('Recipe_'.$id, ['stmts' => [self::bodyMethod($id, $recipe)]]);
+                    $files[$path] = $printer->prettyPrintFile([
+                        new Node\Stmt\Declare_([new Node\DeclareItem('strict_types', new Node\Scalar\Int_((int) $recipe['strict']))]),
+                        new Node\Stmt\Namespace_(new Node\Name('Anneal\\Generated\\MacroBodies'), [$trait]),
+                    ])."\n";
+                    $map[$recipe['bodyTrait']] = $path;
+                }
+            }
+        }
+        ksort($files);
+        ksort($map);
+
+        return ['files' => $files, 'map' => $map];
     }
 
     public static function key(string $class, string $name): string

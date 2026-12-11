@@ -57,7 +57,9 @@ final class GraphCompiler
         $finder = new NodeFinder;
         $build = $finder->findFirst($nodes, static fn (Node $node) => $node instanceof Node\Stmt\ClassMethod && $node->name->toString() === 'build');
         if (! $build instanceof Node\Stmt\ClassMethod) {
-            throw new LogicException('Graph generation requires a constructor method.');
+            $this->diagnostics[] = new Diagnostic('graphs', 'fallback', 'build', 'No compatible generated constructor method is available.');
+
+            return ['builds' => $builds, 'factories' => "<?php namespace Anneal\\Generated; trait GraphFactories {}\n"];
         }
         $cases = [];
         foreach ($finder->findInstanceOf($build->stmts, Node\Stmt\Case_::class) as $case) {
@@ -159,7 +161,11 @@ final class GraphCompiler
             $factoryMethods[] = GeneratedSyntax::method($source);
             $this->diagnostics[] = new Diagnostic('graphs', 'compiled', $abstract, 'Executable dependency factory with live binding, instance, extender and callback stages; dynamic pre-resolution policies retain native resolution.');
         }
-        $build->stmts = GeneratedSyntax::statements($rewrite($build->stmts));
+        foreach ($finder->findInstanceOf($nodes, Node\Stmt\ClassMethod::class) as $generatedMethod) {
+            if ($generatedMethod === $build || str_starts_with($generatedMethod->name->toString(), '__annealArguments_')) {
+                $generatedMethod->stmts = GeneratedSyntax::statements($rewrite($generatedMethod->stmts));
+            }
+        }
         Metadata::useClass(new ReflectionClass('Illuminate\\Container\\Container'));
 
         return ['builds' => (new Standard)->prettyPrintFile($nodes)."\n",

@@ -24,6 +24,23 @@ final class AttributeCallbacks
             }
         }
 
+        if (($policy['storage'] ?? []) !== []) {
+            $class = new \ReflectionClass($container);
+            if ($class->hasMethod('__isset') || ($class->hasMethod('__get') && $class->getMethod('__get')->getDeclaringClass()->getName() !== 'Illuminate\\Container\\Container')) {
+                return false;
+            }
+            foreach ($policy['storage'] as $name) {
+                if (! $class->hasProperty($name)) {
+                    return false;
+                }
+                $property = $class->getProperty($name);
+                if ($property->getDeclaringClass()->getName() !== 'Illuminate\\Container\\Container' || $property->isPrivate() || $property->isStatic()
+                    || (method_exists($property, 'getHooks') && $property->getHooks() !== [])) {
+                    return false;
+                }
+            }
+        }
+
         return true;
     }
 }

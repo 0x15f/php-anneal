@@ -61,7 +61,7 @@ mkdir($root, 0700);
 mkdir($root.'/app');
 $root = realpath($root);
 try {
-    (new Compiler)->run(new Configuration($root, classes: [HookService::class, HookAction::class, HookLeaf::class, HookOther::class], passes: ['container', 'methods']));
+    (new Compiler)->run(new Configuration($root, classes: [HookService::class, HookAction::class, HookLeaf::class, HookOther::class], passes: ['container', 'methods'], intrinsics: in_array('--stock-helpers', $argv, true) ? ['framework.stock-helpers'] : []));
     require $root.'/.anneal/autoload.php';
     $pairs = [
         [new CallbackHookContainer, new class extends CallbackHookContainer

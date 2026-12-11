@@ -17,18 +17,35 @@ final class ContainerCompiler
 
     public array $dependencies = [];
 
-    public function compile(array $classes, ?string $root = null): string
+    public function compile(array $classes, ?string $root = null, bool $noopAttributes = false, bool $stockHelpers = false): string
     {
+        if ($noopAttributes && ! CallbackPolicy::classCallbacks()) {
+            $noopAttributes = false;
+            $this->diagnostics[] = new Diagnostic('attributes', 'fallback', 'class callbacks', 'Unproven SDK callback bodies retain native class-attribute handling.');
+        }
         $cases = [];
+        $argumentMethods = [];
+        $literalOverrides = $stockHelpers && BuildHelperPolicy::literalOverrides();
         $guards = ['resolveDependencies', 'resolveClass', 'resolvePrimitive', 'resolveVariadicClass', 'hasParameterOverride', 'getParameterOverride', 'getLastParameterOverride', 'getAlias', 'isAlias', 'getContextualConcrete', 'findInContextualBindings'];
         if (! ClassResolutionPolicy::boundOnlyForDefaults()) {
             $guards[] = 'bound';
         }
         $callbackPolicy = CallbackPolicy::forContainer($guards);
+        if ($literalOverrides && $callbackPolicy !== []) {
+            $callbackPolicy['storage'] = ['with'];
+        }
+        $helperPolicy = BuildHelperPolicy::capture();
+        if ($helperPolicy === []) {
+            $callbackPolicy = [];
+            $this->diagnostics[] = new Diagnostic('container', 'fallback', 'build-helper-policy', 'Unproven SDK build protocol retains native construction.');
+        }
         if ($callbackPolicy === []) {
             $this->diagnostics[] = new Diagnostic('container', 'fallback', 'attribute-callback-policy', 'Empty callback behavior is not proven; construction retains native resolution.');
         }
-        $queue = $callbackPolicy === [] ? [] : array_values(array_unique($classes));
+        if ($callbackPolicy === []) {
+            return "<?php namespace Anneal\\Generated; final class BuildCallbackPolicy { public const POLICY = []; public const BUILD = []; } trait BuildsServices {}\n";
+        }
+        $queue = array_values(array_unique($classes));
         $seen = [];
         while ($queue !== []) {
             $class = array_shift($queue);
@@ -101,22 +118,42 @@ final class ContainerCompiler
                     // Keep interfaces and external bindings dynamic; only explicit
                     // source classes are recursively compiled by a future pass.
                 }
+                $parameters = $reflection->getConstructor()?->getParameters() ?? [];
+                if (! $attributed) {
+                    foreach ($parameters as $position => $parameter) {
+                        $name = var_export($parameter->getName(), true);
+                        $hasOverride = $literalOverrides ? '\\array_key_exists('.$name.', ($this->with === [] ? [] : $this->with[\\array_key_last($this->with)]))' : '$this->hasParameterOverride($annealParameters['.$position.'])';
+                        $getOverride = $literalOverrides ? '$this->with[\\array_key_last($this->with)]['.$name.']' : '$this->getParameterOverride($annealParameters['.$position.'])';
+                        $instructions[$position] = '                    if ('.$hasOverride.') { $arguments[] = '.$getOverride.'; } else {'."\n".$instructions[$position]."\n                    }";
+                    }
+                }
                 $class = $reflection->getName();
                 Metadata::useClass($reflection);
-                $construct = $reflection->getAttributes() === []
-                    ? '                return new \\'.$class.'(...$arguments);'
-                    : '                $instance = new \\'.$class.'(...$arguments);'."\n".
-                        '                $this->fireAfterResolvingAttributeCallbacks((new \\ReflectionClass(\\'.$class.'::class))->getAttributes(), $instance);'."\n".
-                        '                return $instance;';
+                $attributes = $reflection->getAttributes();
+                $notify = '$this->fireAfterResolvingAttributeCallbacks((new \\ReflectionClass(\\'.$class.'::class))->getAttributes(), $instance);';
+                if ($noopAttributes && $attributes !== []) {
+                    $names = array_map(static fn ($attribute) => $attribute->getName(), $attributes);
+                    $guard = '(self::$__annealClassAttributePolicies[$this::class] ??= \\Anneal\\Runtime\\ClassAttributePlan::storage($this)) && isset($this->afterResolvingAttributeCallbacks) && $this->afterResolvingAttributeCallbacks === [] && \\Anneal\\Runtime\\ClassAttributePlan::inert('.var_export($class, true).', '.var_export($names, true).')';
+                    $notify = 'if (! ('.$guard.')) { '.$notify.' \\Anneal\\Runtime\\ClassAttributePlan::warm(); }';
+                    $this->diagnostics[] = new Diagnostic('attributes', 'compiled', $class, 'Guarded no-op class-attribute walk; cold/contextual attributes and live handlers retain native reflection.');
+                }
+                $construct = $attributes === [] ? '                return new \\'.$class.'(...$arguments);'
+                    : '                $instance = new \\'.$class.'(...$arguments);'."\n".'                '.$notify."\n".'                return $instance;';
+                $argumentMethod = '__annealArguments_'.substr(hash('sha256', $class), 0, 20);
+                if ($parameters !== []) {
+                    $argumentMethods[] = '    private function '.$argumentMethod.'($annealParameters) {'."\n".
+                    ($attributed ? '        return $this->resolveDependencies($annealParameters);' : '        $arguments = [];'."\n".implode("\n", $instructions)."\n        return \$arguments;")."\n    }\n";
+                }
                 $cases[$class] = '            case \\'.$class.'::class:'."\n".
                     '                if (! \\Anneal\\Runtime\\DefinitionPlan::accepts($concrete, '.var_export(Definition::of($reflection, $root), true).')) { return parent::build($concrete); }'."\n".
+                    ($stockHelpers ? '' : '                if (! \\Anneal\\Runtime\\BuildHelperPlan::$warmed || \\function_exists(\'Illuminate\\\\Container\\\\is_a\')) { $instance = \\Illuminate\\Container\\Container::build($concrete); \\Anneal\\Runtime\\BuildHelperPlan::completed($concrete, '.($noopAttributes ? 'true' : 'false').'); return $instance; }'."\n").
+
                     (is_a($class, 'Illuminate\\Contracts\\Container\\SelfBuilding', true)
                         ? '                if (! in_array($concrete, $this->buildStack, true)) { return $this->buildSelfBuildingInstance($concrete, new \\ReflectionClass($concrete)); }'."\n" : '').
                     '                $this->buildStack[] = $concrete;'."\n".
                     '                try {'."\n".
-                    '                    $arguments = [];'."\n".
-                    ($attributed ? '                    $annealParameters = (new \\ReflectionMethod(\\'.$class.'::class, \'__construct\'))->getParameters();'."\n" : '').
-                    implode("\n", $instructions)."\n                }\n".
+                    '                    $annealParameters = '.($parameters === [] || ($literalOverrides && ! $attributed) ? '[]' : '(new \\ReflectionMethod(\\'.$class.'::class, \'__construct\'))->getParameters()').';'."\n".
+                    ($parameters === [] ? '                    $arguments = [];' : '                    $arguments = $this->'.$argumentMethod.'($annealParameters);')."\n                }\n".
                     '                finally { array_pop($this->buildStack); }'."\n".
                     $construct;
                 $this->diagnostics[] = new Diagnostic('container', 'compiled', $class, 'Constructor discovery compiled; Laravel retains resolution and lifetime policies.');
@@ -127,16 +164,17 @@ final class ContainerCompiler
         ksort($cases);
 
         return "<?php\n\nnamespace Anneal\\Generated;\n\n".
-            'final class BuildCallbackPolicy { public const POLICY = '.var_export($callbackPolicy, true)."; }\n\n".
+            'final class BuildCallbackPolicy { public const POLICY = '.var_export($callbackPolicy, true).'; public const BUILD = '.var_export($helperPolicy, true)."; }\n\n".
             "trait BuildsServices\n{\n".
             '    private static array $__annealBuildCallbacks = [];'."\n".
+            ($noopAttributes ? '    private static array $__annealClassAttributePolicies = [];'."\n" : '').
             '    public function build($concrete)'."\n    {\n".
             '        if (! is_string($concrete)) { return parent::build($concrete); }'."\n".
             '        if (! (self::$__annealBuildCallbacks[$this::class] ??= \\Anneal\\Runtime\\AttributeCallbacks::stock($this, BuildCallbackPolicy::POLICY))) { return parent::build($concrete); }'."\n".
-            '        if ($this->getLastParameterOverride() !== []) {'."\n".
+            '        if ('.($literalOverrides ? '! \\is_array($this->with) || ($this->with === [] ? [] : $this->with[\\array_key_last($this->with)]) !== []' : '$this->getLastParameterOverride() !== []').') {'."\n".
             '            return parent::build($concrete);'."\n        }\n".
             '        switch ($concrete) {'."\n".implode("\n", $cases)."\n        }\n".
-            '        return parent::build($concrete);'."\n    }\n}\n";
+            '        return parent::build($concrete);'."\n    }\n".implode("\n", $argumentMethods)."}\n";
     }
 
     private function ineligible(ReflectionClass $class): ?string

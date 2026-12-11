@@ -1,0 +1,13 @@
+# Class attribute elision experiment
+
+This intrinsic is experimental. The local `attributes.noop` prototype skips eligible class-attribute walks while retaining cold loading, contextual attributes, live callback maps and callback overrides. Earlier prototype timings do not describe the current implementation; fresh benchmarks are required before a performance claim.
+
+The constructor backend now warms the native SDK build path before using guarded compiled construction. An existing or subsequently defined `Illuminate\Container\is_a` helper retains native construction. `php tests/class-attributes.php` checks early and late namespace helper binding in fresh processes, cold autoload, contextual attributes and live callbacks.
+
+A separate regression exposed live parameter override frames left by caught dependency failures. Generated argument assembly now checks each parameter against the current override frame. Under the explicit stock-helper contract, exact SDK helper proofs allow literal parameter names without runtime reflection for constructors without parameter attributes. Constructors with parameter attributes use Laravel's full dependency resolver. A private argument assembly scope releases temporary arguments before the outer build stack unwinds; the outer construction scope retains parameter reflection through construction and class callbacks. Graph compilation also rewrites dependency calls inside those argument methods.
+
+`php tests/constructor-overrides.php` and its `--graphs` variant compare native and generated overrides and temporary argument destructor observations. Both variants pass locally on Laravel 12.77 and 13.46. The full local suite, static analysis and formatting checks pass. The six-job CI matrix and distribution check remain separate validation gates. No HTTP throughput improvement has been established.
+
+After the constructor correctness fixes, a six-trial PHP 8.4.7 / Laravel 13 OPcache/tracing-JIT application run measured the four-object graph at 5.44 µs native, 5.39 µs constructor-only, 5.70 µs guarded factories, 5.02 µs stock factories, 4.39 µs immutable activation and 4.68 µs with stage inlining. Guarded compilation regressed; stage inlining saved about 14% in this run. Native HTTP throughput was 3,428 cycles/s versus 3,283 with stages. These measurements do not enable `attributes.noop`; they document the cost of the correctness changes in the constructor backend shared by the experiment.
+
+The isolated class-attribute fixture, measured separately over three rotated trials, reported 383 ns native, 446 ns compiled baseline and 392 ns with `attributes.noop`. Elision saves about 54 ns versus the compiled baseline but remains slightly slower than native. It is not a major DI improvement.

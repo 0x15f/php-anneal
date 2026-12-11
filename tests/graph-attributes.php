@@ -83,7 +83,7 @@ $root = sys_get_temp_dir().'/anneal-graph-attributes-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 mkdir($root.'/app');
 try {
-    $intrinsics = in_array('--stages', $argv, true) ? ['framework.stock-helpers', 'graphs.stages'] : [];
+    $intrinsics = [...(in_array('--stages', $argv, true) ? ['framework.stock-helpers', 'graphs.stages'] : []), ...(in_array('--noop', $argv, true) ? ['attributes.noop'] : [])];
     $manifest = (new Compiler)->run(new Configuration($root, classes: [GraphAttributeEntry::class, GraphAttributeScopeEntry::class], passes: ['container', 'graphs'], intrinsics: $intrinsics));
     foreach ([GraphAttributedService::class, GraphAttributeScope::class] as $class) {
         $compiled = array_filter($manifest['diagnostics'], static fn ($d) => $d->pass === 'graphs' && $d->status === 'compiled' && $d->symbol === $class);
@@ -148,7 +148,7 @@ try {
     if ($rows[0] !== $rows[1] || $rows[0][0][0] !== 'first:parameter' || $rows[0][0][1] !== 0 || $rows[0][0][2] !== ['replacement:parameter', true, true, 0] || ! $rows[0][0][3] || ! $rows[0][0][4]) {
         throw new RuntimeException('Attributed graph behavior differs: '.json_encode($rows));
     }
-    if ($frames[1][0] >= $frames[0][0] || $rows[0][0][5] !== [true, true]) {
+    if ($frames[1][1] >= $frames[0][1] || $rows[0][0][5] !== [true, true]) {
         throw new RuntimeException('Attributed graphs did not remove native frames or preserve callback binding mutations.');
     }
     $policies = (new ReflectionClass(Anneal\Generated\Container::class))->getStaticPropertyValue('__annealGraphPolicies');

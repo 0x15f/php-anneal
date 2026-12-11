@@ -14,6 +14,16 @@ use ReflectionNamedType;
 /** Prove that the installed callback implementation does nothing for empty attributes. */
 final class CallbackPolicy
 {
+    public static function classCallbacks(): bool
+    {
+        try {
+            return NativeMethod::matches(NativeMethod::read('Illuminate\\Container\\Container', 'fireAfterResolvingAttributeCallbacks'), 'public function fireAfterResolvingAttributeCallbacks(array $attributes, $object) { foreach ($attributes as $attribute) { if (is_a($attribute->getName(), \\Illuminate\\Contracts\\Container\\ContextualAttribute::class, true)) { $instance = $attribute->newInstance(); if (method_exists($instance, \'after\')) { $instance->after($instance, $object, $this); } } $callbacks = $this->getCallbacksForType($attribute->getName(), $object, $this->afterResolvingAttributeCallbacks); foreach ($callbacks as $callback) { $callback($attribute->newInstance(), $object, $this); } } }')
+                && NativeMethod::matches(NativeMethod::read('Illuminate\\Container\\Container', 'getCallbacksForType'), 'protected function getCallbacksForType($abstract, $object, array $callbacksPerType) { $results = []; foreach ($callbacksPerType as $type => $callbacks) { if ($type === $abstract || $object instanceof $type) { $results = array_merge($results, $callbacks); } } return $results; }');
+        } catch (\LogicException|\ReflectionException) {
+            return false;
+        }
+    }
+
     public static function forContainer(array $guards): array
     {
         $method = new ReflectionMethod('Illuminate\\Container\\Container', 'fireAfterResolvingAttributeCallbacks');

@@ -42,7 +42,7 @@ final readonly class Configuration
             }
         }
         foreach ($intrinsics as $intrinsic) {
-            if (! in_array($intrinsic, ['db.raw', 'data.plain', 'data.native', 'data.scope', 'macros.static', 'release.immutable', 'framework.stock-helpers', 'graphs.stages'], true)) {
+            if (! in_array($intrinsic, ['db.raw', 'data.plain', 'data.native', 'data.scope', 'macros.static', 'release.immutable', 'framework.stock-helpers', 'graphs.stages', 'attributes.noop'], true)) {
                 throw new InvalidArgumentException('Unknown intrinsic: '.$intrinsic);
             }
         }

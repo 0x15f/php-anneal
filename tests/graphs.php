@@ -191,6 +191,9 @@ try {
             $objects[] = [get_class($graph->port), get_class($graph->branch->port), $graph->port === $graph->branch->port];
         };
         $take();
+        // Sample steady-state frames after the guarded SDK helper warmup.
+        FactoryTrace::$nativeCalls = [];
+        $app->make(FactoryEntry::class);
         $nativeCalls[] = count(FactoryTrace::$nativeCalls);
         $app->singleton(FactoryPort::class, FactoryLeaf::class);
         if ($weakBinding->get() !== null) {

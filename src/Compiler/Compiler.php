@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 62;
+    public const FORMAT = 63;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -47,6 +47,9 @@ final class Compiler
         if ($stockHelpers) {
             $diagnostics[] = new Diagnostic('framework', 'compiled', 'framework.stock-helpers', 'Explicit contract: owned SDK helper namespaces remain stock for the process lifetime; calls target global helpers directly.');
         }
+        if (in_array('attributes.noop', $config->intrinsics, true) && ! in_array('container', $config->passes, true)) {
+            throw new RuntimeException('attributes.noop requires the container pass.');
+        }
         $generated = [];
         $metadata = $application === null ? ['classes' => [], 'registrations' => []] : ApplicationMetadata::capture($application);
         $classes = array_values(array_unique([...array_keys($index->classes), ...$config->classes, ...$metadata['classes']]));
@@ -67,7 +70,7 @@ final class Compiler
                 $constructorClasses = array_values(array_unique([...$classes, ...array_filter(array_column($dependencyGraph['nodes'], 'concrete'), 'is_string')]));
                 sort($constructorClasses);
             }
-            $generated['BuildsServices.php'] = $container->compile($constructorClasses, $config->root);
+            $generated['BuildsServices.php'] = $container->compile($constructorClasses, $config->root, in_array('attributes.noop', $config->intrinsics, true), $stockHelpers);
             $diagnostics = [...$diagnostics, ...$container->diagnostics];
             $generated['Container.php'] = "<?php\n\nnamespace Anneal\\Generated;\n\nclass Container extends \\Illuminate\\Container\\Container\n{\n    use BuildsServices;\n}\n";
             $generated['Application.php'] = "<?php\n\nnamespace Anneal\\Generated;\n\nclass Application extends \\Illuminate\\Foundation\\Application\n{\n    use BuildsServices;\n}\n";

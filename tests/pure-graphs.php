@@ -178,6 +178,55 @@ foreach ([PureFixture\AssignedRoot::class, PureFixture\UntypedRoot::class, PureF
     $state = (new ReflectionProperty(Illuminate\Container\Container::class, 'resolved'))->getValue($c);
     $rows[] = [$assigned->leaf::class, isset($assigned->branch) ? $assigned->branch->leaf::class : null, $state];
 }
+// The outer resolver owns the root's lifetime, extenders and callbacks.
+foreach (['singleton', 'scoped'] as $rootLifetime) {
+$c = new $type;
+$c->bind(PureFixture\Port::class, PureFixture\Leaf::class);
+$c->make(PureFixture\Branch::class); $c->make(PureFixture\Branch::class);
+$c->$rootLifetime(PureFixture\Root::class);
+$rootEvents = [];
+$c->beforeResolving(PureFixture\Root::class, static function () use (&$rootEvents) { $rootEvents[] = 'before'; });
+$c->extend(PureFixture\Root::class, static function ($object, $container) use (&$rootEvents) {
+    $resolved = (new ReflectionProperty(Illuminate\Container\Container::class, 'resolved'))->getValue($container);
+    $rootEvents[] = ['extend', isset($resolved[PureFixture\Root::class])];
+    return $object;
+});
+$c->afterResolving(PureFixture\Root::class, static function ($object, $container) use (&$rootEvents) {
+    $resolved = (new ReflectionProperty(Illuminate\Container\Container::class, 'resolved'))->getValue($container);
+    $rootEvents[] = ['after', isset($resolved[PureFixture\Root::class]), $container->getBindings()[PureFixture\Root::class]['shared']];
+});
+if ($compiled && ! (new ReflectionMethod($c, $name))->invoke($c) instanceof PureFixture\Root) {
+    throw new RuntimeException('Root lifetime or callback policy prevented dependency flattening.');
+}
+$rootFirst = $c->make(PureFixture\Root::class);
+$rootSecond = $c->make(PureFixture\Root::class);
+$rows[] = [$rootFirst === $rootSecond, $rootEvents, (new ReflectionProperty(Illuminate\Container\Container::class, 'resolved'))->getValue($c)];
+if ($rootLifetime === 'scoped') { $c->forgetScopedInstances(); } else { $c->forgetInstance(PureFixture\Root::class); }
+$rootThird = $c->make(PureFixture\Root::class);
+$rows[] = [$rootThird !== $rootFirst, $rootEvents];
+}
+$reset();
+$cached = $c->make(PureFixture\Root::class);
+$c->instance(PureFixture\Root::class, $cached);
+$direct = $c->build(PureFixture\Root::class);
+$rows[] = [$direct !== $cached, $c->make(PureFixture\Root::class) === $cached];
+$c->alias(PureFixture\AssignedRoot::class, PureFixture\Root::class);
+$direct = $c->build(PureFixture\Root::class);
+$rows[] = [$direct::class, $c->make(PureFixture\Root::class)::class];
+$applicationType = $compiled ? Anneal\Generated\Application::class : Illuminate\Foundation\Application::class;
+$c = new $applicationType(__DIR__);
+$c->bind(PureFixture\Port::class, PureFixture\Leaf::class);
+$c->make(PureFixture\Branch::class); $c->make(PureFixture\Branch::class);
+eval('class PureDeferredProvider extends Illuminate\\Support\\ServiceProvider { public function register() { $GLOBALS["rootProviderLoads"] = ($GLOBALS["rootProviderLoads"] ?? 0) + 1; $this->app->singleton(PureFixture\\Root::class); } }');
+$c->addDeferredServices([PureFixture\Root::class => PureDeferredProvider::class]);
+if ($compiled && ! (new ReflectionMethod($c, $name))->invoke($c) instanceof PureFixture\Root) {
+    throw new RuntimeException('A root deferred provider prevented direct construction.');
+}
+$direct = $c->build(PureFixture\Root::class);
+$rows[] = [$direct::class, $GLOBALS['rootProviderLoads'] ?? 0];
+$provided = $c->make(PureFixture\Root::class);
+$rows[] = [$provided::class, $GLOBALS['rootProviderLoads'] ?? 0, $provided === $c->make(PureFixture\Root::class)];
+Illuminate\Container\Container::setInstance(null);
 $reset();
 $weak = WeakReference::create($c);
 $c = null; gc_collect_cycles();

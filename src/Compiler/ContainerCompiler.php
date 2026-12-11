@@ -26,7 +26,7 @@ final class ContainerCompiler
         $cases = [];
         $argumentMethods = [];
         $literalOverrides = $stockHelpers && BuildHelperPolicy::literalOverrides();
-        $guards = ['resolveDependencies', 'resolveClass', 'resolvePrimitive', 'resolveVariadicClass', 'hasParameterOverride', 'getParameterOverride', 'getLastParameterOverride', 'getAlias', 'isAlias', 'getContextualConcrete', 'findInContextualBindings'];
+        $guards = ['resolveDependencies', 'resolveClass', 'resolvePrimitive', 'unresolvablePrimitive', 'resolveVariadicClass', 'hasParameterOverride', 'getParameterOverride', 'getLastParameterOverride', 'getAlias', 'isAlias', 'getContextualConcrete', 'findInContextualBindings'];
         if (! ClassResolutionPolicy::boundOnlyForDefaults()) {
             $guards[] = 'bound';
         }
@@ -37,7 +37,7 @@ final class ContainerCompiler
         $helperPolicy = BuildHelperPolicy::capture();
         if ($helperPolicy === []) {
             $callbackPolicy = [];
-            $this->diagnostics[] = new Diagnostic('container', 'fallback', 'build-helper-policy', 'Unproven SDK build protocol retains native construction.');
+            $this->diagnostics[] = new Diagnostic('container', 'fallback', 'build-helper-policy', 'Unproven SDK build/dependency protocol retains native construction.');
         }
         if ($callbackPolicy === []) {
             $this->diagnostics[] = new Diagnostic('container', 'fallback', 'attribute-callback-policy', 'Empty callback behavior is not proven; construction retains native resolution.');

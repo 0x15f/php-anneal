@@ -10,6 +10,7 @@ use Anneal\Generated\BuildsServices;
 use Anneal\Generated\CallsServices;
 use Anneal\Support\Filesystem;
 use Illuminate\Container\Container;
+use Illuminate\Contracts\Container\BindingResolutionException;
 
 interface HookPort {}
 final class HookLeaf implements HookPort {}
@@ -28,6 +29,17 @@ final class HookAction
     public function dependency(HookPort $port): string
     {
         return $port::class;
+    }
+}
+class HookMissing
+{
+    public function __construct(public string $required) {}
+}
+class MissingHookContainer extends Container
+{
+    protected function unresolvablePrimitive(ReflectionParameter $parameter)
+    {
+        throw new BindingResolutionException('custom-missing');
     }
 }
 class CallbackHookContainer extends Container
@@ -61,7 +73,7 @@ mkdir($root, 0700);
 mkdir($root.'/app');
 $root = realpath($root);
 try {
-    (new Compiler)->run(new Configuration($root, classes: [HookService::class, HookAction::class, HookLeaf::class, HookOther::class], passes: ['container', 'methods'], intrinsics: in_array('--stock-helpers', $argv, true) ? ['framework.stock-helpers'] : []));
+    (new Compiler)->run(new Configuration($root, classes: [HookService::class, HookMissing::class, HookAction::class, HookLeaf::class, HookOther::class], passes: ['container', 'methods'], intrinsics: in_array('--stock-helpers', $argv, true) ? ['framework.stock-helpers'] : []));
     require $root.'/.anneal/autoload.php';
     $pairs = [
         [new CallbackHookContainer, new class extends CallbackHookContainer
@@ -96,6 +108,19 @@ try {
             || ($normal instanceof CallableHookContainer && $results[0][2] !== HookOther::class)
             || ($normal instanceof CallbackHookContainer && count($results[0][3]) < 3)) {
             throw new RuntimeException('Container policy controls were not exercised.');
+        }
+    }
+    foreach ([new MissingHookContainer, new class extends MissingHookContainer
+    {
+        use BuildsServices;
+    }] as $missing) {
+        try {
+            $missing->make(HookMissing::class);
+            throw new RuntimeException('Missing primitive unexpectedly resolved.');
+        } catch (BindingResolutionException $error) {
+            if ($error->getMessage() !== 'custom-missing') {
+                throw new RuntimeException('Custom missing-primitive policy was bypassed.');
+            }
         }
     }
     echo "PASS: custom empty-attribute callbacks, constructor primitive resolution and callable consumer-context overrides retain native wiring.\n";

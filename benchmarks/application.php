@@ -162,14 +162,27 @@ if ($mode !== 'native') {
 $samples = [];
 for ($round = 0; $round < ($smoke ? 1 : 9); $round++) { for ($i = 0; $i < ($smoke ? 3 : 200); $i++) { $samples[] = $cycle(); } }
 $di = [];
-foreach (['transient', 'nested', 'singleton'] as $kind) {
+$rootBuilds = 0;
+$rootBuildCallbacks = null;
+foreach (['transient', 'nested', 'root-build', 'singleton'] as $kind) {
+    if ($kind === 'root-build') {
+        $app->singleton(\ApplicationBenchmark\Graph::class);
+        $app->afterResolving(\ApplicationBenchmark\Graph::class, static function () use (&$rootBuilds) { $rootBuilds++; });
+        if ($mode === 'pure' && ! (new ReflectionMethod($app, $pureMethod))->invoke($app) instanceof \ApplicationBenchmark\Graph) {
+            throw new RuntimeException('Root policy graph did not activate.');
+        }
+    }
     if ($kind === 'singleton') { $app->singleton(\ApplicationBenchmark\Graph::class); $shared = $app->make(\ApplicationBenchmark\Graph::class); }
     $iterations = $smoke ? 3 : 5000;
     for ($round = 0; $round < ($smoke ? 1 : 9); $round++) {
         $before = hrtime(true);
-        for ($i = 0; $i < $iterations; $i++) { $graph = $app->make($kind === 'nested' ? \ApplicationBenchmark\NestedGraph::class : \ApplicationBenchmark\Graph::class); }
+        for ($i = 0; $i < $iterations; $i++) { if ($kind === 'root-build') { $app->forgetInstance(\ApplicationBenchmark\Graph::class); } $graph = $app->make($kind === 'nested' ? \ApplicationBenchmark\NestedGraph::class : \ApplicationBenchmark\Graph::class); }
         $di[$kind][] = (hrtime(true) - $before) / $iterations;
         if (($kind === 'nested' ? $graph->observed : $graph->value()) !== 4 || ($kind === 'singleton' && $graph !== $shared)) { throw new RuntimeException('Application DI value or singleton identity changed.'); }
+    }
+    if ($kind === 'root-build') {
+        $rootBuildCallbacks = $rootBuilds;
+        if ($rootBuilds !== ($smoke ? 1 : 9) * $iterations) { throw new RuntimeException('Root callbacks did not run once per construction.'); }
     }
     sort($di[$kind]);
 }
@@ -177,7 +190,7 @@ sort($samples); $count = count($samples);
 $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
 $usage = function_exists('getrusage') ? getrusage() : [];
 $rss = isset($usage['ru_maxrss']) ? $usage['ru_maxrss'] / (PHP_OS_FAMILY === 'Darwin' ? 1048576 : 1024) : null;
-echo json_encode(['mode' => $mode, 'pure_graph_ready' => $pureReady, 'pure_callback_boundaries' => $pureCallbacks, 'di_transient_ns' => $di['transient'][intdiv(count($di['transient']), 2)], 'di_nested_ns' => $di['nested'][intdiv(count($di['nested']), 2)], 'di_singleton_ns' => $di['singleton'][intdiv(count($di['singleton']), 2)], 'php' => PHP_VERSION, 'opcache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false, 'requests' => $count, 'throughput' => $count * 1e9 / array_sum($samples), 'p50_us' => $samples[(int) floor(($count - 1) * 0.50)] / 1000, 'p95_us' => $samples[(int) floor(($count - 1) * 0.95)] / 1000, 'p99_us' => $samples[(int) floor(($count - 1) * 0.99)] / 1000, 'setup_ms' => $setup / 1e6, 'activation_ms' => $activation / 1e6, 'cold_request_ms' => $cold / 1e6, 'cold_start_ms' => ($setup + $cold) / 1e6, 'php_peak_mib' => memory_get_peak_usage(true) / 1048576, 'rss_peak_mib' => $rss, 'opcache_mib' => ($status['memory_usage']['used_memory'] ?? 0) / 1048576, 'response_hash' => hash_final($hash)], JSON_THROW_ON_ERROR);
+echo json_encode(['mode' => $mode, 'pure_graph_ready' => $pureReady, 'pure_callback_boundaries' => $pureCallbacks, 'di_transient_ns' => $di['transient'][intdiv(count($di['transient']), 2)], 'di_nested_ns' => $di['nested'][intdiv(count($di['nested']), 2)], 'di_root_build_ns' => $di['root-build'][intdiv(count($di['root-build']), 2)], 'root_build_callbacks' => $rootBuildCallbacks, 'di_singleton_ns' => $di['singleton'][intdiv(count($di['singleton']), 2)], 'php' => PHP_VERSION, 'opcache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false, 'requests' => $count, 'throughput' => $count * 1e9 / array_sum($samples), 'p50_us' => $samples[(int) floor(($count - 1) * 0.50)] / 1000, 'p95_us' => $samples[(int) floor(($count - 1) * 0.95)] / 1000, 'p99_us' => $samples[(int) floor(($count - 1) * 0.99)] / 1000, 'setup_ms' => $setup / 1e6, 'activation_ms' => $activation / 1e6, 'cold_request_ms' => $cold / 1e6, 'cold_start_ms' => ($setup + $cold) / 1e6, 'php_peak_mib' => memory_get_peak_usage(true) / 1048576, 'rss_peak_mib' => $rss, 'opcache_mib' => ($status['memory_usage']['used_memory'] ?? 0) / 1048576, 'response_hash' => hash_final($hash)], JSON_THROW_ON_ERROR);
 SOURCE);
     $command = [PHP_BINARY];
     foreach (['opcache.enable_cli', 'opcache.jit', 'opcache.jit_buffer_size'] as $option) {
@@ -220,7 +233,7 @@ SOURCE);
         $summary = $rows[0];
         unset($summary['trial']);
         $summary['trials'] = count($rows);
-        foreach (['throughput', 'p50_us', 'p95_us', 'p99_us', 'setup_ms', 'activation_ms', 'cold_request_ms', 'cold_start_ms', 'php_peak_mib', 'rss_peak_mib', 'opcache_mib', 'di_transient_ns', 'di_nested_ns', 'di_singleton_ns'] as $metric) {
+        foreach (['throughput', 'p50_us', 'p95_us', 'p99_us', 'setup_ms', 'activation_ms', 'cold_request_ms', 'cold_start_ms', 'php_peak_mib', 'rss_peak_mib', 'opcache_mib', 'di_transient_ns', 'di_nested_ns', 'di_root_build_ns', 'di_singleton_ns'] as $metric) {
             $values = array_values(array_filter(array_column($rows, $metric), static fn ($value) => is_int($value) || is_float($value)));
             if ($values === []) {
                 $summary[$metric] = null;

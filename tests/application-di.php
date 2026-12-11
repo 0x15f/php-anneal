@@ -135,8 +135,7 @@ eval('class GeneratedProbeApplication extends \\Anneal\\Generated\\Application {
 $rows = [];
 foreach ([new ProbeApplication(__DIR__), new GeneratedProbeApplication(__DIR__)] as $app) { $app->calls = []; if (! $app->make(ProbeRoot::class)->leaf instanceof ProbeLeaf) { throw new RuntimeException('Modified policy lost its result.'); } $rows[] = $app->calls; }
 if ($rows[0] !== $rows[1] || ! in_array('compiler-probe', $rows[0], true)) { throw new RuntimeException('Modified bound() call ordering was lost.'); }
-$policy = (new ReflectionClass(\Anneal\Generated\Application::class))->getStaticPropertyValue('__annealBuildCallbacks');
-if (($policy[GeneratedProbeApplication::class] ?? null) !== false) { throw new RuntimeException('Unproven application policy did not retain native construction.'); }
+if ((new ReflectionMethod(\Anneal\Generated\Application::class, 'build'))->getDeclaringClass()->getName() !== \Illuminate\Container\Container::class) { throw new RuntimeException('Unproven SDK dependency policy still declared compiled construction.'); }
 echo 'fallback';
 SOURCE);
     $command = [PHP_BINARY];

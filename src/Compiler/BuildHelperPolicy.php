@@ -27,6 +27,9 @@ final class BuildHelperPolicy
     public static function capture(): array
     {
         try {
+            if (! DependencyProtocol::supported()) {
+                return [];
+            }
             $method = NativeMethod::read('Illuminate\\Container\\Container', 'build');
             $file = (new ReflectionMethod('Illuminate\\Container\\Container', 'build'))->getFileName();
             if ($file === false) {

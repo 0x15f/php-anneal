@@ -36,6 +36,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Lexical self/parent and receiver-specific static member hints across inherited methods and trait composition, with scope-specific caches.
 - Trait properties/methods, nested composition, alias/precedence rules and consumer-specific self hints, without executing trait code.
 - Source-declared/promoted/inherited property and method-return receiver hints for local aliases, without evaluating members during compilation.
+- Stable already-loaded external class/interface/trait member declarations supply receiver candidates, including declaring self/parent and consuming-class trait scope. Metadata sources are fingerprinted; unknown classes are not autoloaded and untyped/evaluated members retain native dispatch.
 - Guarded Eloquent forwarding for receiver candidates, including local aliases, native factories and lexical macro/scope/subclass fallback.
 - Typed relation lookup preserves native relation/lazy-loading helpers, attribute/cast precedence, cache identity and mutation; custom classification and framework namespace method-helper overrides retain fallback.
 - Traditional and Attribute accessor lookup with original helper invocation, raw capture before factory side effects, precedence, cached values and mutable-object writeback.
@@ -54,7 +55,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 
 1. Expand unsupported default-expression policies; reduce reflective policy work only under equivalent metadata contracts. Match Laravel's exact version-specific policies.
 2. Complete source-overlay compatibility: Composer eager files, includes/requires, anonymous-class identity and source reflection. Source magic constants support constant-expression contexts; currently unsafe file-identity cases disable overlays rather than emitting misleading output.
-3. Expand local receiver analysis with external-ancestor, unknown-consumer and dynamic property/method-return analysis, and use them for managers, model calls and helper specialization.
+3. Expand local receiver analysis with unloaded external-ancestor, unknown-consumer and dynamic property/method-return analysis, and use them for managers, model calls and helper specialization.
 4. Expand capture-free Macroable recipes into additional lexical forms and framework-owned macro call sites without snapshotting bound objects/resources. Retain registration identity guards and lexical scope.
 5. Deepen custom model cast/accessor resolution and expand untyped/dynamic relation dispatch only with equivalent missing-attribute, lazy-loading and mutation behavior.
 6. Expand the plain scalar/array DTO integration into documented/nested/enum/date serializers and validators with transformer/context/authorization parity.

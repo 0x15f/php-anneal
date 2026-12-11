@@ -8,6 +8,8 @@ use Anneal\Compiler\Compiler;
 use Anneal\Compiler\ReceiverHints;
 use Anneal\Configuration;
 use Anneal\Project;
+use Anneal\Runtime\Artifact;
+use Anneal\Source\Syntax;
 use Anneal\Support\Filesystem;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
@@ -78,6 +80,30 @@ mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
 try {
+    Filesystem::write($root.'/vendor/receiver-types.php', <<<'PHP'
+<?php
+namespace ReceiverVendorFixture;
+#[\Attribute]
+class MetadataProbe { public function __construct() { $GLOBALS['externalAttributeCalls'] = ($GLOBALS['externalAttributeCalls'] ?? 0) + 1; } }
+interface HolderContract { public function get(): \ReceiverFixture\Counter|\ReceiverFixture\OtherCounter; }
+class Ancestor {}
+class BaseHolder extends Ancestor implements HolderContract {
+    #[MetadataProbe]
+    public \ReceiverFixture\Counter|\ReceiverFixture\OtherCounter $counter;
+    public int $reads = 0;
+    public function __construct(\ReceiverFixture\Counter|\ReceiverFixture\OtherCounter $counter) { $GLOBALS['externalConstructorCalls'] = ($GLOBALS['externalConstructorCalls'] ?? 0) + 1; $this->counter = $counter; }
+    public function get(): \ReceiverFixture\Counter|\ReceiverFixture\OtherCounter { $this->reads++; return $this->counter; }
+    public function lexicalSelf(): self { return $this; }
+    public function fluent(): static { return $this; }
+    public function lexicalParent(): parent { return $this; }
+    public function untyped() { return $this->counter; }
+}
+trait Access {
+    public function traitGet(): \ReceiverFixture\Counter|\ReceiverFixture\OtherCounter { $this->reads++; return $this->counter; }
+    public function traitSelf(): self { return $this; }
+    public function traitParent(): parent { return $this; }
+}
+PHP);
     Filesystem::write($root.'/app/Types.php', <<<'PHP'
 <?php
 namespace ReceiverFixture;
@@ -363,6 +389,19 @@ function forHeaderCarried(int $iterations): array {
     }
     return $results;
 }
+class VendorHolder extends \ReceiverVendorFixture\BaseHolder { use \ReceiverVendorFixture\Access; }
+function vendorProperty(VendorHolder $holder): int { $counter = $holder->counter; $number = 3; return $counter->add($number); }
+function vendorMethod(VendorHolder $holder): int { $counter = $holder->get(); $number = 3; return $counter->add($number); }
+function vendorTrait(VendorHolder $holder): int { $counter = $holder->traitGet(); $number = 3; return $counter->add($number); }
+function vendorFluent(VendorHolder $holder): int { $alias = $holder->fluent(); $counter = $alias->get(); $number = 3; return $counter->add($number); }
+function vendorTraitSelf(VendorHolder $holder): int { $alias = $holder->traitSelf(); $counter = $alias->get(); $number = 3; return $counter->add($number); }
+function vendorInterface(\ReceiverVendorFixture\HolderContract $holder): int { $counter = $holder->get(); $number = 3; return $counter->add($number); }
+function vendorUntyped(VendorHolder $holder): int { $counter = $holder->untyped(); return $counter->add(3); }
+function vendorScopeHints(VendorHolder $holder): void {
+    $self = $holder->lexicalSelf();
+    $parent = $holder->lexicalParent();
+    $traitParent = $holder->traitParent();
+}
 function caseParameterAlias(cOuNtEr $counter): int { return $counter->add(3); }
 function localNew(): int { $counter = new Counter(7); $alias = $counter; return $alias->add(3); }
 function closureAliases(Counter $counter): array {
@@ -389,15 +428,49 @@ function argumentPosition(Builder $query): string { return sink($query->selectRa
 function directReference(Builder $query): bool { $alias =& $query->selectRaw('5 AS n'); return $alias === $query; }
 function &referenceReturn(Builder $query) { return $query->selectRaw('6 AS n'); }
 PHP);
-    Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if (str_starts_with($class, '.var_export('ReceiverFixture\\', true).')) { require_once __DIR__.\'/../app/Types.php\'; } });');
+    Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; require_once __DIR__.\'/receiver-types.php\'; spl_autoload_register(static function ($class) { if (str_starts_with($class, '.var_export('ReceiverFixture\\', true).')) { require_once __DIR__.\'/../app/Types.php\'; } });');
     $config = new Configuration($root, passes: ['macros', 'eloquent'], intrinsics: ['macros.static']);
     Project::load($config, false);
     (new Compiler)->run($config);
+    if (isset($GLOBALS['externalAttributeCalls']) || isset($GLOBALS['externalConstructorCalls'])) {
+        throw new RuntimeException('External member discovery executed user metadata or constructed a holder.');
+    }
     $nodes = (new ParserFactory)->createForNewestSupportedVersion()->parse(file_get_contents($root.'/.anneal/source/app/Types.php'));
-    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias', 'branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias', 'forAlias', 'foreachAlias', 'whileAlias', 'doAlias', 'traitPropertyAlias', 'traitMethodAlias', 'traitRenamedAlias', 'traitAlternateAlias', 'traitSelfAlias', 'otherTraitSelfAlias', 'traitOverrideAlias', 'traitUnqualifiedAlias', 'parentMemberAlias', 'lateStaticMemberAlias', 'traitParentMemberAlias', 'traitParentPropertyAlias', 'traitLateStaticAlias', 'caseParameterAlias', 'wideMacroAlias', 'loopCarried', 'nestedLoopCarried', 'doLoopCarried', 'forHeaderCarried'] as $function) {
+    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias', 'branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias', 'forAlias', 'foreachAlias', 'whileAlias', 'doAlias', 'traitPropertyAlias', 'traitMethodAlias', 'traitRenamedAlias', 'traitAlternateAlias', 'traitSelfAlias', 'otherTraitSelfAlias', 'traitOverrideAlias', 'traitUnqualifiedAlias', 'parentMemberAlias', 'lateStaticMemberAlias', 'traitParentMemberAlias', 'traitParentPropertyAlias', 'traitLateStaticAlias', 'caseParameterAlias', 'wideMacroAlias', 'loopCarried', 'nestedLoopCarried', 'doLoopCarried', 'forHeaderCarried', 'vendorProperty', 'vendorMethod', 'vendorTrait', 'vendorFluent', 'vendorTraitSelf', 'vendorInterface'] as $function) {
         if (! receiverHasPath($nodes, $function, 'Anneal\Generated\MacroDispatch')) {
             throw new RuntimeException('Missing compiled macro receiver path: '.$function);
         }
+    }
+    if (receiverHasPath($nodes, 'vendorUntyped', 'Anneal\Generated\MacroDispatch')) {
+        throw new RuntimeException('Untyped external member acquired an invented receiver type.');
+    }
+    $hintNodes = Syntax::file($root.'/app/Types.php');
+    (new NodeTraverser(new ReceiverHints([$hintNodes])))->traverse($hintNodes);
+    $scopeFunction = (new NodeFinder)->findFirst($hintNodes, static fn ($node) => $node instanceof Node\Stmt\Function_ && $node->name->toString() === 'vendorScopeHints');
+    $scopes = [];
+    foreach ((new NodeFinder)->findInstanceOf($scopeFunction->stmts, Node\Expr\Assign::class) as $assignment) {
+        $scopes[$assignment->var->name] = $assignment->expr->getAttribute('annealReceivers');
+    }
+    if ($scopes !== ['self' => ['ReceiverVendorFixture\\BaseHolder'], 'parent' => ['ReceiverVendorFixture\\Ancestor'], 'traitParent' => ['ReceiverVendorFixture\\BaseHolder']]) {
+        throw new RuntimeException('External declaring/trait-consumer scope was lost: '.json_encode($scopes));
+    }
+    $manifest = json_decode(file_get_contents($root.'/.anneal/manifest.json'), true, flags: JSON_THROW_ON_ERROR);
+    if (($manifest['provenance']['files']['vendor/receiver-types.php'] ?? null) !== hash_file('sha256', $root.'/vendor/receiver-types.php')) {
+        throw new RuntimeException('External member metadata source was omitted from artifact provenance.');
+    }
+    $vendorOriginal = file_get_contents($root.'/vendor/receiver-types.php');
+    try {
+        file_put_contents($root.'/vendor/receiver-types.php', $vendorOriginal."\n// Changed metadata input.\n");
+        try {
+            Artifact::verify($root.'/.anneal');
+            throw new LogicException('Changed external member metadata was accepted.');
+        } catch (RuntimeException $error) {
+            if ($error->getMessage() !== 'Build is stale: metadata input changed: vendor/receiver-types.php') {
+                throw $error;
+            }
+        }
+    } finally {
+        file_put_contents($root.'/vendor/receiver-types.php', $vendorOriginal);
     }
     $finder = new NodeFinder;
     foreach (['branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias', 'forAlias', 'foreachAlias', 'whileAlias', 'doAlias', 'parentMemberAlias', 'traitParentMemberAlias', 'traitParentPropertyAlias'] as $function) {
@@ -544,6 +617,10 @@ try { ReceiverFixture\finallyAlias(); throw new RuntimeException('Expected propa
 catch (\RuntimeException $error) { if ($error->getMessage() !== 'unhandled' || $GLOBALS['finallyResult'] !== 14) { throw new RuntimeException('Finally lost an intermediate receiver or exception.'); } }
 if ([ReceiverFixture\forAlias(0), ReceiverFixture\forAlias(2), ReceiverFixture\foreachAlias([]), ReceiverFixture\foreachAlias([1, 2]), ReceiverFixture\whileAlias(0), ReceiverFixture\whileAlias(2), ReceiverFixture\doAlias(0), ReceiverFixture\doAlias(2)] !== [8, 14, 8, 14, 8, 14, 14, 14]) { throw new RuntimeException('Loop-exit joins changed zero/repeated iterations or early breaks.'); }
 if ([ReceiverFixture\loopCarried(0, new ReceiverFixture\Counter(20)), ReceiverFixture\loopCarried(5, new ReceiverFixture\OtherCounter(20)), ReceiverFixture\loopCarried(5, new ReceiverFixture\ReferenceCounter), ReceiverFixture\nestedLoopCarried(4), ReceiverFixture\doLoopCarried(3), ReceiverFixture\forHeaderCarried(3)] !== [[], [8, 8, 8, 23, 23], [8, 8, 8, 103, 103], [8, 8, 14, 14], [8, 8, 14, 14], [8, 14, 14]]) { throw new RuntimeException('Loop-carried aliases changed iteration or reference fallback behavior.'); }
+$vendor = new ReceiverFixture\VendorHolder(new ReceiverFixture\OtherCounter);
+if ([ReceiverFixture\vendorProperty($vendor), ReceiverFixture\vendorMethod($vendor), ReceiverFixture\vendorTrait($vendor), ReceiverFixture\vendorFluent($vendor), ReceiverFixture\vendorTraitSelf($vendor), ReceiverFixture\vendorInterface($vendor), ReceiverFixture\vendorUntyped($vendor), $vendor->reads] !== [14, 14, 14, 14, 14, 14, 14, 5]) { throw new RuntimeException('External metadata specialization changed member evaluation.'); }
+$vendor->counter = new ReceiverFixture\ReferenceCounter;
+if ([ReceiverFixture\vendorProperty($vendor), ReceiverFixture\vendorMethod($vendor), ReceiverFixture\vendorTrait($vendor), ReceiverFixture\vendorFluent($vendor), ReceiverFixture\vendorTraitSelf($vendor), ReceiverFixture\vendorInterface($vendor), $vendor->reads] !== [103, 103, 103, 103, 103, 103, 10]) { throw new RuntimeException('External member hints bypassed subclass reference fallback.'); }
 $trait = new ReceiverFixture\TraitHolder(new ReceiverFixture\Counter(7));
 if ([ReceiverFixture\traitPropertyAlias($trait), ReceiverFixture\traitMethodAlias($trait), ReceiverFixture\traitRenamedAlias($trait), ReceiverFixture\traitAlternateAlias($trait), ReceiverFixture\traitSelfAlias($trait), ReceiverFixture\otherTraitSelfAlias(new ReceiverFixture\OtherTraitHolder), ReceiverFixture\traitOverrideAlias(new ReceiverFixture\ChildTraitHolder(new ReceiverFixture\OtherCounter)), ReceiverFixture\traitUnqualifiedAlias(new ReceiverFixture\OtherTraitHolder)] !== [10, 10, 10, 14, 10, 14, 23, 14]) { throw new RuntimeException('Trait members, aliases, precedence or self context changed dispatch.'); }
 $trait->traitCounter = $trait->ownCounter = new ReceiverFixture\ReferenceCounter;

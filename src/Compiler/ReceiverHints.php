@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Anneal\Compiler;
 
+use Anneal\Source\Metadata;
+use Anneal\Source\StableClass;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
@@ -307,6 +309,9 @@ final class ReceiverHints extends NodeVisitorAbstract
             return null;
         }
         $seen[$class] = true;
+        if (! isset($this->classNames[$class])) {
+            return $this->memberHints[$key] = $this->reflectedMember($class, $kind, $member, $consumer, $receiver);
+        }
         if (array_key_exists($member, $this->members[$class][$kind] ?? [])) {
             return $this->memberHints[$key] = $this->resolveTypes($this->members[$class][$kind][$member], $consumer, $receiver);
         }
@@ -332,6 +337,32 @@ final class ReceiverHints extends NodeVisitorAbstract
         }
 
         return $this->memberHints[$key] = $types === null ? null : array_values(array_unique($types));
+    }
+
+    /** Inspect already-loaded external declarations, never trigger an autoloader or invoke members. */
+    private function reflectedMember(string $class, string $kind, string $member, string $consumer, string $receiver): ?array
+    {
+        if (! class_exists($class, false) && ! interface_exists($class, false) && ! trait_exists($class, false)) {
+            return null;
+        }
+        $reflection = new \ReflectionClass($class);
+        if (($kind === 'method' && ! $reflection->hasMethod($member)) || ($kind === 'property' && ! $reflection->hasProperty($member))) {
+            return null;
+        }
+        // Evaluated/anonymous definitions cannot supply source provenance for a reusable build.
+        if (! StableClass::supports($reflection)) {
+            return null;
+        }
+        Metadata::useClass($reflection);
+        $declaration = $kind === 'method' ? $reflection->getMethod($member) : $reflection->getProperty($member);
+        $owner = $declaration->getDeclaringClass();
+        $scope = $owner->isTrait() ? $consumer : $owner->getName();
+        if (! $owner->isTrait() && ($parent = $owner->getParentClass()) !== false) {
+            $this->parentClasses[strtolower($scope)] = $parent->getName();
+        }
+        $type = $kind === 'method' ? $declaration->getReturnType() : $declaration->getType();
+
+        return $this->resolveTypes(self::reflectedTypes($type, true), $scope, $receiver);
     }
 
     private function recordConsumer(string $trait, string $consumer, array $seen = []): void
@@ -402,13 +433,20 @@ final class ReceiverHints extends NodeVisitorAbstract
         return [];
     }
 
-    private static function reflectedTypes(?\ReflectionType $type): array
+    private static function reflectedTypes(?\ReflectionType $type, bool $relative = false): array
     {
         if ($type instanceof \ReflectionNamedType) {
-            return $type->isBuiltin() || in_array($type->getName(), ['self', 'static', 'parent'], true) ? [] : [$type->getName()];
+            if ($type->isBuiltin()) {
+                return [];
+            }
+            if (in_array($type->getName(), ['self', 'static', 'parent'], true)) {
+                return $relative ? ['@'.$type->getName()] : [];
+            }
+
+            return [$type->getName()];
         }
         if ($type instanceof \ReflectionUnionType || $type instanceof \ReflectionIntersectionType) {
-            return array_values(array_unique(array_merge(...array_map(self::reflectedTypes(...), $type->getTypes()))));
+            return array_values(array_unique(array_merge(...array_map(static fn ($part) => self::reflectedTypes($part, $relative), $type->getTypes()))));
         }
 
         return [];

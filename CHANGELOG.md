@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Infer relative parameter and trait-this receiver candidates from known source consumers while retaining unknown/subclass fallback and canonicalizing source class names.
+
 - Preserve declaration/trait-consumer self/parent scope and late-bound static receiver scope when inferring member results.
 
 - Infer trait member receiver candidates through nested composition, aliases, precedence and consumer self context without invoking trait code.

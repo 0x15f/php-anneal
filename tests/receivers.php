@@ -141,6 +141,27 @@ function lateStaticMemberAlias(StaticChildHolder $holder): int { $alias = $holde
 function traitParentMemberAlias(RelativeTraitChild $holder): int { $parent = $holder->toParent(); $counter = $parent->rawCounter(); return $counter->add(3); }
 function traitParentPropertyAlias(RelativeTraitChild $holder): int { $parent = $holder->parentHolder; $counter = $parent->rawCounter(); return $counter->add(3); }
 function traitLateStaticAlias(RelativeTraitChild $holder): int { $alias = $holder->toStatic(); $counter = $alias->deepCounter; return $counter->add(3); }
+trait RelativeParameterCalls {
+    public function selfParameter(self $counter): int { $number = 3; return $counter->add($number); }
+    public function parentParameter(parent $counter): int { $number = 3; return $counter->add($number); }
+    public function nullableParent(?parent $counter): int { if ($counter === null) { return 0; } $number = 3; return $counter->add($number); }
+    public function thisReceiver(): int { $number = 3; return $this->add($number); }
+}
+trait NestedRelativeParameterCalls { use RelativeParameterCalls; }
+class ParentParameterConsumer extends Counter {
+    use NestedRelativeParameterCalls;
+    protected static $macros = [];
+}
+class OtherParameterConsumer extends OtherCounter {
+    use NestedRelativeParameterCalls;
+    protected static $macros = [];
+}
+class ParameterReferenceConsumer extends ParentParameterConsumer {
+    public function add(int &$number): int { $number += 500; return $number; }
+}
+class ClassParentParameterConsumer extends Counter {
+    public function parentParameter(parent $counter): int { $number = 3; return $counter->add($number); }
+}
 class ReferenceCounter extends Counter {
     public function add(int &$number): int { $number += 100; return $number; }
 }
@@ -165,6 +186,8 @@ class LexicalCalls {
 function register(): void {
     Counter::macro('add', function (int $number): int { return $this->base + $number; });
     OtherCounter::macro('add', function (int $number): int { return $this->base + $number; });
+    ParentParameterConsumer::macro('add', function (int $number): int { return $number + 100; });
+    OtherParameterConsumer::macro('add', function (int $number): int { return $number + 200; });
 }
 function choose(bool $other): Counter|OtherCounter { return $other ? new OtherCounter : new Counter; }
 function factoryAlias(bool $other): int { $counter = choose($other); $alias = $counter; return $alias->add(3); }
@@ -257,6 +280,7 @@ function doAlias(int $iterations): int {
     do { $counter = new OtherCounter; $iterations--; } while ($iterations > 0);
     return $counter->add(3);
 }
+function caseParameterAlias(cOuNtEr $counter): int { return $counter->add(3); }
 function localNew(): int { $counter = new Counter(7); $alias = $counter; return $alias->add(3); }
 function closureAliases(Counter $counter): array {
     $arrow = fn () => $counter->add(3);
@@ -287,7 +311,7 @@ PHP);
     Project::load($config, false);
     (new Compiler)->run($config);
     $nodes = (new ParserFactory)->createForNewestSupportedVersion()->parse(file_get_contents($root.'/.anneal/source/app/Types.php'));
-    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias', 'branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias', 'forAlias', 'foreachAlias', 'whileAlias', 'doAlias', 'traitPropertyAlias', 'traitMethodAlias', 'traitRenamedAlias', 'traitAlternateAlias', 'traitSelfAlias', 'otherTraitSelfAlias', 'traitOverrideAlias', 'traitUnqualifiedAlias', 'parentMemberAlias', 'lateStaticMemberAlias', 'traitParentMemberAlias', 'traitParentPropertyAlias', 'traitLateStaticAlias'] as $function) {
+    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias', 'branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias', 'forAlias', 'foreachAlias', 'whileAlias', 'doAlias', 'traitPropertyAlias', 'traitMethodAlias', 'traitRenamedAlias', 'traitAlternateAlias', 'traitSelfAlias', 'otherTraitSelfAlias', 'traitOverrideAlias', 'traitUnqualifiedAlias', 'parentMemberAlias', 'lateStaticMemberAlias', 'traitParentMemberAlias', 'traitParentPropertyAlias', 'traitLateStaticAlias', 'caseParameterAlias'] as $function) {
         if (! receiverHasPath($nodes, $function, 'Anneal\Generated\MacroDispatch')) {
             throw new RuntimeException('Missing compiled macro receiver path: '.$function);
         }
@@ -315,6 +339,18 @@ PHP);
             && $node->class instanceof Node\Name && $node->class->toString() === $unexpected) !== null) {
             throw new RuntimeException('Trait precedence or consumer-specific cache leaked candidates: '.$function);
         }
+    }
+    $trait = $finder->findFirst($nodes, static fn ($node) => $node instanceof Node\Stmt\Trait_ && $node->name->toString() === 'RelativeParameterCalls');
+    foreach ($trait->getMethods() as $method) {
+        if ($finder->findFirst($method->stmts, static fn ($node) => $node instanceof Node\Expr\StaticCall
+            && $node->class instanceof Node\Name && $node->class->toString() === 'Anneal\\Generated\\MacroDispatch') === null) {
+            throw new RuntimeException('Missing trait relative-parameter/this receiver path: '.$method->name->toString());
+        }
+    }
+    $class = $finder->findFirst($nodes, static fn ($node) => $node instanceof Node\Stmt\Class_ && $node->name->toString() === 'ClassParentParameterConsumer');
+    if ($finder->findFirst($class->getMethod('parentParameter')->stmts, static fn ($node) => $node instanceof Node\Expr\StaticCall
+        && $node->class instanceof Node\Name && $node->class->toString() === 'Anneal\\Generated\\MacroDispatch') === null) {
+        throw new RuntimeException('Missing class parent-parameter receiver path.');
     }
     foreach (['queryAlias', 'queryFactoryAlias', 'queryNew', 'queryReference'] as $function) {
         if (! receiverHasPath($nodes, $function, 'Anneal\Generated\EloquentDispatch')) {
@@ -410,6 +446,12 @@ if ([ReceiverFixture\traitPropertyAlias($trait), ReceiverFixture\traitMethodAlia
 $trait->traitCounter = $trait->ownCounter = new ReceiverFixture\ReferenceCounter;
 if ([ReceiverFixture\traitPropertyAlias($trait), ReceiverFixture\traitMethodAlias($trait), ReceiverFixture\traitRenamedAlias($trait), ReceiverFixture\traitSelfAlias($trait)] !== [103, 103, 103, 103]) { throw new RuntimeException('Trait receiver candidates bypassed reference-taking subclass fallback.'); }
 if ([ReceiverFixture\parentMemberAlias(new ReceiverFixture\DeeperParentHolder), ReceiverFixture\lateStaticMemberAlias(new ReceiverFixture\StaticChildHolder), ReceiverFixture\traitParentMemberAlias(new ReceiverFixture\RelativeTraitChild), ReceiverFixture\traitParentPropertyAlias(new ReceiverFixture\RelativeTraitChild), ReceiverFixture\traitLateStaticAlias(new ReceiverFixture\RelativeTraitChild)] !== [10, 14, 10, 10, 14]) { throw new RuntimeException('Parent or late-static member scope changed dispatch.'); }
+$parentConsumer = new ReceiverFixture\ParentParameterConsumer;
+$otherConsumer = new ReceiverFixture\OtherParameterConsumer;
+if ([$parentConsumer->selfParameter($parentConsumer), $otherConsumer->selfParameter($otherConsumer), $parentConsumer->parentParameter(new ReceiverFixture\Counter), $otherConsumer->parentParameter(new ReceiverFixture\OtherCounter), $parentConsumer->nullableParent(null), $otherConsumer->nullableParent(new ReceiverFixture\OtherCounter), $parentConsumer->thisReceiver(), $otherConsumer->thisReceiver(), (new ReceiverFixture\ClassParentParameterConsumer)->parentParameter(new ReceiverFixture\Counter)] !== [103, 203, 8, 14, 0, 14, 103, 203, 8]) { throw new RuntimeException('Relative parameter or trait this scope changed dispatch.'); }
+$referenceConsumer = new ReceiverFixture\ParameterReferenceConsumer;
+if ([$referenceConsumer->selfParameter($referenceConsumer), $referenceConsumer->thisReceiver(), $parentConsumer->parentParameter(new ReceiverFixture\ReferenceCounter)] !== [503, 503, 103]) { throw new RuntimeException('Relative parameter candidates bypassed subclass reference fallback.'); }
+if (ReceiverFixture\caseParameterAlias(new ReceiverFixture\Counter) !== 8) { throw new RuntimeException('Parameter name canonicalization changed dispatch.'); }
 restore_error_handler();
 $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
 echo json_encode([$results, $warnings, ['cache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false]], JSON_THROW_ON_ERROR);

@@ -35,11 +35,14 @@ final class ReceiverHints extends NodeVisitorAbstract
 
     private array $classNames = [];
 
+    private array $traitConsumers = [];
+
     private array $branches = [];
 
     public function __construct(array $files)
     {
         $finder = new NodeFinder;
+        $consumers = [];
         foreach ($files as $nodes) {
             foreach ($finder->findInstanceOf($nodes, Node\Stmt\ClassLike::class) as $class) {
                 if (! isset($class->namespacedName)) {
@@ -48,6 +51,11 @@ final class ReceiverHints extends NodeVisitorAbstract
                 $name = $class->namespacedName->toString();
                 $key = strtolower($name);
                 $this->classNames[$key] = $name;
+                if ($class instanceof Node\Stmt\Trait_) {
+                    $this->traitConsumers[$key] = [];
+                } elseif ($class instanceof Node\Stmt\Class_ || $class instanceof Node\Stmt\Enum_) {
+                    $consumers[$key] = $name;
+                }
                 if ($class instanceof Node\Stmt\Class_ && $class->extends !== null) {
                     $this->parentClasses[$key] = $class->extends->toString();
                 }
@@ -93,6 +101,11 @@ final class ReceiverHints extends NodeVisitorAbstract
                 }
             }
         }
+        foreach ($consumers as $class => $name) {
+            foreach ($this->traitUses[$class] ?? [] as $trait) {
+                $this->recordConsumer($trait, $name);
+            }
+        }
     }
 
     public function enterNode(Node $node): null
@@ -125,7 +138,7 @@ final class ReceiverHints extends NodeVisitorAbstract
             }
             $class = $this->classes[array_key_last($this->classes)] ?? null;
             if ($node instanceof Node\Stmt\ClassMethod && ! $node->isStatic() && $class !== null) {
-                $types['this'] = [$class];
+                $types['this'] = $this->scopeTypes($class);
             } elseif (($node instanceof Node\Expr\Closure || $node instanceof Node\Expr\ArrowFunction) && ! $node->static && isset($outer['this'])) {
                 $types['this'] = $outer['this'];
             } else {
@@ -133,7 +146,7 @@ final class ReceiverHints extends NodeVisitorAbstract
             }
             foreach ($node->getParams() as $parameter) {
                 if ($parameter->var instanceof Node\Expr\Variable && is_string($parameter->var->name)) {
-                    $types[$parameter->var->name] = self::types($parameter->type, $class);
+                    $types[$parameter->var->name] = $this->parameterTypes($parameter->type, $class);
                 }
             }
             $this->scopes[] = ['types' => $types, 'byRef' => $node->returnsByRef()];
@@ -257,20 +270,7 @@ final class ReceiverHints extends NodeVisitorAbstract
         }
         $seen[$class] = true;
         if (array_key_exists($member, $this->members[$class][$kind] ?? [])) {
-            $types = [];
-            foreach ($this->members[$class][$kind][$member] as $type) {
-                $resolved = match ($type) {
-                    '@self' => $consumer,
-                    '@static' => $receiver,
-                    '@parent' => $this->parentClasses[strtolower($consumer)] ?? null,
-                    default => $type,
-                };
-                if ($resolved !== null) {
-                    $types[] = $resolved;
-                }
-            }
-
-            return $this->memberHints[$key] = array_values(array_unique($types));
+            return $this->memberHints[$key] = $this->resolveTypes($this->members[$class][$kind][$member], $consumer, $receiver);
         }
         $alias = $kind === 'method' ? ($this->traitAliases[$class][$member] ?? null) : null;
         $traitMember = $alias['method'] ?? $member;
@@ -294,6 +294,52 @@ final class ReceiverHints extends NodeVisitorAbstract
         }
 
         return $this->memberHints[$key] = $types === null ? null : array_values(array_unique($types));
+    }
+
+    private function recordConsumer(string $trait, string $consumer, array $seen = []): void
+    {
+        if (isset($seen[$trait])) {
+            return;
+        }
+        $seen[$trait] = true;
+        $this->traitConsumers[$trait][$consumer] = $consumer;
+        foreach ($this->traitUses[$trait] ?? [] as $nested) {
+            $this->recordConsumer($nested, $consumer, $seen);
+        }
+    }
+
+    private function scopeTypes(string $class): array
+    {
+        return array_values($this->traitConsumers[strtolower($class)] ?? [$class]);
+    }
+
+    private function parameterTypes(?Node $type, ?string $class): array
+    {
+        $declared = self::types($type, null, true);
+        $types = [];
+        foreach (($class === null ? [] : $this->scopeTypes($class)) ?: [null] as $scope) {
+            $types = [...$types, ...$this->resolveTypes($declared, $scope, $scope)];
+        }
+
+        return array_values(array_unique($types));
+    }
+
+    private function resolveTypes(array $declared, ?string $consumer, ?string $receiver): array
+    {
+        $types = [];
+        foreach ($declared as $type) {
+            $resolved = match ($type) {
+                '@self' => $consumer,
+                '@static' => $receiver,
+                '@parent' => $consumer === null ? null : ($this->parentClasses[strtolower($consumer)] ?? null),
+                default => $type,
+            };
+            if ($resolved !== null) {
+                $types[] = $this->classNames[strtolower($resolved)] ?? $resolved;
+            }
+        }
+
+        return array_values(array_unique($types));
     }
 
     private static function types(?Node $type, ?string $class = null, bool $relative = false): array

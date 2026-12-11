@@ -6,6 +6,8 @@ namespace Anneal\Compiler;
 
 use PhpParser\Node;
 use PhpParser\NodeFinder;
+use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitor\CloningVisitor;
 use PhpParser\NodeVisitorAbstract;
 
 /** Optimization candidates, never type proofs: generated paths must retain exact-class guards. */
@@ -38,6 +40,8 @@ final class ReceiverHints extends NodeVisitorAbstract
     private array $traitConsumers = [];
 
     private array $branches = [];
+
+    private bool $solvingLoop = false;
 
     public function __construct(array $files)
     {
@@ -110,8 +114,17 @@ final class ReceiverHints extends NodeVisitorAbstract
 
     public function enterNode(Node $node): null
     {
+        if (self::loop($node) && ! $this->solvingLoop) {
+            $this->widenLoop($node);
+        }
         if ($node instanceof Node\Stmt\If_ || $node instanceof Node\Stmt\Switch_ || $node instanceof Node\Stmt\TryCatch || self::loop($node)) {
-            $this->branches[] = ['scope' => array_key_last($this->scopes), 'entry' => $this->scopes[array_key_last($this->scopes)]['types'], 'exits' => [], 'observed' => [], 'intermediate' => $node instanceof Node\Stmt\TryCatch || self::loop($node)];
+            $this->branches[] = [
+                'scope' => array_key_last($this->scopes),
+                'entry' => $this->scopes[array_key_last($this->scopes)]['types'],
+                'exits' => [], 'observed' => [],
+                'intermediate' => $node instanceof Node\Stmt\TryCatch || self::loop($node),
+                'loopCandidates' => self::loop($node) ? $this->scopes[array_key_last($this->scopes)]['types'] : [],
+            ];
         } elseif ($node instanceof Node\Stmt\ElseIf_ || $node instanceof Node\Stmt\Else_ || $node instanceof Node\Stmt\Case_ || $node instanceof Node\Stmt\Catch_ || $node instanceof Node\Stmt\Finally_) {
             $branch = array_key_last($this->branches);
             if ($branch !== null && $this->branches[$branch]['scope'] === array_key_last($this->scopes)) {
@@ -152,7 +165,13 @@ final class ReceiverHints extends NodeVisitorAbstract
             $this->scopes[] = ['types' => $types, 'byRef' => $node->returnsByRef()];
         }
         if ($node instanceof Node\Expr\Variable && is_string($node->name)) {
-            $node->setAttribute('annealReceivers', $this->scopes[array_key_last($this->scopes)]['types'][$node->name] ?? []);
+            $types = $this->scopes[array_key_last($this->scopes)]['types'][$node->name] ?? [];
+            foreach ($this->branches as $branch) {
+                if ($branch['scope'] === array_key_last($this->scopes)) {
+                    $types = [...$types, ...($branch['loopCandidates'][$node->name] ?? [])];
+                }
+            }
+            $node->setAttribute('annealReceivers', array_values(array_unique($types)));
         }
         if ($node instanceof Node\Expr\MethodCall || $node instanceof Node\Expr\StaticCall) {
             $parent = $this->parents[array_key_last($this->parents)] ?? null;
@@ -232,6 +251,25 @@ final class ReceiverHints extends NodeVisitorAbstract
         array_pop($this->parents);
 
         return null;
+    }
+
+    /** Solve the finite candidate lattice without executing or rewriting the loop. */
+    private function widenLoop(Node $node): void
+    {
+        $scope = array_key_last($this->scopes);
+        $entry = $this->scopes[$scope]['types'];
+        $copy = (new NodeTraverser(new CloningVisitor))->traverse([$node]);
+        do {
+            $previous = $entry;
+            $analysis = clone $this;
+            $analysis->solvingLoop = true;
+            $analysis->parents = [];
+            $analysis->branches = [];
+            $analysis->scopes[$scope]['types'] = $entry;
+            (new NodeTraverser($analysis))->traverse($copy);
+            $entry = self::join([$entry, $analysis->scopes[$scope]['types']]);
+        } while ($entry !== $previous);
+        $this->scopes[$scope]['types'] = $entry;
     }
 
     private static function loop(Node $node): bool

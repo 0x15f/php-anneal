@@ -27,6 +27,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Guarded stock database/cache manager forwarding.
 - Wide receiver dispatch uses match for four or more distinct classes with stable guards; small/duplicate/unproven sites retain ordered chains.
 - Definition-aware Eloquent/macro dispatch and macro registration, with original reference binding, lexical visibility, return values and cold autoload fallback.
+- Fixed-point loop-carried receiver candidates reach early body/condition/update sites and nested loops, without evaluating application code; candidates retain exact-class guards and original-call fallback.
 - For/foreach/while/do exit joins retain entry/intermediate candidates, with exact-class guards for zero/repeated iterations and early breaks.
 - Try/catch/finally receiver joins retain intermediate assignments and native exception/finally execution.
 - Match-result and null-coalescing receiver candidates retain strict/lazy expression evaluation and native unmatched/reference behavior.
@@ -53,7 +54,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 
 1. Expand unsupported default-expression policies; reduce reflective policy work only under equivalent metadata contracts. Match Laravel's exact version-specific policies.
 2. Complete source-overlay compatibility: Composer eager files, includes/requires, anonymous-class identity and source reflection. Source magic constants support constant-expression contexts; currently unsafe file-identity cases disable overlays rather than emitting misleading output.
-3. Expand local receiver analysis with loop fixed-point inference, external-ancestor, unknown-consumer and dynamic property/method-return analysis, and use them for managers, model calls and helper specialization.
+3. Expand local receiver analysis with external-ancestor, unknown-consumer and dynamic property/method-return analysis, and use them for managers, model calls and helper specialization.
 4. Expand capture-free Macroable recipes into additional lexical forms and framework-owned macro call sites without snapshotting bound objects/resources. Retain registration identity guards and lexical scope.
 5. Deepen custom model cast/accessor resolution and expand untyped/dynamic relation dispatch only with equivalent missing-attribute, lazy-loading and mutation behavior.
 6. Expand the plain scalar/array DTO integration into documented/nested/enum/date serializers and validators with transformer/context/authorization parity.

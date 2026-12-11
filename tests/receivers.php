@@ -5,11 +5,13 @@ declare(strict_types=1);
 require dirname(__DIR__).'/vendor/autoload.php';
 
 use Anneal\Compiler\Compiler;
+use Anneal\Compiler\ReceiverHints;
 use Anneal\Configuration;
 use Anneal\Project;
 use Anneal\Support\Filesystem;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
+use PhpParser\NodeTraverser;
 use PhpParser\ParserFactory;
 
 function receiverChild(array $command): array
@@ -42,6 +44,33 @@ function receiverHasPath(array $nodes, string $function, string $helper): bool
     }
 
     throw new RuntimeException('Receiver fixture function is missing.');
+}
+
+// A long alias chain requires convergence, rather than a small fixed number of scans.
+$chain = '<?php function chain(int $iterations): void {';
+for ($i = 0; $i < 48; $i++) {
+    $chain .= '$v'.$i.' = new \\NeverLoadReceiverA;';
+}
+$chain .= 'while ($iterations-- > 0) { $v0->probe();';
+for ($i = 0; $i < 47; $i++) {
+    $chain .= '$v'.$i.' = $v'.($i + 1).';';
+}
+$chain .= '$v47 = new \\NeverLoadReceiverB; }}';
+$chainNodes = (new ParserFactory)->createForNewestSupportedVersion()->parse($chain);
+$unexpectedAutoloads = [];
+$autoloadProbe = static function (string $class) use (&$unexpectedAutoloads): void {
+    $unexpectedAutoloads[] = $class;
+};
+spl_autoload_register($autoloadProbe);
+try {
+    (new NodeTraverser(new ReceiverHints([$chainNodes])))->traverse($chainNodes);
+} finally {
+    spl_autoload_unregister($autoloadProbe);
+}
+$chainCall = (new NodeFinder)->findFirstInstanceOf($chainNodes, Node\Expr\MethodCall::class);
+$chainTypes = $chainCall->var->getAttribute('annealReceivers');
+if ($chainTypes !== ['NeverLoadReceiverA', 'NeverLoadReceiverB'] || $unexpectedAutoloads !== []) {
+    throw new RuntimeException('Long loop alias chain did not converge without autoloading candidate classes.');
 }
 
 $root = sys_get_temp_dir().'/anneal-receivers-'.bin2hex(random_bytes(6));
@@ -291,6 +320,49 @@ function doAlias(int $iterations): int {
     do { $counter = new OtherCounter; $iterations--; } while ($iterations > 0);
     return $counter->add(3);
 }
+function loopCarried(int $iterations, Counter|OtherCounter $replacement): array {
+    $counter = new Counter;
+    $second = new Counter;
+    $third = new Counter;
+    $results = [];
+    for ($i = 0, $counter = new Counter; $i < $iterations; $i++) {
+        $number = 3;
+        $results[] = $counter->add($number);
+        $counter = $second;
+        $second = $third;
+        $third = $replacement;
+    }
+    return $results;
+}
+function nestedLoopCarried(int $iterations): array {
+    $counter = new Counter;
+    $next = new Counter;
+    $results = [];
+    while ($iterations-- > 0) {
+        foreach ([1] as $item) { $results[] = $counter->add(3); $counter = $next; }
+        $next = new OtherCounter;
+    }
+    return $results;
+}
+function doLoopCarried(int $iterations): array {
+    $counter = new Counter;
+    $next = new Counter;
+    $results = [];
+    do {
+        $results[] = $counter->add(3);
+        $counter = $next;
+        $next = new OtherCounter;
+    } while ($iterations-- > 0 && $counter->add(3) > 0);
+    return $results;
+}
+function forHeaderCarried(int $iterations): array {
+    $results = [];
+    for ($i = 0, $counter = new Counter; $i < $iterations && $counter->add(0) > 0; $i++, $counter->add(0)) {
+        $results[] = $counter->add(3);
+        $counter = new OtherCounter;
+    }
+    return $results;
+}
 function caseParameterAlias(cOuNtEr $counter): int { return $counter->add(3); }
 function localNew(): int { $counter = new Counter(7); $alias = $counter; return $alias->add(3); }
 function closureAliases(Counter $counter): array {
@@ -322,7 +394,7 @@ PHP);
     Project::load($config, false);
     (new Compiler)->run($config);
     $nodes = (new ParserFactory)->createForNewestSupportedVersion()->parse(file_get_contents($root.'/.anneal/source/app/Types.php'));
-    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias', 'branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias', 'forAlias', 'foreachAlias', 'whileAlias', 'doAlias', 'traitPropertyAlias', 'traitMethodAlias', 'traitRenamedAlias', 'traitAlternateAlias', 'traitSelfAlias', 'otherTraitSelfAlias', 'traitOverrideAlias', 'traitUnqualifiedAlias', 'parentMemberAlias', 'lateStaticMemberAlias', 'traitParentMemberAlias', 'traitParentPropertyAlias', 'traitLateStaticAlias', 'caseParameterAlias', 'wideMacroAlias'] as $function) {
+    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias', 'branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias', 'forAlias', 'foreachAlias', 'whileAlias', 'doAlias', 'traitPropertyAlias', 'traitMethodAlias', 'traitRenamedAlias', 'traitAlternateAlias', 'traitSelfAlias', 'otherTraitSelfAlias', 'traitOverrideAlias', 'traitUnqualifiedAlias', 'parentMemberAlias', 'lateStaticMemberAlias', 'traitParentMemberAlias', 'traitParentPropertyAlias', 'traitLateStaticAlias', 'caseParameterAlias', 'wideMacroAlias', 'loopCarried', 'nestedLoopCarried', 'doLoopCarried', 'forHeaderCarried'] as $function) {
         if (! receiverHasPath($nodes, $function, 'Anneal\Generated\MacroDispatch')) {
             throw new RuntimeException('Missing compiled macro receiver path: '.$function);
         }
@@ -335,6 +407,21 @@ PHP);
                 && $node->class instanceof Node\Name && $node->class->toString() === $candidate) === null) {
                 throw new RuntimeException('Branch join lost a generated receiver candidate: '.$function.' '.$candidate);
             }
+        }
+    }
+    foreach (['loopCarried', 'nestedLoopCarried', 'doLoopCarried', 'forHeaderCarried'] as $function) {
+        $body = $finder->findFirst($nodes, static fn ($node) => $node instanceof Node\Stmt\Function_ && $node->name->toString() === $function);
+        $loop = $finder->findFirst($body->stmts, static fn ($node) => $node instanceof Node\Stmt\For_ || $node instanceof Node\Stmt\While_ || $node instanceof Node\Stmt\Do_);
+        $candidate = 'ReceiverFixture\\OtherCounter';
+        if ($finder->findFirst($loop->stmts, static fn ($node) => $node instanceof Node\Expr\ClassConstFetch && $node->class instanceof Node\Name && $node->class->toString() === $candidate) === null) {
+            throw new RuntimeException('Loop fixed point did not reach its early call site: '.$function);
+        }
+    }
+    $headerFunction = $finder->findFirst($nodes, static fn ($node) => $node instanceof Node\Stmt\Function_ && $node->name->toString() === 'forHeaderCarried');
+    $headerLoop = $finder->findFirst($headerFunction->stmts, static fn ($node) => $node instanceof Node\Stmt\For_);
+    foreach ([$headerLoop->cond, $headerLoop->loop] as $expressions) {
+        if ($finder->findFirst($expressions, static fn ($node) => $node instanceof Node\Expr\ClassConstFetch && $node->class instanceof Node\Name && $node->class->toString() === 'ReceiverFixture\\OtherCounter') === null) {
+            throw new RuntimeException('Loop condition/update lost its carried receiver candidate.');
         }
     }
     $fallthrough = $finder->findFirst($nodes, static fn ($node) => $node instanceof Node\Stmt\Case_ && $node->cond instanceof Node\Scalar\Int_ && $node->cond->value === 3);
@@ -456,6 +543,7 @@ if ([ReceiverFixture\exceptionAlias(0), ReceiverFixture\exceptionAlias(1), Recei
 try { ReceiverFixture\finallyAlias(); throw new RuntimeException('Expected propagated exception.'); }
 catch (\RuntimeException $error) { if ($error->getMessage() !== 'unhandled' || $GLOBALS['finallyResult'] !== 14) { throw new RuntimeException('Finally lost an intermediate receiver or exception.'); } }
 if ([ReceiverFixture\forAlias(0), ReceiverFixture\forAlias(2), ReceiverFixture\foreachAlias([]), ReceiverFixture\foreachAlias([1, 2]), ReceiverFixture\whileAlias(0), ReceiverFixture\whileAlias(2), ReceiverFixture\doAlias(0), ReceiverFixture\doAlias(2)] !== [8, 14, 8, 14, 8, 14, 14, 14]) { throw new RuntimeException('Loop-exit joins changed zero/repeated iterations or early breaks.'); }
+if ([ReceiverFixture\loopCarried(0, new ReceiverFixture\Counter(20)), ReceiverFixture\loopCarried(5, new ReceiverFixture\OtherCounter(20)), ReceiverFixture\loopCarried(5, new ReceiverFixture\ReferenceCounter), ReceiverFixture\nestedLoopCarried(4), ReceiverFixture\doLoopCarried(3), ReceiverFixture\forHeaderCarried(3)] !== [[], [8, 8, 8, 23, 23], [8, 8, 8, 103, 103], [8, 8, 14, 14], [8, 8, 14, 14], [8, 14, 14]]) { throw new RuntimeException('Loop-carried aliases changed iteration or reference fallback behavior.'); }
 $trait = new ReceiverFixture\TraitHolder(new ReceiverFixture\Counter(7));
 if ([ReceiverFixture\traitPropertyAlias($trait), ReceiverFixture\traitMethodAlias($trait), ReceiverFixture\traitRenamedAlias($trait), ReceiverFixture\traitAlternateAlias($trait), ReceiverFixture\traitSelfAlias($trait), ReceiverFixture\otherTraitSelfAlias(new ReceiverFixture\OtherTraitHolder), ReceiverFixture\traitOverrideAlias(new ReceiverFixture\ChildTraitHolder(new ReceiverFixture\OtherCounter)), ReceiverFixture\traitUnqualifiedAlias(new ReceiverFixture\OtherTraitHolder)] !== [10, 10, 10, 14, 10, 14, 23, 14]) { throw new RuntimeException('Trait members, aliases, precedence or self context changed dispatch.'); }
 $trait->traitCounter = $trait->ownCounter = new ReceiverFixture\ReferenceCounter;

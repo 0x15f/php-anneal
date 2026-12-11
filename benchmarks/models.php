@@ -23,15 +23,17 @@ if (($argv[1] ?? '') === '--worker') {
     if (($argv[3] === 'Anneal') !== str_starts_with($method->getFileName(), $root.'/.anneal/source/')) {
         throw new RuntimeException('Benchmark loaded the wrong model implementation.');
     }
-    $model->setRawAttributes(['hits' => '12', 'score' => '4.5', 'payload' => '{"a":1}', 'metadata' => '{"b":2}', 'records' => '[3,4]', 'scaled' => '5', 'instant' => '2024-05-06 12:34:56']);
+    $model->setRawAttributes(['hits' => '12', 'score' => '4.5', 'payload' => '{"a":1}', 'metadata' => '{"b":2}', 'records' => '[3,4]', 'scaled' => '5', 'instant' => '2024-05-06 12:34:56', 'caption' => 'value', 'doubled' => 5, 'cached_label' => 'cached']);
+    $cached = clone $model;
     $changed = clone $model;
     $changed->mergeCasts(['hits' => 'string']);
     $cases = [];
-    foreach (['hits', 'score', 'payload', 'metadata', 'records', 'scaled', 'instant'] as $field) {
+    foreach (['hits', 'score', 'payload', 'metadata', 'records', 'scaled', 'instant', 'caption', 'doubled'] as $field) {
         $cases[$field] = static fn () => $model->$field;
     }
+    $cases['cached accessor'] = static fn () => $cached->cached_label;
     $cases['changed cast'] = static fn () => $changed->hits;
-    $expected = ['hits' => 12, 'score' => 4.5, 'payload' => ['a' => 1], 'metadata' => (object) ['b' => 2], 'records' => [3, 4], 'scaled' => 15, 'instant' => '2024-05-06 12:34:56', 'changed cast' => '12'];
+    $expected = ['hits' => 12, 'score' => 4.5, 'payload' => ['a' => 1], 'metadata' => (object) ['b' => 2], 'records' => [3, 4], 'scaled' => 15, 'instant' => '2024-05-06 12:34:56', 'caption' => 'VALUE', 'doubled' => 10, 'cached accessor' => 'cached', 'changed cast' => '12'];
     $samples = [];
     foreach ($cases as $name => $case) {
         for ($i = 0; $i < 512; $i++) {
@@ -75,6 +77,13 @@ class Metric extends \Illuminate\Database\Eloquent\Model
 {
     protected $dateFormat = 'Y-m-d H:i:s';
     protected $casts = ['hits' => 'integer', 'score' => 'float', 'payload' => 'array', 'metadata' => 'object', 'records' => 'collection', 'scaled' => ScaleCast::class.':3', 'instant' => 'datetime'];
+    public function getCaptionAttribute($value) { return \strtoupper($value); }
+    protected function doubled(): \Illuminate\Database\Eloquent\Casts\Attribute {
+        return \Illuminate\Database\Eloquent\Casts\Attribute::get(fn ($value) => (int) $value * 2);
+    }
+    protected function cachedLabel(): \Illuminate\Database\Eloquent\Casts\Attribute {
+        return \Illuminate\Database\Eloquent\Casts\Attribute::get(fn ($value) => $value)->shouldCache();
+    }
 }
 class ScaleCast implements \Illuminate\Contracts\Database\Eloquent\CastsAttributes
 {
@@ -109,7 +118,7 @@ SOURCE);
             }
         }
     }
-    printf("PHP %s; OPcache %s; JIT %s; no database IO; nine alternating fresh-process rounds, 20,000 reads per cast after warmup; startup excluded.\n", PHP_VERSION, $row['cache'] ? 'on' : 'off', $row['jit'] ? 'on' : 'off');
+    printf("PHP %s; OPcache %s; JIT %s; no database IO; nine alternating fresh-process rounds, 20,000 reads per case after warmup; startup excluded.\n", PHP_VERSION, $row['cache'] ? 'on' : 'off', $row['jit'] ? 'on' : 'off');
     foreach ($samples as $name => $times) {
         sort($times);
         printf("%-24s median %.1f ns/read; range %.1f–%.1f\n", $name, $times[4], min($times), max($times));

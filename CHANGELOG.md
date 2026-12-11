@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Benchmark traditional/Attribute accessor reads and warmed cached-accessor fallback, documenting gains and guard overhead.
+
 - Compile traditional/Attribute accessor lookup while preserving original helpers, precedence, raw-value timing, factory calls, caching and mutable-object writeback.
 
 - Benchmark custom caster and datetime reads, and enforce generated/native implementation identity before timing.

@@ -85,6 +85,7 @@ PHP);
                 if (! $node instanceof Node\Expr\MethodCall || ! $node->var instanceof Node\Expr\Variable || $node->var->name !== 'this'
                     || ! $node->name instanceof Node\Identifier || $node->name->toString() !== 'parsePipeString'
                     || count($node->args) !== 1 || ! $node->args[0] instanceof Node\Arg || $node->args[0]->unpack
+                    || ($node->args[0]->name !== null && $node->args[0]->name->toString() !== 'pipe')
                     || ! $node->args[0]->value instanceof Node\Expr\Variable || $node->args[0]->value->name !== 'pipe') {
                     return null;
                 }

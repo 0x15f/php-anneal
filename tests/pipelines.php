@@ -9,10 +9,13 @@ use Anneal\Compiler\FrameworkClass;
 use Anneal\Compiler\PipelineStrings;
 use Anneal\Configuration;
 use Anneal\Project;
+use Anneal\Source\Syntax;
 use Anneal\Support\Filesystem;
+use Illuminate\Pipeline\Pipeline;
 use PhpParser\Node;
 use PhpParser\Node\Scalar\String_;
 use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitor\CloningVisitor;
 use PhpParser\NodeVisitorAbstract;
 use PhpParser\PrettyPrinter\Standard;
 
@@ -256,6 +259,50 @@ SOURCE);
     [$code, $output, $error] = pipelineChild($root.'/substitution.php', 'compiled');
     if ($code !== 0 || $output !== 'substituted' || $error !== '') {
         throw new RuntimeException('Middleware identity fallback failed: '.$output.$error);
+    }
+    Filesystem::write($root.'/sdk-policy.php', <<<'SOURCE'
+<?php
+require __DIR__.'/vendor/autoload.php';
+require __DIR__.'/sdk-'.$argv[1].'.php';
+$config = new \Anneal\Configuration(__DIR__, passes: ['pipelines']);
+\Anneal\Project::load($config, false);
+if ($argv[1] === 'named') {
+    $GLOBALS['events'] = [];
+    $pipeline = new \Illuminate\Pipeline\Pipeline(new \Illuminate\Container\Container);
+    if ($pipeline->send(1)->through([PipelineFixture\Stage::class])->thenReturn() !== 3) { throw new RuntimeException('Valid named SDK arguments changed native behavior.'); }
+    (new \Anneal\Compiler\Compiler)->run($config, false);
+    echo 'named'; exit;
+}
+try { (new \Anneal\Compiler\Compiler)->run($config, false); throw new RuntimeException('Unknown SDK named arguments were optimized.'); }
+catch (LogicException $error) {
+    $expected = $argv[1] === 'dispatch' ? 'Installed pipeline requires one recognized middleware invocation.' : 'Pipeline string specialization requires one native parser call.';
+    if ($error->getMessage() !== $expected) { throw $error; }
+}
+echo $argv[1];
+SOURCE);
+    foreach (['dispatch', 'parser', 'named'] as $mode) {
+        $nodes = (new NodeTraverser(new CloningVisitor, new class($mode) extends NodeVisitorAbstract
+        {
+            public function __construct(private string $mode) {}
+
+            public function leaveNode(Node $node): ?Node
+            {
+                if ((in_array($this->mode, ['dispatch', 'named'], true) && $node instanceof Node\Expr\FuncCall && $node->name instanceof Node\Name && $node->name->toString() === 'method_exists')
+                    || (in_array($this->mode, ['parser', 'named'], true) && $node instanceof Node\Expr\MethodCall && $node->name instanceof Node\Identifier && $node->name->toString() === 'parsePipeString')) {
+                    $node->args[0]->name = new Node\Identifier($this->mode === 'named' ? ($node instanceof Node\Expr\FuncCall ? 'object_or_class' : 'pipe') : 'unrecognized_parameter');
+                    if ($this->mode === 'dispatch' || ($this->mode === 'named' && $node instanceof Node\Expr\FuncCall)) {
+                        $node->args[1]->name = new Node\Identifier('method');
+                    }
+                }
+
+                return null;
+            }
+        }))->traverse(Syntax::file((new ReflectionClass(Pipeline::class))->getFileName()));
+        Filesystem::write($root.'/sdk-'.$mode.'.php', (new Standard)->prettyPrintFile($nodes));
+        [$code, $output, $error] = pipelineChild($root.'/sdk-policy.php', $mode);
+        if ($code !== 0 || $output !== $mode || $error !== '') {
+            throw new RuntimeException('SDK call-shape guard failed: '.$mode.' '.$output.$error);
+        }
     }
     eval('namespace Illuminate\\Pipeline; function method_exists(...$arguments) { return false; }');
     try {

@@ -100,7 +100,11 @@ final class PipelineCompiler
             {
                 if (! $node instanceof Node\Expr\Ternary || ! $node->cond instanceof Node\Expr\FuncCall
                     || ! $node->cond->name instanceof Node\Name || $node->cond->name->toString() !== 'method_exists'
-                    || count($node->cond->args) !== 2 || ! $this->variable($node->cond->args[0]->value, 'pipe')
+                    || count($node->cond->args) !== 2 || ! $node->cond->args[0] instanceof Node\Arg || ! $node->cond->args[1] instanceof Node\Arg
+                    || $node->cond->args[0]->unpack || $node->cond->args[1]->unpack
+                    || ($node->cond->args[0]->name !== null && $node->cond->args[0]->name->toString() !== 'object_or_class')
+                    || ($node->cond->args[1]->name !== null && $node->cond->args[1]->name->toString() !== 'method')
+                    || ! $this->variable($node->cond->args[0]->value, 'pipe')
                     || ! $this->methodName($node->cond->args[1]->value) || ! $node->if instanceof Node\Expr\MethodCall
                     || ! $this->variable($node->if->var, 'pipe') || ! $this->methodName($node->if->name)
                     || count($node->if->args) !== 1 || ! $node->if->args[0]->unpack || ! $this->variable($node->if->args[0]->value, 'parameters')) {

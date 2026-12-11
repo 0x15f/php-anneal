@@ -157,6 +157,16 @@ final class ReceiverHints extends NodeVisitorAbstract
             $node->setAttribute('annealReceivers', array_values(array_unique([
                 ...($node->if ?? $node->cond)->getAttribute('annealReceivers', []), ...$node->else->getAttribute('annealReceivers', []),
             ])));
+        } elseif ($node instanceof Node\Expr\Match_) {
+            $types = [];
+            foreach ($node->arms as $arm) {
+                $types = [...$types, ...$arm->body->getAttribute('annealReceivers', [])];
+            }
+            $node->setAttribute('annealReceivers', array_values(array_unique($types)));
+        } elseif ($node instanceof Node\Expr\BinaryOp\Coalesce) {
+            $node->setAttribute('annealReceivers', array_values(array_unique([
+                ...$node->left->getAttribute('annealReceivers', []), ...$node->right->getAttribute('annealReceivers', []),
+            ])));
         } elseif ($node instanceof Node\Stmt\Unset_) {
             foreach ($node->vars as $variable) {
                 if ($variable instanceof Node\Expr\Variable && is_string($variable->name)) {

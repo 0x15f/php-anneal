@@ -36,10 +36,14 @@ final class ContainerCompiler
                     continue;
                 }
                 $instructions = [];
+                $attributed = false;
                 foreach ($reflection->getConstructor()?->getParameters() ?? [] as $parameter) {
                     $type = $parameter->getType();
                     if ($parameter->getAttributes() !== []) {
-                        throw new \LogicException('Constructor requires runtime parameter policies.');
+                        $attributed = true;
+                        $instructions[] = '                    $arguments = array_merge($arguments, $this->resolveDependencies([$annealParameters['.$parameter->getPosition().']]));';
+
+                        continue;
                     }
                     $default = $parameter->isDefaultValueAvailable() ? DefaultExpression::for($parameter) : null;
                     if (! $type instanceof ReflectionNamedType || $type->isBuiltin()) {
@@ -89,13 +93,21 @@ final class ContainerCompiler
                 }
                 $class = $reflection->getName();
                 Metadata::useClass($reflection);
+                $construct = $reflection->getAttributes() === []
+                    ? '                return new \\'.$class.'(...$arguments);'
+                    : '                $instance = new \\'.$class.'(...$arguments);'."\n".
+                        '                $this->fireAfterResolvingAttributeCallbacks((new \\ReflectionClass(\\'.$class.'::class))->getAttributes(), $instance);'."\n".
+                        '                return $instance;';
                 $cases[$class] = '            case \\'.$class.'::class:'."\n".
+                    '                try { if (! \\class_exists($concrete, false)) { new \\ReflectionClass($concrete); } }'."\n".
+                    '                catch (\\ReflectionException $error) { throw new \\Illuminate\\Contracts\\Container\\BindingResolutionException("Target class [$concrete] does not exist.", 0, $error); }'."\n".
                     '                $this->buildStack[] = $concrete;'."\n".
                     '                try {'."\n".
                     '                    $arguments = [];'."\n".
+                    ($attributed ? '                    $annealParameters = (new \\ReflectionMethod(\\'.$class.'::class, \'__construct\'))->getParameters();'."\n" : '').
                     implode("\n", $instructions)."\n                }\n".
                     '                finally { array_pop($this->buildStack); }'."\n".
-                    '                return new \\'.$class.'(...$arguments);';
+                    $construct;
                 $this->diagnostics[] = new Diagnostic('container', 'compiled', $class, 'Constructor discovery compiled; Laravel retains resolution and lifetime policies.');
             } catch (\ReflectionException|\LogicException $error) {
                 $this->diagnostics[] = new Diagnostic('container', 'fallback', $class, $error->getMessage());
@@ -122,9 +134,6 @@ final class ContainerCompiler
         }
         if (! StableClass::supports($class)) {
             return 'Conditional declarations or ancestors retain runtime construction.';
-        }
-        if ($class->getAttributes() !== [] || ($class->getConstructor()?->getAttributes() ?? []) !== []) {
-            return 'Class or constructor attributes require runtime handling.';
         }
         if (is_a($class->getName(), 'Illuminate\\Contracts\\Container\\SelfBuilding', true)) {
             return 'SelfBuilding supplies its own construction policy.';

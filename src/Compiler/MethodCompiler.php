@@ -42,12 +42,14 @@ final class MethodCompiler
                     continue;
                 }
                 $instructions = [];
+                $attributed = false;
                 foreach ($method->getParameters() as $parameter) {
                     $type = $parameter->getType();
                     if ($parameter->getAttributes() !== []) {
-                        $this->diagnostics[] = new Diagnostic('methods', 'fallback', $class.'::'.$method->getName(), 'Method parameters require runtime policies.');
+                        $attributed = true;
+                        $instructions[] = '                    \\Anneal\\Runtime\\MethodParameters::append($this, $annealParameters['.$parameter->getPosition().'], $remaining, $arguments);';
 
-                        continue 2;
+                        continue;
                     }
                     $dependency = $type instanceof ReflectionNamedType && ! $type->isBuiltin() ? $type->getName() : null;
                     if ($dependency === 'self') {
@@ -96,7 +98,9 @@ final class MethodCompiler
                     ($cleanupOnFailure ? '' : '                $completed = false;'."\n").
                     '                try {'."\n".
                     '                    $remaining = $parameters; $arguments = [];'."\n".
+                    ($attributed ? '                    $annealParameters = (new \\ReflectionMethod(\\'.$class.'::class, '.var_export($method->getName(), true).'))->getParameters();'."\n" : '').
                     implode("\n", $instructions)."\n".
+                    ($attributed ? '                    unset($annealParameters);'."\n" : '').
                     '                    '.($cleanupOnFailure ? 'return ' : '$result = ').'$callback[0]->'.$method->getName().'(...array_values(array_merge($arguments, array_values($remaining))));'."\n".
                     ($cleanupOnFailure ? '' : '                    $completed = true; return $result;'."\n").
                     '                }'."\n".

@@ -55,8 +55,8 @@ try {
     $config = new Configuration($root, classes: [Leaf::class, OtherLeaf::class, Left::class, Right::class, Root::class,
         OptionalService::class, PrimitiveService::class, AttributedService::class, ReferenceService::class]);
     $manifest = (new Compiler)->run($config);
-    check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'compiled')) === 8, 'Expected constructor eligibility');
-    check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'fallback')) === 1, 'Complex constructors must fall back');
+    check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'compiled')) === 9, 'Expected constructor eligibility');
+    check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'fallback')) === 0, 'Supported constructor forms compile');
     require $root.'/.anneal/autoload.php';
     $normal = new Container;
     $generated = new Anneal\Generated\Container;
@@ -96,7 +96,7 @@ try {
         $container->when(PrimitiveService::class)->needs('$name')->give('synthetic');
         check($container->make(PrimitiveService::class)->name === 'synthetic', 'Required primitive compilation');
         check($container->make(OptionalService::class) instanceof OptionalService, 'Optional fallback');
-        check($container->make(AttributedService::class) instanceof AttributedService, 'Class attribute fallback');
+        check($container->make(AttributedService::class) instanceof AttributedService, 'Class attribute construction');
     }
     Filesystem::remove($root.'/.anneal');
     $source = <<<'PHP'

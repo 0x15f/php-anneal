@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Exercise competing compiler/clean processes, terminated lock-owner recovery and stable lock inode across repeated publications.
+
 - Compile plain-array Data properties with live iterable-policy guards and native fallback for documented element metadata and partials.
 
 - Add fresh-process model-cast benchmarks with implementation/result checks, alternating order and explicit fallback measurements.

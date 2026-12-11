@@ -38,7 +38,7 @@ class FactoryTrace
     {
         $stack = (new ReflectionProperty(Container::class, 'buildStack'))->getValue(self::$container);
         $with = (new ReflectionProperty(Container::class, 'with'))->getValue(self::$container);
-        self::$events[] = [$name, array_map(static fn ($entry) => is_int($entry) || (is_string($entry) && strlen($entry) === 32 && ctype_xdigit($entry)) ? 'binding' : $entry, $stack), $with];
+        self::$events[] = [$name, array_map(static fn ($entry) => is_int($entry) || (is_string($entry) && strlen($entry) === 32 && ctype_xdigit($entry)) ? 'binding' : $entry, $stack), $with, key($stack)];
         if ($name === 'leaf' && self::$nativeCalls === []) {
             self::$nativeCalls = array_values(array_filter(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), static fn ($frame) => in_array($frame['function'], ['make', 'resolve', 'build'], true)));
         }
@@ -91,6 +91,21 @@ trait FactoryMakeAudit
         return parent::make($abstract, $parameters);
     }
 }
+trait FactoryContextAudit
+{
+    public array $contextCalls = [];
+
+    protected function findInContextualBindings($abstract)
+    {
+        $this->contextCalls[] = $abstract;
+
+        return parent::findInContextualBindings($abstract);
+    }
+}
+class FactoryNativeContextAudit extends Container
+{
+    use FactoryContextAudit;
+}
 class FactoryFailure
 {
     public function __construct(public FactoryPort $port)
@@ -125,6 +140,9 @@ try {
     require $root.'/.anneal/autoload.php';
     eval('class FactoryManualApplication extends \\Illuminate\\Foundation\\Application { use \\Anneal\\Generated\\BuildsServices, \\Anneal\\Generated\\GraphFactories; }');
     $compiled = array_filter($manifest['diagnostics'], static fn ($diagnostic) => $diagnostic->pass === 'graphs' && $diagnostic->status === 'compiled');
+    if ($compiled === []) {
+        throw new RuntimeException('Supported SDK graph protocol did not compile: '.json_encode($manifest['diagnostics']));
+    }
     $rows = [];
     $nativeCalls = [];
     foreach ([new Container, new Anneal\Generated\Container, new Application($root), new Anneal\Generated\Application($root), new Application($root), new FactoryManualApplication($root)] as $app) {
@@ -199,6 +217,30 @@ try {
     }
     if ($audits[0] !== $audits[1]) {
         throw new RuntimeException('Graph factory bypassed a custom make override or opaque factory.');
+    }
+    eval('class FactoryCompiledContextAudit extends \\Anneal\\Generated\\Container { use \\FactoryContextAudit; }');
+    $contextCalls = [];
+    foreach ([new FactoryNativeContextAudit, new FactoryCompiledContextAudit] as $app) {
+        FactoryTrace::$container = $app;
+        $app->bind(FactoryPort::class, FactoryLeaf::class);
+        $app->make(FactoryEntry::class);
+        $contextCalls[] = $app->contextCalls;
+    }
+    if ($contextCalls[0] !== $contextCalls[1] || (GraphDefinition::POLICY['legacy_contextual'] && $contextCalls[0] === [])) {
+        throw new RuntimeException('Legacy contextual helper override was bypassed.');
+    }
+    $aliasRows = [];
+    foreach ([new Container, new Anneal\Generated\Container] as $app) {
+        FactoryTrace::$container = $app;
+        FactoryTrace::$events = [];
+        $app->bind(FactoryPort::class, FactoryLeaf::class);
+        FactoryTrace::$mutate = static fn ($container) => $container->alias(FactoryPort::class, 'port-alias');
+        $app->make(FactoryEntry::class);
+        $app->make('port-alias');
+        $aliasRows[] = FactoryTrace::$events;
+    }
+    if ($aliasRows[0] !== $aliasRows[1]) {
+        throw new RuntimeException('Mid-construction abstract alias mutation changed graph behavior.');
     }
     $boundaries = [];
     foreach ([new Container, new Anneal\Generated\Container] as $app) {

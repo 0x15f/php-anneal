@@ -42,7 +42,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Traditional and Attribute accessor lookup with original helper invocation, raw capture before factory side effects, precedence, cached values and mutable-object writeback.
 - Direct custom/other model cast-pipeline entry with live caster arguments/factories/nulls, object caching and mutation writeback; compilation does not instantiate casters.
 - Supported native scalar/float/JSON/object/collection/date/timestamp model casts with live decoder/date helpers, timezone and format behavior with custom-pipeline, cast-registry, cache and subclass fallback.
-- Optional plain scalar/array Spatie Data serializers with explicit contract and partial/additional/mapping/depth/subclass fallback.
+- Optional plain scalar/array Spatie Data serializers with explicit contract, effective cached metadata/transformer/selection checks and partial/additional/mapping/depth/subclass fallback. Cold/lazy metadata and custom resolver/visibility/default-wrap policies remain native; cached compiler closures retain no resolver.
 - Opted-in application-owned, capture-free Macroable recipes, including lazy generators with send/throw/return/finally parity, materialized with current-registration identity guards.
 - Stock canonical/imported app/resolve helper inlining with pure literal arguments, current-container access, signature/body proofs, function-identity guards and metadata fingerprints. Dynamic arguments, reference-sensitive uses, first-class callables and unqualified namespace resolution caches retain native syntax.
 - Explicit stock raw-expression intrinsic.

@@ -133,7 +133,7 @@ This mode trusts deployment files. Edits after deployment verification are not d
 | `managers` | Stock database/cache manager forwarding inside facade proxies | Driver selection, database manager macros, custom manager subclasses |
 | `eloquent` | Known query calls on guarded Eloquent receiver candidates | Subclasses, local/global macros, named scopes, global-scope application and fluent identity |
 | `models` | Native casts, direct entry into other cast pipelines, traditional/Attribute accessor lookup and typed relation lookup | Live accessor/caster/relation factories, lazy loading, caching and writeback; custom attribute pipelines, changed cast registries, cached casts, missing attributes and subclasses |
-| `serializers` | Opted-in plain native-scalar/array Spatie Data `toArray()` | Partials, additional data, output mapping, depth policies, attributes, custom pipelines and subclasses |
+| `serializers` | Opted-in plain native-scalar/array Spatie Data `toArray()` | Cold metadata, live transformers/field selection/output mapping, partials, additional data, depth policies, attributes, custom pipelines and subclasses |
 | `macros` | Opted-in capture-free Macroable recipes and typed instance call sites | Registration replacement/flush, captured closures, static calls, subclasses and unsupported lexical behavior |
 | `helpers` | Stock canonical/imported `app` and `resolve` calls with side-effect-free literal arguments | Current container, bindings, lifetimes and custom global helpers; dynamic arguments, reference-sensitive calls and namespaced fallback caches remain native |
 | `raw` | Opted-in native `Expression` construction | No automatic sanitization or parameter binding |
@@ -161,6 +161,8 @@ vendor/bin/anneal profile --boot --runner=tools/profile.php
 ```
 
 The JSON report separates bootstrap from workload and ranks abstract types by exclusive resolution time. It counts singleton hits, nested resolutions and failures without recording parameter values or serializing services. Timings include profiler overhead; use them to identify candidates, then benchmark without instrumentation. This profiler is synchronous and is not designed for overlapping coroutine requests. Reports contain private application type names, so keep them private too.
+
+The `serializers` pass checks the effective resolver, transformer registry and cached field metadata, rather than treating the config repository as the complete serialization policy. Cold factories and unresolved lazy metadata run through Spatie first. Custom resolvers/visibility, mapped or changed fields, live scalar transformers and custom default wrapping retain the native path. The compiler caches only scope-access closures; it does not retain a resolver or cache a mutable policy decision. Run `php benchmarks/serializers.php` to compare warm scalar/array DTOs and changed-registry fallback. One PHP 8.4.7 tracing-JIT run measured warm scalar DTOs at 2.0 µs compiled versus 3.9 µs native, arrays at 2.7 µs versus 4.6 µs, and changed-registry fallback at 5.9 µs versus 3.9 µs. These isolated measurements exclude startup and I/O; dynamic fallback has a cost. Nested DTO specialization remains future work.
 
 ### Helper calls
 

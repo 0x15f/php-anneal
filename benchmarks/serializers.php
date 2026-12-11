@@ -1,0 +1,128 @@
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__).'/vendor/autoload.php';
+
+use Anneal\Compiler\Compiler;
+use Anneal\Configuration;
+use Anneal\Project;
+use Anneal\Runtime\SerializerPolicy;
+use Anneal\Support\Filesystem;
+use Illuminate\Config\Repository;
+use Illuminate\Foundation\Application;
+use SerializerBenchmarkCompiled\Score;
+use SerializerBenchmarkNative\Payload;
+use Spatie\LaravelData\Data;
+use Spatie\LaravelData\LaravelDataServiceProvider;
+use Spatie\LaravelData\Support\DataConfig;
+use Spatie\LaravelData\Support\DataProperty;
+use Spatie\LaravelData\Support\Transformation\TransformationContext;
+use Spatie\LaravelData\Transformers\Transformer;
+
+$measuring = ($argv[1] ?? '') === 'measure';
+$root = $measuring ? $argv[2] : sys_get_temp_dir().'/anneal-serializer-benchmark-'.bin2hex(random_bytes(6));
+if (! $measuring) {
+    mkdir($root, 0700);
+}
+$root = realpath($root);
+try {
+    if (! $measuring) {
+        $classes = <<<'SOURCE'
+class Score extends \Spatie\LaravelData\Data { public function __construct(public int $id, public string $name, public ?float $score) {} }
+class Payload extends \Spatie\LaravelData\Data { public function __construct(public array $values) {} }
+SOURCE;
+        Filesystem::write($root.'/Native.php', '<?php namespace SerializerBenchmarkNative; '.$classes);
+        Filesystem::write($root.'/app/Types.php', '<?php namespace SerializerBenchmarkCompiled; '.$classes);
+        Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if (str_starts_with($class, \'SerializerBenchmarkCompiled\\\\\')) { require_once __DIR__.\'/../app/Types.php\'; } });');
+        $config = new Configuration($root, passes: ['serializers'], intrinsics: ['data.plain']);
+        Project::load($config, false);
+        (new Compiler)->run($config);
+        $command = [PHP_BINARY];
+        foreach (['opcache.enable_cli', 'opcache.jit', 'opcache.jit_buffer_size'] as $option) {
+            $command = [...$command, '-d', $option.'='.ini_get($option)];
+        }
+        $process = proc_open([...$command, '-d', 'opcache.file_update_protection=0', __FILE__, 'measure', $root], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $output = stream_get_contents($pipes[1]);
+        $error = stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        if (proc_close($process) !== 0) {
+            throw new RuntimeException('Serializer benchmark child failed: '.$error);
+        }
+        echo $output;
+    } else {
+        require $root.'/.anneal/autoload.php';
+        require $root.'/Native.php';
+        $app = new Application($root);
+        $app->instance('env', 'testing');
+        $dataConfig = dirname((new ReflectionClass(Data::class))->getFileName(), 2).'/config/data.php';
+        $app->instance('config', new Repository(['data' => require $dataConfig]));
+        $app->register(LaravelDataServiceProvider::class);
+        $app->boot();
+        $score = new Score(1, 'Example', 0.5);
+        if ((new ReflectionMethod($score, 'toArray'))->getFileName() !== $root.'/.anneal/source/app/Types.php') {
+            throw new RuntimeException('Serializer benchmark did not load the generated method.');
+        }
+        $native = new SerializerBenchmarkNative\Score(1, 'Example', 0.5);
+        $cases = ['scalar native' => [$native, 'toArray'], 'scalar compiled' => [$score, 'toArray'],
+            'array native' => [new Payload(['nested' => [1, true, null]]), 'toArray'],
+            'array compiled' => [new SerializerBenchmarkCompiled\Payload(['nested' => [1, true, null]]), 'toArray']];
+        foreach ($cases as $call) {
+            for ($i = 0; $i < 512; $i++) {
+                $call();
+            }
+        }
+        if (! SerializerPolicy::accepts(SerializerPolicy::config(), $score::class, ['id', 'name', 'score'], get_object_vars($score))) {
+            throw new RuntimeException('Serializer benchmark fast path was not activated.');
+        }
+        $samples = [];
+        foreach (['plain', 'changed-registry'] as $phase) {
+            if ($phase === 'changed-registry') {
+                $app->make(DataConfig::class)->transformers->add('int', new class implements Transformer
+                {
+                    public function transform(DataProperty $property, mixed $value, TransformationContext $context): mixed
+                    {
+                        return 'wire-'.$value;
+                    }
+                });
+                $cases = ['changed registry native' => [$native, 'toArray'], 'changed registry compiled' => [$score, 'toArray']];
+                if ($score->toArray() !== $native->toArray() || $score->toArray()['id'] !== 'wire-1') {
+                    throw new RuntimeException('Changed registry fallback differs.');
+                }
+                foreach ($cases as $call) {
+                    for ($i = 0; $i < 512; $i++) {
+                        $call();
+                    }
+                }
+            }
+            $expected = [];
+            foreach ($cases as $name => $call) {
+                $expected[$name] = $call();
+            }
+            for ($round = 0; $round < 9; $round++) {
+                foreach ($round % 2 ? array_reverse($cases, true) : $cases as $name => $call) {
+                    $start = hrtime(true);
+                    for ($i = 0; $i < 20000; $i++) {
+                        $result = $call();
+                    }
+                    $samples[$name][] = (hrtime(true) - $start) / 20000;
+                    if ($result !== $expected[$name]) {
+                        throw new RuntimeException('Timed serializer result changed.');
+                    }
+                }
+            }
+        }
+        $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
+        echo 'PHP '.PHP_VERSION.'; OPcache '.(($status['opcache_enabled'] ?? false) ? 'on' : 'off').'; JIT '.(($status['jit']['on'] ?? false) ? 'on' : 'off')."\n";
+        echo "Warm DTO serialization, 9 alternating rounds x 20,000 calls. Startup excluded; no I/O.\n";
+        foreach ($samples as $name => $values) {
+            sort($values);
+            printf("%-28s %8.1f ns/op\n", $name, $values[4]);
+        }
+    }
+} finally {
+    if (! $measuring) {
+        Filesystem::remove($root);
+    }
+}

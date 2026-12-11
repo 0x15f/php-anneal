@@ -61,6 +61,21 @@ final class SerializerPass extends NodeVisitorAbstract
                     throw new \LogicException('Custom transformation/context methods retain the original serializer.');
                 }
             }
+            foreach (['Spatie\\LaravelData\\Support\\DataContainer' => ['transformedDataResolver'],
+                'Spatie\\LaravelData\\Resolvers\\TransformedDataResolver' => ['dataConfig', 'visibleDataFieldsResolver'],
+                'Spatie\\LaravelData\\Support\\DataConfig' => ['dataClasses'],
+                'Spatie\\LaravelData\\Support\\DataStructureProperty' => ['resolved']] as $owner => $properties) {
+                $layout = new ReflectionClass($owner);
+                foreach ($properties as $name) {
+                    if (! $layout->hasProperty($name) || $layout->getProperty($name)->getDeclaringClass()->getName() !== $owner
+                        || (method_exists($layout->getProperty($name), 'getHooks') && $layout->getProperty($name)->getHooks() !== [])) {
+                        throw new \LogicException('Installed serializer policy layout is unsupported.');
+                    }
+                }
+            }
+            if ($reflection->hasMethod('defaultWrap')) {
+                throw new \LogicException('Custom default wrapping retains native context initialization.');
+            }
             $fields = [];
             $arrays = false;
             foreach ($reflection->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
@@ -88,24 +103,32 @@ final class SerializerPass extends NodeVisitorAbstract
             }
             $method = 'public function toArray(): array {'."\n".
                 '        if (static::class !== self::class || $this->_additional !== []'."\n".
-                '            || \\config(\'data.name_mapping_strategy.output\') !== null || \\config(\'data.max_transformation_depth\') !== null'.
+                '            || \\config(\'data.max_transformation_depth\') !== null'.
                 ($arrays ? ' || \\config(\'data.features.cast_and_transform_iterables\')' : '').') {'."\n".
                 '            return parent::toArray();'."\n        }\n".
+                '        $policy = \\Anneal\\Runtime\\SerializerPolicy::config();'."\n".
+                '        if ($policy === null) { return parent::toArray(); }'."\n".
                 '        $context = $this->getDataContext();'."\n".
                 '        if ($context::class !== \\Spatie\\LaravelData\\Support\\Transformation\\DataContext::class'."\n".
                 '            || $context->includePartials !== null || $context->excludePartials !== null'."\n".
                 '            || $context->onlyPartials !== null || $context->exceptPartials !== null) { return parent::toArray(); }'."\n".
-                '        $transformers = \\config(\'data.transformers\', []);'."\n".
-                '        foreach ([\'int\', \'integer\', \'string\', \'bool\', \'boolean\', \'float\', \'double\', \'null\', \'mixed\', \'array\'] as $type) {'."\n".
-                '            if (isset($transformers[$type])) { return parent::toArray(); }'."\n        }\n".
                 '        $values = \\get_object_vars($this);'."\n".
                 '        foreach ('.var_export($fields, true).' as $field) { if (! \\array_key_exists($field, $values)) { return parent::toArray(); } }'."\n".
+                '        if (! \\Anneal\\Runtime\\SerializerPolicy::accepts($policy, self::class, '.var_export($fields, true).', $values)) { return parent::toArray(); }'."\n".
                 '        return ['.implode(', ', $entries).'];'."\n    }";
+            foreach (['Illuminate\\Support\\Collection', 'Spatie\\LaravelData\\Support\\DataContainer', 'Spatie\\LaravelData\\Support\\DataConfig',
+                'Spatie\\LaravelData\\Support\\DataClass', 'Spatie\\LaravelData\\Support\\DataProperty',
+                'Spatie\\LaravelData\\Support\\DataStructureProperty', 'Spatie\\LaravelData\\Support\\LazyDataStructureProperty',
+                'Spatie\\LaravelData\\Support\\DataPropertyType', 'Spatie\\LaravelData\\Enums\\DataTypeKind',
+                'Spatie\\LaravelData\\Support\\Transformation\\GlobalTransformersCollection',
+                'Spatie\\LaravelData\\Resolvers\\TransformedDataResolver', 'Spatie\\LaravelData\\Resolvers\\VisibleDataFieldsResolver'] as $dependency) {
+                Metadata::useClass(new ReflectionClass($dependency));
+            }
             Metadata::useClass($reflection);
             $node->stmts[] = GeneratedSyntax::method($method);
             $node->setAttribute('annealStructural', true);
             $this->diagnostics[] = new Diagnostic('serializers', 'compiled', $class,
-                'Plain scalar/array toArray compiled; partials, additional data, mapping/depth and subclass cases retain fallback.', $this->file, $node->getStartLine());
+                'Plain scalar/array toArray compiled with effective-policy guards; cold/custom metadata, transformers, partials, additional data, mapping/depth and subclasses retain fallback.', $this->file, $node->getStartLine());
 
             return $node;
         } catch (\LogicException|\ReflectionException $error) {

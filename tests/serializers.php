@@ -60,6 +60,11 @@ class ClassDocumentedPayload extends \Spatie\LaravelData\Data
 {
     public function __construct(public array $values) {}
 }
+class CachedMapping extends \Spatie\LaravelData\Data { public function __construct(public string $displayName) {} }
+class CustomWrapping extends \Spatie\LaravelData\Data {
+    public function __construct(public string $name) {}
+    public function defaultWrap(): string { $GLOBALS['wrapCalls'] = ($GLOBALS['wrapCalls'] ?? 0) + 1; return 'payload'; }
+}
 class Mapped extends \Spatie\LaravelData\Data
 {
     public function __construct(#[\Spatie\LaravelData\Attributes\MapOutputName('wire')] public string $name) {}
@@ -69,7 +74,7 @@ PHP);
     $config = new Configuration($root, passes: ['serializers'], intrinsics: ['data.plain']);
     Project::load($config, false);
     $manifest = (new Compiler)->run($config);
-    if (count(array_filter($manifest['diagnostics'], fn ($d) => $d->pass === 'serializers' && $d->status === 'compiled')) !== 3) {
+    if (count(array_filter($manifest['diagnostics'], fn ($d) => $d->pass === 'serializers' && $d->status === 'compiled')) !== 4) {
         throw new RuntimeException('Plain scalar Data eligibility failed.');
     }
     Filesystem::write($root.'/run.php', <<<'PHP'
@@ -88,6 +93,15 @@ if (ini_get('opcache.enable_cli') && ini_get('opcache.jit_buffer_size') !== '0' 
 $warm = new SerializerFixture\Payload(['a' => [1, 2]]);
 for ($i = 0; $i < 512; $i++) { $warm->toArray(); }
 $results = [];
+$probe = new SerializerFixture\Score(0, 'Probe');
+$probe->toArray();
+if (($argv[1] ?? '') === 'compiled') {
+    if ((new ReflectionMethod($probe, 'toArray'))->getFileName() !== __DIR__.'/.anneal/source/app/Score.php'
+        || ! \Anneal\Runtime\SerializerPolicy::accepts(\Anneal\Runtime\SerializerPolicy::config(), $probe::class, ['id', 'displayName', 'score'], get_object_vars($probe))) {
+        throw new RuntimeException('Plain serializer fast path was not activated.');
+    }
+}
+
 foreach ([SerializerFixture\Score::class, SerializerFixture\DerivedScore::class] as $class) {
     $d = new $class(1, 'Ada', 0.5); $results[] = $d->toArray();
     $results[] = $d->only('displayName')->toArray();
@@ -100,6 +114,8 @@ foreach ([SerializerFixture\Score::class, SerializerFixture\DerivedScore::class]
     $app['config']->set('data.name_mapping_strategy.output', null);
 }
 $results[] = (new SerializerFixture\Mapped('mapped'))->toArray();
+$results[] = (new SerializerFixture\CustomWrapping('wrapped'))->toArray();
+if ($GLOBALS['wrapCalls'] !== 1) { throw new RuntimeException('Custom default wrapping callback was bypassed or repeated.'); }
 $payload = new SerializerFixture\Payload(['nested' => [1, true, null], 'name' => 'Ada']);
 $results[] = $payload->toArray();
 $results[] = $payload->only('values.nested')->toArray();
@@ -120,6 +136,67 @@ foreach ([new SerializerFixture\ConstructorDocumentedPayload([$nested]), new Ser
     if (! is_array($row['values'][0])) { throw new RuntimeException('Data element annotations were not exercised.'); }
     $results[] = $row;
 }
+$app['config']->set('data.name_mapping_strategy.output', \Spatie\LaravelData\Mappers\SnakeCaseMapper::class);
+(new SerializerFixture\CachedMapping('Before'))->toArray();
+$app['config']->set('data.name_mapping_strategy.output', null);
+$cachedMapping = (new SerializerFixture\CachedMapping('After'))->toArray();
+if ($cachedMapping !== ['display_name' => 'After']) { throw new RuntimeException('Cached output mapper was ignored.'); }
+$results[] = $cachedMapping;
+$effective = $app->make(\Spatie\LaravelData\Support\DataConfig::class);
+$metadata = $effective->getDataClass(SerializerFixture\Score::class);
+$originalSelection = $metadata->transformationFields;
+$selected = new \Spatie\LaravelData\Support\DataStructureProperty;
+$selected->setResolved(['displayName' => null]);
+$metadata->transformationFields = $selected;
+$filtered = (new SerializerFixture\Score(43, 'Selection'))->toArray();
+if ($filtered !== ['displayName' => 'Selection']) { throw new RuntimeException('Effective cached field selection was ignored.'); }
+$results[] = $filtered;
+$metadata->transformationFields = $originalSelection;
+$savedTransformers = iterator_to_array($effective->transformers);
+$effective->transformers->add('int', new class implements \Spatie\LaravelData\Transformers\Transformer {
+    public function transform(\Spatie\LaravelData\Support\DataProperty $property, mixed $value, \Spatie\LaravelData\Support\Transformation\TransformationContext $context): mixed { return 'wire-'.$value; }
+});
+$registered = (new SerializerFixture\Score(42, 'Registry'))->toArray();
+if ($registered['id'] !== 'wire-42') { throw new RuntimeException('Effective transformer registry was ignored.'); }
+$results[] = $registered;
+(new ReflectionProperty(\Spatie\LaravelData\Support\Transformation\GlobalTransformersCollection::class, 'transformers'))->setValue($effective->transformers, $savedTransformers);
+$container = \Spatie\LaravelData\Support\DataContainer::get();
+$oldResolver = $container->transformedDataResolver();
+$weakResolver = WeakReference::create($oldResolver);
+unset($oldResolver);
+$container->reset();
+gc_collect_cycles();
+if ($weakResolver->get() !== null) { throw new RuntimeException('Serializer policy retained an old resolver.'); }
+$app->bind(\Spatie\LaravelData\Resolvers\TransformedDataResolver::class, function ($app) {
+    $app['config']->set('data.throw_when_max_transformation_depth_reached', false);
+    $GLOBALS['serializerFactories'] = ($GLOBALS['serializerFactories'] ?? 0) + 1;
+    if ((new ReflectionProperty(\Spatie\LaravelData\Data::class, '_dataContext'))->getValue($GLOBALS['customDto']) !== null) { throw new RuntimeException('Custom resolver factory moved after data context initialization.'); }
+    return new class($app->make(\Spatie\LaravelData\Support\DataConfig::class), $app->make(\Spatie\LaravelData\Resolvers\VisibleDataFieldsResolver::class)) extends \Spatie\LaravelData\Resolvers\TransformedDataResolver {
+        public function execute(\Spatie\LaravelData\Contracts\BaseData&\Spatie\LaravelData\Contracts\TransformableData $data, \Spatie\LaravelData\Support\Transformation\TransformationContext $context): array { return ['custom' => $data->id, 'throw' => $context->throwWhenMaxDepthReached]; }
+    };
+});
+$app['config']->set('data.throw_when_max_transformation_depth_reached', true);
+$GLOBALS['customDto'] = new SerializerFixture\Score(44, 'Custom');
+$custom = $GLOBALS['customDto']->toArray();
+if ($custom !== ['custom' => 44, 'throw' => true] || $GLOBALS['serializerFactories'] !== 1) { throw new RuntimeException('Custom serializer resolver policy was bypassed or resolved repeatedly.'); }
+$results[] = $custom;
+$hotCustom = $GLOBALS['customDto']->toArray();
+if ($hotCustom !== ['custom' => 44, 'throw' => false] || $GLOBALS['serializerFactories'] !== 1) { throw new RuntimeException('Warm custom resolver was bypassed or frozen.'); }
+$results[] = $hotCustom;
+$container->reset();
+$app->bind(\Spatie\LaravelData\Resolvers\TransformedDataResolver::class, \Spatie\LaravelData\Resolvers\TransformedDataResolver::class);
+$app->bind(\Spatie\LaravelData\Resolvers\VisibleDataFieldsResolver::class, function () {
+    return new class extends \Spatie\LaravelData\Resolvers\VisibleDataFieldsResolver {
+        public function execute(\Spatie\LaravelData\Contracts\BaseData $data, \Spatie\LaravelData\Support\DataClass $dataClass, \Spatie\LaravelData\Support\Transformation\TransformationContext $context): array { $GLOBALS['visibleCalls'] = ($GLOBALS['visibleCalls'] ?? 0) + 1; return ['displayName' => null]; }
+    };
+});
+$visibleDto = new SerializerFixture\Score(45, 'Visible');
+$visible = $visibleDto->toArray();
+if ($visible !== ['displayName' => 'Visible'] || $GLOBALS['visibleCalls'] !== 1) { throw new RuntimeException('Custom field visibility was bypassed or executed repeatedly.'); }
+$results[] = $visible;
+if ($visibleDto->toArray() !== $visible || $GLOBALS['visibleCalls'] !== 2) { throw new RuntimeException('Warm custom visibility was bypassed.'); }
+
+
 echo json_encode($results, JSON_THROW_ON_ERROR);
 PHP);
     [$code, $original, $error] = serializerChild([PHP_BINARY, $root.'/run.php']);
@@ -130,7 +207,7 @@ PHP);
     if ($code !== 0 || $original !== $compiled) {
         throw new RuntimeException('Serializer parity failed: '.$error);
     }
-    echo "PASS: scalar/array DTOs, live iterable policy, nested-array partials, documented-element fallback, partials, additional-data callbacks, mapping, subclasses and attribute fallback.\n";
+    echo "PASS: scalar/array DTOs, live iterable policy, nested-array partials, documented-element fallback, effective transformers/metadata/mapping, custom resolver/visibility pipelines, resolver lifetime, partials, additional-data callbacks and attribute fallback.\n";
 } finally {
     Filesystem::remove($root);
 }

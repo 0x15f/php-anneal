@@ -27,14 +27,39 @@ final class HelperRecipe
         if ($file === false || ! is_file($file)) {
             throw new \LogicException('Helper requires a stable source declaration.');
         }
-        $function = (new NodeFinder)->findFirst(Syntax::file($file), static fn (Node $node) => $node instanceof Node\Stmt\Function_
+        $functions = (new NodeFinder)->find(Syntax::file($file), static fn (Node $node) => $node instanceof Node\Stmt\Function_
             && isset($node->namespacedName) && $node->namespacedName->toString() === $name
             && $node->getStartLine() === $reflection->getStartLine() && $node->getEndLine() === $reflection->getEndLine());
-        $source = $name === 'app'
-            ? 'function app($abstract = null, array $parameters = []) { if (is_null($abstract)) { return \Illuminate\Container\Container::getInstance(); } return \Illuminate\Container\Container::getInstance()->make($abstract, $parameters); }'
-            : 'function resolve($name, array $parameters = []) { return app($name, $parameters); }';
-        $expected = (new NodeTraverser(new NameResolver))->traverse((new ParserFactory)->createForNewestSupportedVersion()->parse('<?php '.$source))[0];
-        if ($function === null || self::canonical($function) !== self::canonical($expected)) {
+        if (count($functions) !== 1 || ! $functions[0] instanceof Node\Stmt\Function_) {
+            throw new \LogicException('Helper declaration identity is ambiguous.');
+        }
+        $function = clone $functions[0];
+        $source = match ($name) {
+            'app' => 'function app($abstract = null, array $parameters = []) { if (is_null($abstract)) { return \Illuminate\Container\Container::getInstance(); } return \Illuminate\Container\Container::getInstance()->make($abstract, $parameters); }',
+            'resolve' => 'function resolve($name, array $parameters = []) { return app($name, $parameters); }',
+            'class_uses_recursive' => 'function class_uses_recursive($class) { if (is_object($class)) { $class = $class::class; } $results = []; foreach (array_reverse(class_parents($class) ?: []) + [$class => $class] as $class) { $results += trait_uses_recursive($class); } return array_unique($results); }',
+            'trait_uses_recursive' => 'function trait_uses_recursive($trait) { $traits = class_uses($trait) ?: []; foreach ($traits as $trait) { $traits += trait_uses_recursive($trait); } return $traits; }',
+            default => throw new \LogicException('Unsupported helper policy.'),
+        };
+        $sources = [$source];
+        if (in_array($name, ['class_uses_recursive', 'trait_uses_recursive'], true)) {
+            if ($function->returnType !== null && (! $function->returnType instanceof Node\Identifier || $function->returnType->toLowerString() !== 'array')) {
+                throw new \LogicException('Custom trait helper return policy retains native lookup.');
+            }
+            $function->returnType = null;
+            if ($name === 'class_uses_recursive') {
+                $sources[] = str_replace('$class::class', 'get_class($class)', $source);
+                foreach ($sources as $variant) {
+                    $sources[] = str_replace('class_parents($class) ?: []', 'class_parents($class)', $variant);
+                }
+            }
+        }
+        $matches = false;
+        foreach ($sources as $source) {
+            $expected = (new NodeTraverser(new NameResolver))->traverse((new ParserFactory)->createForNewestSupportedVersion()->parse('<?php '.$source))[0];
+            $matches = $matches || self::canonical($function) === self::canonical($expected);
+        }
+        if (! $matches) {
             throw new \LogicException('Custom helper policy retains the original function call.');
         }
         Metadata::useFile($file);

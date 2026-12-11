@@ -7,11 +7,14 @@ require __DIR__.'/Fixtures/Services.php';
 
 use Anneal\Compiler\Compiler;
 use Anneal\Configuration;
+use Anneal\Generated\ControllerDispatcher;
 use Anneal\Support\Filesystem;
 use Anneal\Tests\Fixtures\Leaf;
 use Anneal\Tests\Fixtures\OtherLeaf;
 use Anneal\Tests\Fixtures\Port;
 use Illuminate\Container\Container;
+use Illuminate\Http\Request;
+use Illuminate\Routing\Route;
 
 enum Choice
 {
@@ -29,6 +32,15 @@ final class OptionalPort
 final class LiveDefault
 {
     public function __construct(public string $value = \ANNEAL_LIVE_DEFAULT, public int $expression = 3 * 7) {}
+}
+final class ConditionalExpressionDefault
+{
+    public function __construct(public string $value = \ANNEAL_DEFAULT_BRANCH ? 'selected' : 'other', public string $short = \ANNEAL_DEFAULT_TEXT ?: 'empty') {}
+
+    public function action(string $value = \ANNEAL_DEFAULT_BRANCH ? 'selected' : 'other'): string
+    {
+        return $value;
+    }
 }
 final class DefaultObject
 {
@@ -72,12 +84,23 @@ function expectDefault(bool $ok, string $message): void
 }
 try {
     (new Compiler)->run(new Configuration($root, classes: [Defaults::class, OptionalPort::class, Leaf::class, OtherLeaf::class,
-        LiveDefault::class, ObjectDefault::class, PrivateDefault::class, ConditionalDefault::class], passes: ['container', 'controllers']));
+        ConditionalExpressionDefault::class, LiveDefault::class, ObjectDefault::class, PrivateDefault::class, ConditionalDefault::class], passes: ['container', 'methods', 'controllers']));
     expectDefault(DefaultObject::$constructed === 0, 'Compilation does not execute object default initializers');
     expectDefault(! str_contains(file_get_contents($root.'/.anneal/BuildsServices.php'), 'case \\ConditionalDefault::class'), 'Observed conditional declarations do not become fixed constructor recipes');
+    expectDefault(str_contains(file_get_contents($root.'/.anneal/BuildsServices.php'), 'case \\ConditionalExpressionDefault::class'), 'Conditional expressions have generated constructor plans');
+    define('ANNEAL_DEFAULT_BRANCH', true);
+    define('ANNEAL_DEFAULT_TEXT', '');
     define('ANNEAL_LIVE_DEFAULT', 'defined-after-compilation');
     require $root.'/.anneal/autoload.php';
     foreach ([new Container, new Anneal\Generated\Container] as $container) {
+        $conditional = $container->make(ConditionalExpressionDefault::class);
+        expectDefault($conditional->value === 'selected' && $conditional->short === 'empty', 'Conditional defaults evaluate constants defined after compilation');
+        expectDefault($container->call([$conditional, 'action']) === 'selected', 'Conditional method defaults retain runtime evaluation');
+        $route = (new Route(['GET'], '/', []))->bind(Request::create('/'));
+        $dispatcher = $container instanceof Anneal\Generated\Container
+            ? new ControllerDispatcher($container)
+            : new Illuminate\Routing\ControllerDispatcher($container);
+        expectDefault($dispatcher->dispatch($route, $conditional, 'action') === 'selected', 'Conditional controller defaults retain runtime evaluation');
         $live = $container->make(LiveDefault::class);
         expectDefault($live->value === 'defined-after-compilation' && $live->expression === 21, 'Constant/default expressions remain runtime expressions');
         $container->when(LiveDefault::class)->needs('$expression')->give('12');

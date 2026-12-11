@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compile conditional default expressions without evaluating their branches during compilation; parenthesize embedded defaults to preserve precedence.
+
 - Compile recursive SelfBuilding constructor wiring while retaining native factory hooks, reflection metadata and failure cleanup.
 
 - Compile reference-returning method/controller targets while retaining Laravel's value-returning wrappers and nested/object identity.

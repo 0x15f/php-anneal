@@ -37,7 +37,7 @@ final class DefaultExpression
             }
         }
         if (count($matches) === 1) {
-            return (new Standard)->prettyPrintExpr(self::resolve($matches[0], $parameter));
+            return '('.(new Standard)->prettyPrintExpr(self::resolve($matches[0], $parameter)).')';
         }
         throw new LogicException('Default expression could not be proven from source.');
     }
@@ -90,6 +90,14 @@ final class DefaultExpression
             || $node instanceof Node\Expr\BooleanNot || $node instanceof Node\Expr\BitwiseNot) {
             $copy = clone $node;
             $copy->expr = self::resolve($node->expr, $parameter);
+
+            return $copy;
+        }
+        if ($node instanceof Node\Expr\Ternary) {
+            $copy = clone $node;
+            $copy->cond = self::resolve($node->cond, $parameter);
+            $copy->if = $node->if === null ? null : self::resolve($node->if, $parameter);
+            $copy->else = self::resolve($node->else, $parameter);
 
             return $copy;
         }

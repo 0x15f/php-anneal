@@ -7,7 +7,8 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - CLI: init, analyze, compile, verify, explain, profile and owned-build clean; JSON reports and conservative strict mode.
 - Project boot and non-instantiating registration capture.
 - Source parsing, imported class resolution, rewritten source overlays, generated class maps and input/artifact integrity checks.
-- Constructor builds for named-class dependencies, contextual primitives, union/intersection parameter policies, variadic dependencies, reference arguments and supported constant-expression defaults.
+- Constructor builds for named-class dependencies, contextual primitives, union/intersection parameter policies, variadic dependencies, reference arguments and supported constant-expression and conditional defaults.
+- Recursive SelfBuilding constructor wiring with native factory hooks, fresh factory reflection and version-specific failure cleanup.
 - Attributed constructor/method parameters and class callbacks with live handlers/configuration and fresh reflection identity/lifetime policies.
 - Cold class autoload before dependency/context resolution, including top-level service-binding side effects.
 - Cached definition-identity checks for constructor/method/controller plans, alternative-definition fallback and source-ownership rejection.

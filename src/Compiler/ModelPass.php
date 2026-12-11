@@ -12,7 +12,7 @@ use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
 use ReflectionClass;
 
-/** Compile native scalar casts only when the stock attribute pipeline is proven. */
+/** Compile native casts only when the stock attribute pipeline is proven. */
 final class ModelPass extends NodeVisitorAbstract
 {
     public array $diagnostics = [];
@@ -66,7 +66,7 @@ final class ModelPass extends NodeVisitorAbstract
         $casts = $reflection->getDefaultProperties()['casts'] ?? [];
         $body = [];
         foreach ($casts as $key => $cast) {
-            if (! is_string($key) || ! is_string($cast) || ! in_array($cast, ['int', 'integer', 'bool', 'boolean', 'string'], true)) {
+            if (! is_string($key) || ! is_string($cast) || ! in_array($cast, ['int', 'integer', 'bool', 'boolean', 'string', 'real', 'float', 'double', 'array', 'json', 'object', 'collection'], true)) {
                 continue;
             }
             $studly = Str::studly($key);
@@ -74,17 +74,23 @@ final class ModelPass extends NodeVisitorAbstract
                 continue;
             }
             $literal = var_export($key, true);
-            $type = match ($cast) {
-                'int', 'integer' => 'int', 'bool', 'boolean' => 'bool', default => 'string'
+            $expression = match ($cast) {
+                'int', 'integer' => '(int) $value',
+                'bool', 'boolean' => '(bool) $value',
+                'real', 'float', 'double' => '$this->fromFloat($value)',
+                'array', 'json' => '$this->fromJson($value)',
+                'object' => '$this->fromJson($value, true)',
+                'collection' => 'new \\Illuminate\\Support\\Collection($this->fromJson($value))',
+                default => '(string) $value',
             };
             $body[] = '        if ($key === '.$literal.' && array_key_exists('.$literal.', $this->attributes)'
                 .' && ($this->getCasts()['.$literal.'] ?? null) === '.var_export($cast, true)
                 .' && $this->getCastType('.$literal.') === '.var_export($cast, true).') {'."\n".
                 '            $value = $this->attributes['.$literal.'];'."\n".
                 '            if ($value === null && ! in_array('.var_export($cast, true).', static::$primitiveCastTypes, true)) { return parent::getAttribute($key); }'."\n".
-                '            return $value === null ? null : ('.$type.') $value;'."\n        }";
+                '            return $value === null ? null : '.$expression.';'."\n        }";
             $this->diagnostics[] = new Diagnostic('models', 'compiled', $class.'::$'.$key,
-                'Native scalar cast specialized with exact-class, cast-registry and cached-cast fallback.', $this->file, $node->getStartLine());
+                'Native cast specialized with exact-class, cast-registry and cached-cast fallback.', $this->file, $node->getStartLine());
         }
         if ($body === []) {
             return null;

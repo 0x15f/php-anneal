@@ -16,6 +16,10 @@ $root = realpath($root);
 mkdir($root.'/app');
 function child(array $command): array
 {
+    if (ini_get('opcache.enable_cli')) {
+        $command = [$command[0], '-d', 'opcache.enable_cli=1', '-d', 'opcache.file_update_protection=0',
+            '-d', 'opcache.jit='.ini_get('opcache.jit'), '-d', 'opcache.jit_buffer_size='.ini_get('opcache.jit_buffer_size'), ...array_slice($command, 1)];
+    }
     $pipes = [];
     $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     $out = stream_get_contents($pipes[1]);
@@ -31,7 +35,12 @@ try {
 namespace ModelFixture;
 class Metric extends \Illuminate\Database\Eloquent\Model
 {
-    protected $casts = ['hits' => 'integer', 'enabled' => 'boolean', 'label' => 'string'];
+    protected $casts = ['hits' => 'integer', 'enabled' => 'boolean', 'label' => 'string', 'score' => 'float', 'payload' => 'array', 'tags' => 'json', 'metadata' => 'object', 'records' => 'collection'];
+}
+class CustomDecoderMetric extends Metric
+{
+    public function fromJson($value, $asObject = false) { return $asObject ? (object) ['custom' => $value] : ['custom' => $value]; }
+    public function fromFloat($value) { return 123.0; }
 }
 class DerivedMetric extends Metric
 {
@@ -46,10 +55,21 @@ PHP);
     if (count($compiled) < 3) {
         throw new RuntimeException('Native cast fields were not compiled.');
     }
+    foreach (['score', 'payload', 'tags', 'metadata', 'records'] as $field) {
+        if (count(array_filter($compiled, fn ($d) => $d->symbol === 'ModelFixture\\Metric::$'.$field)) !== 1) {
+            throw new RuntimeException('Missing generated native cast: '.$field);
+        }
+    }
     Filesystem::write($root.'/run.php', <<<'PHP'
 <?php
 require __DIR__.'/vendor/autoload.php';
 if (($argv[1] ?? '') === 'compiled') { require __DIR__.'/.anneal/autoload.php'; }
+$status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
+if (ini_get('opcache.enable_cli') && ! ($status['opcache_enabled'] ?? false)) { throw new RuntimeException('Requested OPcache is inactive.'); }
+if (ini_get('opcache.enable_cli') && ini_get('opcache.jit_buffer_size') !== '0' && ! in_array(ini_get('opcache.jit'), ['', '0', 'off', 'disable'], true) && ! ($status['jit']['on'] ?? false)) { throw new RuntimeException('Requested JIT is inactive.'); }
+$warm = new ModelFixture\Metric;
+$warm->setRawAttributes(['score' => '4.5', 'payload' => '{"a":1}', 'metadata' => '{"a":1}', 'records' => '[1]']);
+for ($i = 0; $i < 512; $i++) { $warm->score; $warm->payload; $warm->metadata; $warm->records; }
 $results = [];
 foreach ([ModelFixture\Metric::class, ModelFixture\DerivedMetric::class] as $class) {
     $m = new $class;
@@ -62,6 +82,26 @@ foreach ([ModelFixture\Metric::class, ModelFixture\DerivedMetric::class] as $cla
     $m->setRawAttributes([]);
     $results[] = [$m->hits, $m->enabled, $m->label];
 }
+foreach ([ModelFixture\Metric::class, ModelFixture\CustomDecoderMetric::class] as $class) {
+    $m = new $class;
+    foreach (['4.5', 'Infinity', '-Infinity', 'NaN', null] as $score) {
+        $m->setRawAttributes(['score' => $score, 'payload' => '{"a":1}', 'tags' => '["b"]', 'metadata' => '{"c":2}', 'records' => '[3,4]']);
+        $results[] = [var_export($m->score, true), $m->payload, $m->tags, $m->metadata, $m->records->all(), $m->records !== $m->records];
+    }
+    $m->setRawAttributes(['payload' => '', 'metadata' => '', 'records' => '', 'tags' => '{bad']);
+    $results[] = [$m->payload, $m->metadata, $m->records->all(), $m->tags];
+    $m->mergeCasts(['payload' => 'object']);
+    $m->setRawAttributes(['payload' => '{"changed":true}']);
+    $results[] = $m->payload;
+}
+$m = new ModelFixture\Metric;
+$m->setRawAttributes(['payload' => '{"a":1}', 'metadata' => '{"b":2}', 'records' => '[3]']);
+\Illuminate\Database\Eloquent\Casts\Json::decodeUsing(static fn ($value, $associative) => $associative ? ['live' => $value] : (object) ['live' => $value]);
+$results[] = [$m->payload, $m->metadata, $m->records->all()];
+\Illuminate\Database\Eloquent\Casts\Json::decodeUsing(static fn () => throw new RuntimeException('decoder failed'));
+try { $m->payload; } catch (RuntimeException $error) { $results[] = $error->getMessage(); }
+\Illuminate\Database\Eloquent\Casts\Json::decodeUsing(null);
+$results[] = $m->payload;
 echo json_encode($results, JSON_THROW_ON_ERROR);
 PHP);
     [$a, $original, $error] = child([PHP_BINARY, $root.'/run.php']);
@@ -72,7 +112,7 @@ PHP);
     if ($b !== 0 || $original !== $generated) {
         throw new RuntimeException('Compiled model parity failed: '.$error);
     }
-    echo "PASS: scalar casts, dynamic cast changes, null/missing fields and subclass accessor parity.\n";
+    echo "PASS: scalar/float/JSON/object/collection casts, live custom decoders, decoder failures, registry changes and null/missing/subclass parity.\n";
 } finally {
     Filesystem::remove($root);
 }

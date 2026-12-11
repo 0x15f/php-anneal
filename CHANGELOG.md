@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Specialize native float/JSON/object/collection model casts while preserving live model helpers, decoder changes/errors and cast-registry fallback.
+
 - Compile capture-free generator macros with deferred execution, send/throw/return/finally behavior and live registration guards.
 
 - Join receiver candidates across if/elseif/else and nested branches, retaining guarded dispatch and lexical fallback.

@@ -14,6 +14,10 @@ use ReflectionNamedType;
 /** Flatten only construction that cannot run application code between nodes. */
 final class PureGraphCompiler
 {
+    public ?string $fallback = null;
+
+    public bool $singleAllocation = false;
+
     public static function supported(): bool
     {
         if (! BuildHelperPolicy::literalOverrides() || ! GraphStages::supported()) {
@@ -31,18 +35,25 @@ final class PureGraphCompiler
 
     public function plan(string $root, array $graph): ?array
     {
+        $this->fallback = null;
+        $this->singleAllocation = false;
         $definitions = $bindings = $classes = $resolved = [];
         $count = 0;
         try {
             $expression = $this->expression($root, $graph, [], $definitions, $bindings, $classes, $resolved, $count);
             if ($count < 2) {
+                $this->singleAllocation = true;
+                $this->fallback = 'A single allocation uses the ordinary constructor plan.';
+
                 return null;
             }
             // build() itself does not mark the root resolved; its caller does.
             array_pop($resolved);
 
             return compact('root', 'expression', 'definitions', 'bindings', 'classes', 'resolved', 'count');
-        } catch (\LogicException|\ReflectionException) {
+        } catch (\LogicException|\ReflectionException $error) {
+            $this->fallback = $error->getMessage();
+
             return null;
         }
     }
@@ -55,21 +66,30 @@ final class PureGraphCompiler
         $visiting[$abstract] = true;
         $node = $graph['nodes'][$abstract] ?? throw new \LogicException('Unknown graph edge.');
         if ($node['boundaries'] !== []) {
-            throw new \LogicException('Dynamic graph node.');
+            throw new \LogicException($abstract.': graph boundary '.implode(', ', $node['boundaries']).'.');
         }
         $class = new ReflectionClass($node['concrete']);
-        if ($class->getParentClass() !== false || $class->getTraits() !== [] || $class->getAttributes() !== [] || $class->hasMethod('__destruct') || $class->getReflectionConstants() !== []) {
-            throw new \LogicException('Construction has application behavior.');
+        $boundaries = [
+            'Inherited construction is not flattened.' => $class->getParentClass() !== false,
+            'Trait construction is not flattened.' => $class->getTraits() !== [],
+            'Class attributes retain live handling.' => $class->getAttributes() !== [],
+            'A destructor can observe construction lifetime.' => $class->hasMethod('__destruct'),
+            'Class constants retain native initialization.' => $class->getReflectionConstants() !== [],
+        ];
+        foreach ($boundaries as $reason => $present) {
+            if ($present) {
+                throw new \LogicException($class->getName().': '.$reason);
+            }
         }
         foreach ((new NodeFinder)->findInstanceOf(Syntax::file($class->getFileName()), Node\Stmt\Declare_::class) as $declaration) {
             foreach ($declaration->declares as $entry) {
                 if ($entry->key->toString() !== 'strict_types' || ! $entry->value instanceof Node\Scalar\Int_ || ! in_array($entry->value->value, [0, 1], true)) {
-                    throw new \LogicException('Lexical execution hooks retain native construction.');
+                    throw new \LogicException($class->getName().': lexical execution hooks retain native construction.');
                 }
             }
         }
-        if (! PureConstructor::supports($class)) {
-            throw new \LogicException('Constructor initialization is not storage-only.');
+        if (($reason = PureConstructor::reason($class)) !== null) {
+            throw new \LogicException($class->getName().': '.$reason);
         }
         if ($abstract !== $class->getName()) {
             $contract = new ReflectionClass($abstract);
@@ -88,11 +108,11 @@ final class PureGraphCompiler
                 $type = $parameter->getType();
                 if ($parameter->getAttributes() !== [] || $parameter->isPassedByReference() || $parameter->isVariadic()
                     || $parameter->isDefaultValueAvailable() || ! $type instanceof ReflectionNamedType || $type->isBuiltin() || $type->allowsNull()) {
-                    throw new \LogicException('Dynamic constructor parameter.');
+                    throw new \LogicException($class->getName().'::$'.$parameter->getName().': parameter attributes, defaults, references, variadics or nullable/non-class types require native resolution.');
                 }
                 $edge = $node['parameters'][$parameter->getPosition()];
                 if ($edge['boundaries'] !== [] || $edge['dependency'] === null) {
-                    throw new \LogicException('Dynamic constructor edge.');
+                    throw new \LogicException($class->getName().'::$'.$parameter->getName().': graph boundary '.implode(', ', $edge['boundaries']).'.');
                 }
                 $arguments[] = $this->expression($edge['dependency'], $graph, $visiting, $definitions, $bindings, $classes, $resolved, $count);
             }

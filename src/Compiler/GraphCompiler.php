@@ -24,8 +24,11 @@ final class GraphCompiler
 {
     public array $diagnostics = [];
 
+    public array $plans = [];
+
     public function compile(string $builds, array $graph, string $root, bool $stockHelpers = false, bool $stages = false, bool $pure = false): array
     {
+        $this->plans = [];
         try {
             $policy = $this->policy($root);
             $inlineStages = $stages && $stockHelpers && GraphStages::supported();
@@ -182,7 +185,19 @@ final class GraphCompiler
                 }
                 $class = $case->cond->class->toString();
                 $node = $graph['nodes'][$class] ?? null;
-                if ($node === null || $node['concrete'] !== $class || ($plan = $pureCompiler->plan($class, $graph)) === null) {
+                if ($node === null || $node['concrete'] !== $class) {
+                    $reason = 'No unambiguous constructor graph targets this class.';
+                    $this->plans[$class] = ['status' => 'fallback', 'reason' => $reason];
+                    $this->diagnostics[] = new Diagnostic('graphs.pure', 'fallback', $class, $reason);
+
+                    continue;
+                }
+                if (($plan = $pureCompiler->plan($class, $graph)) === null) {
+                    $status = $pureCompiler->singleAllocation ? 'skipped' : 'fallback';
+                    $reason = $pureCompiler->fallback ?? 'The constructor graph is not eligible for flattening.';
+                    $this->plans[$class] = ['status' => $status, 'reason' => $reason];
+                    $this->diagnostics[] = new Diagnostic('graphs.pure', $status, $class, $reason);
+
                     continue;
                 }
                 $name = '__annealPure_'.substr(hash('sha256', $class), 0, 20);
@@ -204,7 +219,8 @@ final class GraphCompiler
                 }
                 if ($emitted) {
                     $factoryMethods[] = GeneratedSyntax::method($pureCompiler->method($name, $plan, $policy));
-                    $this->diagnostics[] = new Diagnostic('graphs', 'compiled', $class, 'Warm pure constructor graph flattened into '.$plan['count'].' direct allocations with live fallback guards.');
+                    $this->plans[$class] = ['status' => 'compiled', 'allocations' => $plan['count'], 'classes' => array_keys($plan['definitions'])];
+                    $this->diagnostics[] = new Diagnostic('graphs.pure', 'compiled', $class, 'Warm pure constructor graph flattened into '.$plan['count'].' direct allocations with live fallback guards.');
                 }
             }
         }

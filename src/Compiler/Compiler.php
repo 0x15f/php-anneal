@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 66;
+    public const FORMAT = 67;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -81,12 +81,14 @@ final class Compiler
         if (in_array('graphs.stages', $config->intrinsics, true) && ! in_array('graphs', $config->passes, true)) {
             throw new RuntimeException('The graphs.stages intrinsic requires the graphs pass.');
         }
+        $pureGraphs = [];
         if (in_array('graphs', $config->passes, true)) {
             if (! isset($generated['BuildsServices.php'])) {
                 throw new RuntimeException('The graphs pass requires the container pass.');
             }
             $graphs = new GraphCompiler;
             $factories = $graphs->compile($generated['BuildsServices.php'], $dependencyGraph, $config->root, $stockHelpers, in_array('graphs.stages', $config->intrinsics, true), in_array('graphs.pure', $config->intrinsics, true));
+            $pureGraphs = $graphs->plans;
             $generated['BuildsServices.php'] = $factories['builds'];
             $generated['GraphFactories.php'] = $factories['factories'];
             foreach (['Container.php', 'Application.php'] as $file) {
@@ -356,6 +358,7 @@ final class Compiler
             'intrinsics' => $config->intrinsics,
             'registrations' => $metadata['registrations'],
             'dependency_graph' => $dependencyGraph,
+            'pure_graphs' => $pureGraphs,
             'inputs' => $inputs,
             'sources' => $config->sources,
             'output' => $config->output,

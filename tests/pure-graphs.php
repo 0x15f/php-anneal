@@ -66,6 +66,26 @@ SOURCE);
     if ($defaultLoads !== []) {
         throw new RuntimeException('Constructor planning evaluated a property default.');
     }
+    $plans = $manifest['pure_graphs'];
+    if (($plans['PureFixture\\Root']['status'] ?? null) !== 'compiled' || $plans['PureFixture\\Root']['allocations'] !== 4
+        || ($plans['PureFixture\\Leaf']['status'] ?? null) !== 'skipped') {
+        throw new RuntimeException('Missing compiled/skipped graph planning report.');
+    }
+    foreach (['ComputedRoot' => 'computed assignment', 'NarrowRoot' => 'parameter type', 'Lost' => 'Not every', 'ConstantRoot' => 'constants', 'DeferredDefaultRoot' => 'default expression'] as $symbol => $reason) {
+        $entry = $plans['PureFixture\\'.$symbol] ?? [];
+        if (($entry['status'] ?? null) !== 'fallback' || ! str_contains($entry['reason'], $reason)) {
+            throw new RuntimeException('Missing specific graph fallback reason for '.$symbol);
+        }
+    }
+    $pipes = [];
+    $process = proc_open([PHP_BINARY, dirname(__DIR__).'/bin/anneal', 'explain', '--project='.$root, '--json', '--no-autoload'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    $report = stream_get_contents($pipes[1]);
+    $error = stream_get_contents($pipes[2]);
+    fclose($pipes[1]);
+    fclose($pipes[2]);
+    if (proc_close($process) !== 0 || json_decode($report, true, flags: JSON_THROW_ON_ERROR)['pure_graphs'] !== $plans) {
+        throw new RuntimeException('CLI explain lost the graph plan report: '.$error);
+    }
     Filesystem::write($root.'/run.php', <<<'SOURCE'
 <?php
 require $argv[1];

@@ -82,7 +82,7 @@ $warm = new MacroFixture\Counter;
 for ($iteration = 0; $iteration < 512; $iteration++) { iterator_to_array(MacroFixture\executeSteps($warm)); }
 $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
 if (ini_get('opcache.enable_cli') && ! ($status['opcache_enabled'] ?? false)) { throw new RuntimeException('Requested OPcache is inactive.'); }
-if (ini_get('opcache.jit_buffer_size') !== '0' && ! in_array(ini_get('opcache.jit'), ['', '0', 'off', 'disable'], true) && ! ($status['jit']['on'] ?? false)) { throw new RuntimeException('Requested JIT is inactive.'); }
+if (ini_get('opcache.enable_cli') && ini_get('opcache.jit_buffer_size') !== '0' && ! in_array(ini_get('opcache.jit'), ['', '0', 'off', 'disable'], true) && ! ($status['jit']['on'] ?? false)) { throw new RuntimeException('Requested JIT is inactive.'); }
 $results[] = MacroFixture\execute($counter);
 MacroFixture\alternate();
 $results[] = MacroFixture\execute($counter);

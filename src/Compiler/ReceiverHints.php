@@ -31,7 +31,7 @@ final class ReceiverHints extends NodeVisitorAbstract
 
     private array $traitPrecedence = [];
 
-    private array $isTrait = [];
+    private array $parentClasses = [];
 
     private array $classNames = [];
 
@@ -48,7 +48,9 @@ final class ReceiverHints extends NodeVisitorAbstract
                 $name = $class->namespacedName->toString();
                 $key = strtolower($name);
                 $this->classNames[$key] = $name;
-                $this->isTrait[$key] = $class instanceof Node\Stmt\Trait_;
+                if ($class instanceof Node\Stmt\Class_ && $class->extends !== null) {
+                    $this->parentClasses[$key] = $class->extends->toString();
+                }
                 foreach ($class->getTraitUses() as $use) {
                     foreach ($use->traits as $trait) {
                         $this->traitUses[$key][] = strtolower($trait->toString());
@@ -71,15 +73,15 @@ final class ReceiverHints extends NodeVisitorAbstract
                 $this->ancestors[strtolower($name)] = array_map(static fn (Node\Name $parent) => strtolower($parent->toString()), $parents);
                 foreach ($class->getProperties() as $property) {
                     foreach ($property->props as $item) {
-                        $this->members[strtolower($name)]['property'][$item->name->toString()] = self::types($property->type, $name);
+                        $this->members[strtolower($name)]['property'][$item->name->toString()] = self::types($property->type, $name, true);
                     }
                 }
                 foreach ($class->getMethods() as $method) {
-                    $this->members[strtolower($name)]['method'][strtolower($method->name->toString())] = self::types($method->returnType, $name);
+                    $this->members[strtolower($name)]['method'][strtolower($method->name->toString())] = self::types($method->returnType, $name, true);
                     if (strtolower($method->name->toString()) === '__construct') {
                         foreach ($method->params as $parameter) {
                             if ($parameter->flags !== 0 && is_string($parameter->var->name)) {
-                                $this->members[strtolower($name)]['property'][$parameter->var->name] = self::types($parameter->type, $name);
+                                $this->members[strtolower($name)]['property'][$parameter->var->name] = self::types($parameter->type, $name, true);
                             }
                         }
                     }
@@ -242,10 +244,11 @@ final class ReceiverHints extends NodeVisitorAbstract
         return $this->lookupMember($class, $kind, $member) ?? [];
     }
 
-    private function lookupMember(string $class, string $kind, string $member, array $seen = [], ?string $consumer = null): ?array
+    private function lookupMember(string $class, string $kind, string $member, array $seen = [], ?string $consumer = null, ?string $receiver = null): ?array
     {
         $consumer ??= $this->classNames[$class] ?? $class;
-        $key = $class.'::'.$kind.'::'.$member.'@'.$consumer;
+        $receiver ??= $consumer;
+        $key = $class.'::'.$kind.'::'.$member.'@'.$consumer.'@'.$receiver;
         if (array_key_exists($key, $this->memberHints)) {
             return $this->memberHints[$key];
         }
@@ -254,12 +257,20 @@ final class ReceiverHints extends NodeVisitorAbstract
         }
         $seen[$class] = true;
         if (array_key_exists($member, $this->members[$class][$kind] ?? [])) {
-            $types = $this->members[$class][$kind][$member];
-            if ($this->isTrait[$class] ?? false) {
-                $types = array_map(static fn ($type) => strtolower($type) === $class ? $consumer : $type, $types);
+            $types = [];
+            foreach ($this->members[$class][$kind][$member] as $type) {
+                $resolved = match ($type) {
+                    '@self' => $consumer,
+                    '@static' => $receiver,
+                    '@parent' => $this->parentClasses[strtolower($consumer)] ?? null,
+                    default => $type,
+                };
+                if ($resolved !== null) {
+                    $types[] = $resolved;
+                }
             }
 
-            return $this->memberHints[$key] = $types;
+            return $this->memberHints[$key] = array_values(array_unique($types));
         }
         $alias = $kind === 'method' ? ($this->traitAliases[$class][$member] ?? null) : null;
         $traitMember = $alias['method'] ?? $member;
@@ -267,7 +278,7 @@ final class ReceiverHints extends NodeVisitorAbstract
         $traits = $preferred === null ? ($this->traitUses[$class] ?? []) : [$preferred];
         $types = null;
         foreach ($traits as $trait) {
-            $found = $this->lookupMember($trait, $kind, $traitMember, $seen, $consumer);
+            $found = $this->lookupMember($trait, $kind, $traitMember, $seen, $consumer, $receiver);
             if ($found !== null) {
                 $types = [...($types ?? []), ...$found];
             }
@@ -276,7 +287,7 @@ final class ReceiverHints extends NodeVisitorAbstract
             return $this->memberHints[$key] = array_values(array_unique($types));
         }
         foreach ($this->ancestors[$class] ?? [] as $parent) {
-            $found = $this->lookupMember($parent, $kind, $member, $seen);
+            $found = $this->lookupMember($parent, $kind, $member, $seen, null, $receiver);
             if ($found !== null) {
                 $types = [...($types ?? []), ...$found];
             }
@@ -285,15 +296,18 @@ final class ReceiverHints extends NodeVisitorAbstract
         return $this->memberHints[$key] = $types === null ? null : array_values(array_unique($types));
     }
 
-    private static function types(?Node $type, ?string $class = null): array
+    private static function types(?Node $type, ?string $class = null, bool $relative = false): array
     {
         if ($type instanceof Node\NullableType) {
-            return self::types($type->type, $class);
+            return self::types($type->type, $class, $relative);
         }
         if ($type instanceof Node\UnionType || $type instanceof Node\IntersectionType) {
-            return array_values(array_unique(array_merge(...array_map(static fn ($part) => self::types($part, $class), $type->types))));
+            return array_values(array_unique(array_merge(...array_map(static fn ($part) => self::types($part, $class, $relative), $type->types))));
         }
         if ($type instanceof Node\Name) {
+            if ($relative && in_array(strtolower($type->toString()), ['self', 'static', 'parent'], true)) {
+                return ['@'.strtolower($type->toString())];
+            }
             if (in_array(strtolower($type->toString()), ['self', 'static'], true)) {
                 return $class === null ? [] : [$class];
             }

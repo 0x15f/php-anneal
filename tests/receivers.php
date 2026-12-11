@@ -107,6 +107,40 @@ function traitSelfAlias(TraitHolder $holder): int { $alias = $holder->fluent(); 
 function otherTraitSelfAlias(OtherTraitHolder $holder): int { $alias = $holder->fluent(); $counter = $alias->ownCounter; return $counter->add(3); }
 function traitUnqualifiedAlias(OtherTraitHolder $holder): int { $counter = $holder->renamed(); return $counter->add(3); }
 function traitOverrideAlias(ChildTraitHolder $holder): int { $counter = $holder->provided(); return $counter->add(3); }
+class RelativeBaseHolder {
+    public Counter $ownCounter;
+    public function __construct() { $this->ownCounter = new Counter(7); }
+    public function fluent(): static { return $this; }
+    public function rawCounter(): Counter|OtherCounter { return $this->ownCounter; }
+}
+class ParentDeclaredHolder extends RelativeBaseHolder {
+    public function parentOwner(): parent { return new RelativeBaseHolder; }
+    public function rawCounter(): OtherCounter { return new OtherCounter; }
+}
+class DeeperParentHolder extends ParentDeclaredHolder {}
+class StaticChildHolder extends RelativeBaseHolder {
+    public OtherCounter $childCounter;
+    public function __construct() { parent::__construct(); $this->childCounter = new OtherCounter; }
+}
+trait RelativeHolderMembers {
+    public parent $parentHolder;
+    public function toParent(): parent { return $this->parentHolder; }
+    public function toStatic(): static { return $this; }
+}
+class RelativeTraitHolder extends RelativeBaseHolder {
+    use RelativeHolderMembers;
+    public function __construct() { parent::__construct(); $this->parentHolder = new RelativeBaseHolder; }
+    public function rawCounter(): OtherCounter { return new OtherCounter; }
+}
+class RelativeTraitChild extends RelativeTraitHolder {
+    public OtherCounter $deepCounter;
+    public function __construct() { parent::__construct(); $this->deepCounter = new OtherCounter; }
+}
+function parentMemberAlias(DeeperParentHolder $holder): int { $parent = $holder->parentOwner(); $counter = $parent->rawCounter(); return $counter->add(3); }
+function lateStaticMemberAlias(StaticChildHolder $holder): int { $alias = $holder->fluent(); $counter = $alias->childCounter; return $counter->add(3); }
+function traitParentMemberAlias(RelativeTraitChild $holder): int { $parent = $holder->toParent(); $counter = $parent->rawCounter(); return $counter->add(3); }
+function traitParentPropertyAlias(RelativeTraitChild $holder): int { $parent = $holder->parentHolder; $counter = $parent->rawCounter(); return $counter->add(3); }
+function traitLateStaticAlias(RelativeTraitChild $holder): int { $alias = $holder->toStatic(); $counter = $alias->deepCounter; return $counter->add(3); }
 class ReferenceCounter extends Counter {
     public function add(int &$number): int { $number += 100; return $number; }
 }
@@ -253,13 +287,13 @@ PHP);
     Project::load($config, false);
     (new Compiler)->run($config);
     $nodes = (new ParserFactory)->createForNewestSupportedVersion()->parse(file_get_contents($root.'/.anneal/source/app/Types.php'));
-    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias', 'branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias', 'forAlias', 'foreachAlias', 'whileAlias', 'doAlias', 'traitPropertyAlias', 'traitMethodAlias', 'traitRenamedAlias', 'traitAlternateAlias', 'traitSelfAlias', 'otherTraitSelfAlias', 'traitOverrideAlias', 'traitUnqualifiedAlias'] as $function) {
+    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias', 'branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias', 'forAlias', 'foreachAlias', 'whileAlias', 'doAlias', 'traitPropertyAlias', 'traitMethodAlias', 'traitRenamedAlias', 'traitAlternateAlias', 'traitSelfAlias', 'otherTraitSelfAlias', 'traitOverrideAlias', 'traitUnqualifiedAlias', 'parentMemberAlias', 'lateStaticMemberAlias', 'traitParentMemberAlias', 'traitParentPropertyAlias', 'traitLateStaticAlias'] as $function) {
         if (! receiverHasPath($nodes, $function, 'Anneal\Generated\MacroDispatch')) {
             throw new RuntimeException('Missing compiled macro receiver path: '.$function);
         }
     }
     $finder = new NodeFinder;
-    foreach (['branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias', 'forAlias', 'foreachAlias', 'whileAlias', 'doAlias'] as $function) {
+    foreach (['branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias', 'forAlias', 'foreachAlias', 'whileAlias', 'doAlias', 'parentMemberAlias', 'traitParentMemberAlias', 'traitParentPropertyAlias'] as $function) {
         $body = $finder->findFirst($nodes, static fn ($node) => $node instanceof Node\Stmt\Function_ && $node->name->toString() === $function);
         foreach (['ReceiverFixture\\Counter', 'ReceiverFixture\\OtherCounter'] as $candidate) {
             if ($finder->findFirst($body->stmts, static fn ($node) => $node instanceof Node\Expr\ClassConstFetch
@@ -275,7 +309,7 @@ PHP);
             throw new RuntimeException('Switch fallthrough lost a receiver candidate: '.$candidate);
         }
     }
-    foreach (['traitOverrideAlias' => 'ReceiverFixture\\OtherCounter', 'otherTraitSelfAlias' => 'ReceiverFixture\\Counter'] as $function => $unexpected) {
+    foreach (['traitOverrideAlias' => 'ReceiverFixture\\OtherCounter', 'otherTraitSelfAlias' => 'ReceiverFixture\\Counter', 'lateStaticMemberAlias' => 'ReceiverFixture\\Counter', 'traitLateStaticAlias' => 'ReceiverFixture\\Counter'] as $function => $unexpected) {
         $body = $finder->findFirst($nodes, static fn ($node) => $node instanceof Node\Stmt\Function_ && $node->name->toString() === $function);
         if ($finder->findFirst($body->stmts, static fn ($node) => $node instanceof Node\Expr\ClassConstFetch
             && $node->class instanceof Node\Name && $node->class->toString() === $unexpected) !== null) {
@@ -375,6 +409,7 @@ $trait = new ReceiverFixture\TraitHolder(new ReceiverFixture\Counter(7));
 if ([ReceiverFixture\traitPropertyAlias($trait), ReceiverFixture\traitMethodAlias($trait), ReceiverFixture\traitRenamedAlias($trait), ReceiverFixture\traitAlternateAlias($trait), ReceiverFixture\traitSelfAlias($trait), ReceiverFixture\otherTraitSelfAlias(new ReceiverFixture\OtherTraitHolder), ReceiverFixture\traitOverrideAlias(new ReceiverFixture\ChildTraitHolder(new ReceiverFixture\OtherCounter)), ReceiverFixture\traitUnqualifiedAlias(new ReceiverFixture\OtherTraitHolder)] !== [10, 10, 10, 14, 10, 14, 23, 14]) { throw new RuntimeException('Trait members, aliases, precedence or self context changed dispatch.'); }
 $trait->traitCounter = $trait->ownCounter = new ReceiverFixture\ReferenceCounter;
 if ([ReceiverFixture\traitPropertyAlias($trait), ReceiverFixture\traitMethodAlias($trait), ReceiverFixture\traitRenamedAlias($trait), ReceiverFixture\traitSelfAlias($trait)] !== [103, 103, 103, 103]) { throw new RuntimeException('Trait receiver candidates bypassed reference-taking subclass fallback.'); }
+if ([ReceiverFixture\parentMemberAlias(new ReceiverFixture\DeeperParentHolder), ReceiverFixture\lateStaticMemberAlias(new ReceiverFixture\StaticChildHolder), ReceiverFixture\traitParentMemberAlias(new ReceiverFixture\RelativeTraitChild), ReceiverFixture\traitParentPropertyAlias(new ReceiverFixture\RelativeTraitChild), ReceiverFixture\traitLateStaticAlias(new ReceiverFixture\RelativeTraitChild)] !== [10, 14, 10, 10, 14]) { throw new RuntimeException('Parent or late-static member scope changed dispatch.'); }
 restore_error_handler();
 $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
 echo json_encode([$results, $warnings, ['cache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false]], JSON_THROW_ON_ERROR);

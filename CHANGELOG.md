@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Preserve declaration/trait-consumer self/parent scope and late-bound static receiver scope when inferring member results.
+
 - Infer trait member receiver candidates through nested composition, aliases, precedence and consumer self context without invoking trait code.
 
 - Join for/foreach/while/do exit candidates, retaining zero-iteration entry types and intermediate assignments before early breaks.

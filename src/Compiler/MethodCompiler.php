@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Anneal\Compiler;
 
 use Anneal\Diagnostic;
+use Anneal\Source\Definition;
 use Anneal\Source\Metadata;
 use Anneal\Source\StableClass;
 use ReflectionClass;
@@ -14,7 +15,7 @@ final class MethodCompiler
 {
     public array $diagnostics = [];
 
-    public function compile(array $classes): string
+    public function compile(array $classes, ?string $root = null): string
     {
         $cases = [];
         $policy = new \ReflectionMethod('Illuminate\\Container\\BoundMethod', 'addDependencyForCallParameter');
@@ -92,6 +93,7 @@ final class MethodCompiler
                 $key = $class.'::'.$method->getName();
                 Metadata::useClass($reflection);
                 $cases[$key] = '            case '.var_export($key, true).':'."\n".
+                    '                if (! \\Anneal\\Runtime\\DefinitionPlan::accepts($callback[0]::class, '.var_export(Definition::of($reflection, $root), true).')) { return parent::call($callback, $parameters, $defaultMethod); }'."\n".
                     '                $class = \\'.$class.'::class;'."\n".
                     '                $pushed = ! in_array($class, $this->buildStack, true);'."\n".
                     '                if ($pushed) { $this->buildStack[] = $class; }'."\n".

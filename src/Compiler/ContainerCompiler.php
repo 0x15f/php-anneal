@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Anneal\Compiler;
 
 use Anneal\Diagnostic;
+use Anneal\Source\Definition;
 use Anneal\Source\Metadata;
 use Anneal\Source\StableClass;
 use ReflectionClass;
@@ -16,7 +17,7 @@ final class ContainerCompiler
 
     public array $dependencies = [];
 
-    public function compile(array $classes): string
+    public function compile(array $classes, ?string $root = null): string
     {
         $cases = [];
         $queue = array_values(array_unique($classes));
@@ -99,8 +100,7 @@ final class ContainerCompiler
                         '                $this->fireAfterResolvingAttributeCallbacks((new \\ReflectionClass(\\'.$class.'::class))->getAttributes(), $instance);'."\n".
                         '                return $instance;';
                 $cases[$class] = '            case \\'.$class.'::class:'."\n".
-                    '                try { if (! \\class_exists($concrete, false)) { new \\ReflectionClass($concrete); } }'."\n".
-                    '                catch (\\ReflectionException $error) { throw new \\Illuminate\\Contracts\\Container\\BindingResolutionException("Target class [$concrete] does not exist.", 0, $error); }'."\n".
+                    '                if (! \\Anneal\\Runtime\\DefinitionPlan::accepts($concrete, '.var_export(Definition::of($reflection, $root), true).')) { return parent::build($concrete); }'."\n".
                     '                $this->buildStack[] = $concrete;'."\n".
                     '                try {'."\n".
                     '                    $arguments = [];'."\n".

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Anneal\Compiler;
 
 use Anneal\Diagnostic;
+use Anneal\Source\Definition;
 use Anneal\Source\Metadata;
 use Anneal\Source\StableClass;
 use ReflectionClass;
@@ -14,7 +15,7 @@ final class ControllerCompiler
 {
     public array $diagnostics = [];
 
-    public function compile(array $classes): string
+    public function compile(array $classes, ?string $root = null): string
     {
         $cases = [];
         foreach (array_unique($classes) as $class) {
@@ -69,6 +70,7 @@ final class ControllerCompiler
                 $key = $class.'::'.$method->getName();
                 Metadata::useClass($reflection);
                 $cases[$key] = '            case '.var_export($key, true).':'."\n".
+                    '                if (! \\Anneal\\Runtime\\DefinitionPlan::accepts($instance::class, '.var_export(Definition::of($reflection, $root), true).')) { return parent::resolveClassMethodDependencies($parameters, $instance, $method); }'."\n".
                     '                $values = array_values($parameters); $injected = 0;'."\n".
                     implode("\n", $body)."\n".
                     '                return $parameters;';

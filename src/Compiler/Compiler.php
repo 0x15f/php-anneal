@@ -21,13 +21,22 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 7;
+    public const FORMAT = 8;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
         Metadata::reset();
         $files = Filesystem::files($config->root, $config->sources, $config->output);
         $index = new Index($files);
+        $locations = [];
+        foreach ($files as $path => $_) {
+            $canonical = realpath($config->root.'/'.$path);
+            if ($canonical === false) {
+                throw new RuntimeException('Source disappeared during compilation.');
+            }
+            $locations[$path] = substr($canonical, strlen($config->root) + 1);
+        }
+
         $diagnostics = [];
         if (in_array('release.immutable', $config->intrinsics, true)) {
             $diagnostics[] = new Diagnostic('release', 'compiled', 'release.immutable',
@@ -39,14 +48,14 @@ final class Compiler
         sort($classes);
         if (in_array('container', $config->passes, true)) {
             $container = new ContainerCompiler;
-            $generated['BuildsServices.php'] = $container->compile($classes);
+            $generated['BuildsServices.php'] = $container->compile($classes, $config->root);
             $diagnostics = [...$diagnostics, ...$container->diagnostics];
             $generated['Container.php'] = "<?php\n\nnamespace Anneal\\Generated;\n\nclass Container extends \\Illuminate\\Container\\Container\n{\n    use BuildsServices;\n}\n";
             $generated['Application.php'] = "<?php\n\nnamespace Anneal\\Generated;\n\nclass Application extends \\Illuminate\\Foundation\\Application\n{\n    use BuildsServices;\n}\n";
         }
         if (in_array('methods', $config->passes, true)) {
             $methods = new MethodCompiler;
-            $generated['CallsServices.php'] = $methods->compile($classes);
+            $generated['CallsServices.php'] = $methods->compile($classes, $config->root);
             $diagnostics = [...$diagnostics, ...$methods->diagnostics];
             if (isset($generated['Container.php'])) {
                 $generated['Container.php'] = str_replace('use BuildsServices;', 'use BuildsServices, CallsServices;', $generated['Container.php']);
@@ -57,7 +66,7 @@ final class Compiler
         }
         if (in_array('controllers', $config->passes, true)) {
             $controllers = new ControllerCompiler;
-            $generated['ControllerDispatcher.php'] = $controllers->compile($classes);
+            $generated['ControllerDispatcher.php'] = $controllers->compile($classes, $config->root);
             $diagnostics = [...$diagnostics, ...$controllers->diagnostics];
         }
         $proxies = [];
@@ -82,7 +91,11 @@ final class Compiler
         $printer = new Standard;
         $macros = new MacroCompiler;
         if ($overlay && in_array('macros', $config->passes, true)) {
-            $macros->discover($index->nodes, $index->classes, in_array('macros.static', $config->intrinsics, true));
+            $macroNodes = [];
+            foreach ($index->nodes as $path => $nodes) {
+                $macroNodes[$locations[$path]] = $nodes;
+            }
+            $macros->discover($macroNodes, $index->classes, in_array('macros.static', $config->intrinsics, true));
             $diagnostics = [...$diagnostics, ...$macros->diagnostics];
         }
         foreach ($index->nodes as $path => $nodes) {
@@ -92,7 +105,7 @@ final class Compiler
             if (! $overlay) {
                 continue;
             }
-            $nodes = (new NodeTraverser(clone $receiverHints, new SourceLocationPass($path)))->traverse($nodes);
+            $nodes = (new NodeTraverser(clone $receiverHints, new SourceLocationPass($locations[$path])))->traverse($nodes);
             if ($macros->recipes !== []) {
                 $macro = new MacroPass($macros->recipes, $path);
                 $nodes = (new NodeTraverser($macro))->traverse($nodes);
@@ -133,8 +146,17 @@ final class Compiler
         $generated['Facades.php'] = FacadePass::generate($proxies, in_array('managers', $config->passes, true));
         $generated['EloquentDispatch.php'] = EloquentPass::generate($eloquentMethods);
         $generated['MacroDispatch.php'] = MacroPass::generate($macros->recipes);
+        foreach ($index->symbols as $class => $location) {
+            if ($overlay && (class_exists($class, false) || interface_exists($class, false) || trait_exists($class, false))) {
+                $owner = (new \ReflectionClass($class))->getFileName();
+                if ($owner !== realpath($config->root.'/'.$location['file'])) {
+                    throw new RuntimeException('Loaded declaration does not match indexed source ownership: '.$class);
+                }
+            }
+        }
         // Build a class map from source ownership, not instantiated objects.
         $map = [];
+        $origins = [];
         $composer = is_file($config->root.'/composer.json')
             ? json_decode(file_get_contents($config->root.'/composer.json'), true, flags: JSON_THROW_ON_ERROR) : [];
         $eager = $composer['autoload']['files'] ?? [];
@@ -149,15 +171,17 @@ final class Compiler
                 continue;
             }
             $map[$class] = 'source/'.$location['file'];
+            $origins[$map[$class]] = $locations[$location['file']];
         }
         ksort($map);
+        ksort($origins);
         $release = in_array('release.immutable', $config->intrinsics, true) ? [
             'compiler' => self::VERSION, 'format' => self::FORMAT, 'php' => PHP_VERSION,
             'location' => hash('sha256', $config->root),
             'project_depth' => count(array_filter(explode('/', trim($config->output, '/')))),
             'intrinsics' => ['release.immutable'],
         ] : null;
-        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true), $release);
+        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true), $release, $origins);
         $generated['.gitignore'] = "*\n";
         usort($diagnostics, static fn (Diagnostic $a, Diagnostic $b) => [$a->file, $a->line, $a->pass, $a->symbol] <=> [$b->file, $b->line, $b->pass, $b->symbol]);
         $inputs = array_map(static fn ($source) => hash('sha256', $source), $files);
@@ -214,7 +238,7 @@ final class Compiler
         return $hashes;
     }
 
-    private function autoload(array $map, bool $container, bool $methods, bool $controllers, ?array $release): string
+    private function autoload(array $map, bool $container, bool $methods, bool $controllers, ?array $release, array $origins): string
     {
         return "<?php\n\n// Require before application classes are loaded. Runtime services remain dynamic.\n".
             ($release === null ? '\\Anneal\\Runtime\\Artifact::activate(__DIR__);'
@@ -223,6 +247,7 @@ final class Compiler
             'foreach ($map as $class => $_) {'."\n".
             '    if (class_exists($class, false) || interface_exists($class, false) || trait_exists($class, false)) {'."\n".
             '        throw new \\RuntimeException(\'Generated application must load before original application classes.\');'."\n    }\n}\n".
+            '\\Anneal\\Runtime\\DefinitionPlan::sources('.var_export($origins, true).', __DIR__, \\Anneal\\Generated\\PROJECT_ROOT);'."\n".
             'require_once __DIR__.\'/Facades.php\';'."\n".
             'require_once __DIR__.\'/EloquentDispatch.php\';'."\n".
             'require_once __DIR__.\'/MacroDispatch.php\';'."\n".

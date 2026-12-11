@@ -15,3 +15,5 @@
 - Specialize the installed Eloquent dispatch body in its original helper namespace and class scope, retaining mutable branches and forwarding exceptions without separate scope/registry metadata guards.
 - Compile surrounding wiring for attributed constructor/method parameters and class callbacks while retaining fresh metadata, live handlers/configuration and framework-specific policies.
 - Preserve cold service autoload before dependency resolution and consumer-stack changes.
+- Guard generated wiring with cached class/parent/trait/interface identity checks and retain native behavior for alternative definitions.
+- Reject conflicting source ownership and preserve canonical symlink locations in overlays and macro recipes.

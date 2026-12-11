@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Anneal\Runtime;
 
+use Anneal\Compiler\Compiler;
 use Anneal\Support\Filesystem;
 use Composer\Autoload\ClassLoader;
 use RuntimeException;
@@ -27,6 +28,12 @@ final class Artifact
     public static function verify(string $directory, ?string $projectRoot = null): array
     {
         $manifest = json_decode(file_get_contents($directory.'/manifest.json'), true, flags: JSON_THROW_ON_ERROR);
+        if (($manifest['format'] ?? null) !== Compiler::FORMAT || ($manifest['compiler'] ?? null) !== Compiler::VERSION) {
+            throw new RuntimeException('Build format/compiler changed; recompile the application.');
+        }
+        if (($manifest['php'] ?? null) !== PHP_VERSION) {
+            throw new RuntimeException('Build PHP version changed; compile with the deployment runtime.');
+        }
         $root = $projectRoot ?? dirname($directory, $manifest['project_depth']);
         if (! hash_equals($manifest['location'], hash('sha256', $root))) {
             throw new RuntimeException('Build location changed; compile in the final release path.');

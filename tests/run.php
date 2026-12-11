@@ -141,6 +141,15 @@ PHP;
     Facade::setFacadeApplication(null);
     rejects(fn () => Synthetic\missing(), 'Missing root failure');
     check(Artifact::verify($root.'/.anneal')['compiler'] === Compiler::VERSION, 'Artifact integrity');
+    $originalManifest = file_get_contents($root.'/.anneal/manifest.json');
+    foreach (['format' => 0, 'compiler' => 'incompatible', 'php' => '0.0.0'] as $field => $value) {
+        $changed = json_decode($originalManifest, true, flags: JSON_THROW_ON_ERROR);
+        $changed[$field] = $value;
+        Filesystem::write($root.'/.anneal/manifest.json', json_encode($changed, JSON_THROW_ON_ERROR));
+        rejects(fn () => Artifact::verify($root.'/.anneal'), 'Incompatible artifact metadata rejected: '.$field);
+    }
+    Filesystem::write($root.'/.anneal/manifest.json', $originalManifest);
+
     Filesystem::write($root.'/app/added.php', '<?php');
     rejects(fn () => Artifact::verify($root.'/.anneal'), 'New source invalidates build');
     unlink($root.'/app/added.php');

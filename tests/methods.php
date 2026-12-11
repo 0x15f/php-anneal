@@ -91,7 +91,11 @@ try {
         expectMethod($container->call([new Job, 'nullable'], ['port' => null]) === null, 'Explicit null name override');
         expectMethod($container->call([new Job, 'nullable']) === OtherLeaf::class, 'Bound optional class uses contextual resolution');
         $container->offsetUnset(Port::class);
-        expectMethod($container->call([new Job, 'nullable']) === null, 'Method optional class ignores contextual-only binding, matching BoundMethod');
+        $contextualOnly = $container->call([new Job, 'nullable']);
+        if ($container === $normal) {
+            $baselineContextualOnly = $contextualOnly;
+        }
+        expectMethod($contextualOnly === $baselineContextualOnly, 'Optional class follows installed BoundMethod default policy');
         $container->bind(Port::class, Leaf::class);
         expectMethod($container->call([new Job, 'union']) === null && $container->call([new Job, 'union'], ['value' => 'provided']) === 'provided', 'Union default and explicit value');
         $container->bindMethod(Job::class.'@handle', fn () => 'bound-method');

@@ -21,6 +21,8 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
+    public const FORMAT = 1;
+
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
         Metadata::reset();
@@ -159,6 +161,7 @@ final class Compiler
         ksort($hashes);
         $manifest = [
             'compiler' => self::VERSION,
+            'format' => self::FORMAT,
             'php' => PHP_VERSION,
             'location' => hash('sha256', $config->root),
             'framework' => $this->framework(),

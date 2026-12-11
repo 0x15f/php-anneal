@@ -17,6 +17,9 @@ final class MethodCompiler
     public function compile(array $classes): string
     {
         $cases = [];
+        $policy = new \ReflectionMethod('Illuminate\\Container\\BoundMethod', 'addDependencyForCallParameter');
+        $policySource = implode('', array_slice(file($policy->getFileName()), $policy->getStartLine() - 1, $policy->getEndLine() - $policy->getStartLine() + 1));
+        $optionalClassDefaults = preg_match('/isDefaultValueAvailable\\(\\)\\s*&&\\s*!\\s*\\$container->bound\\(/', $policySource) === 1;
         foreach (array_unique($classes) as $class) {
             try {
                 $reflection = new ReflectionClass($class);
@@ -64,7 +67,7 @@ final class MethodCompiler
                         $instruction .= '                    } elseif (array_key_exists('.$key.', $remaining)) {'."\n".
                             '                        $arguments[] = $remaining['.$key.']; unset($remaining['.$key.']);'."\n";
                         $value = '$this->make('.$key.')';
-                        if ($default !== null) {
+                        if ($default !== null && $optionalClassDefaults) {
                             $value = '($this->bound('.$key.') ? '.$value.' : '.$default.')';
                         }
                     } else {

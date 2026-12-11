@@ -80,6 +80,8 @@ try {
     foreach ([new Container, new Anneal\Generated\Container] as $container) {
         $live = $container->make(LiveDefault::class);
         expectDefault($live->value === 'defined-after-compilation' && $live->expression === 21, 'Constant/default expressions remain runtime expressions');
+        $container->when(LiveDefault::class)->needs('$expression')->give('12');
+        expectDefault($container->make(LiveDefault::class)->expression === 12, 'Reflected construction retains weak scalar coercion');
         expectDefault($container->make(PrivateDefault::class)->value === 'declaration-scope', 'Private constant scope retains fallback');
         $defaults = $container->make(Defaults::class);
         expectDefault($defaults->name === 'default' && $defaults->options === ['a' => [1, false]] && $defaults->choice === Choice::First, 'Literal/array/enum defaults');

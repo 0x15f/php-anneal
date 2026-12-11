@@ -85,7 +85,7 @@ final class ContainerCompiler
         }
         ksort($cases);
 
-        return "<?php\n\ndeclare(strict_types=1);\n\nnamespace Anneal\\Generated;\n\n".
+        return "<?php\n\nnamespace Anneal\\Generated;\n\n".
             "trait BuildsServices\n{\n".
             '    public function build($concrete)'."\n    {\n".
             '        if (! is_string($concrete) || $this->getLastParameterOverride() !== []) {'."\n".

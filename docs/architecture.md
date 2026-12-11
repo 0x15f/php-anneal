@@ -41,3 +41,5 @@ Metadata provenance includes source files used by accepted recipes, including pa
 Parameter defaults are compiled from syntax rather than evaluated through reflection. Supported constant expressions remain runtime expressions; object initializers and inaccessible class constants use Laravel fallback. Conditional or runtime-created class declarations cannot become unconditional construction recipes.
 
 `Anneal\Laravel\Bootstrap` selects the generated application during normal execution, the stock application while compiling, and an instrumented application while profiling. Selection happens before construction, so stale builds do not prevent rebuilding.
+
+Generated constructor and facade dispatch files deliberately use weak scalar call semantics, matching Laravel reflection and magic dispatch even when the application caller uses `strict_types=1`. Source overlays retain the original file declaration.

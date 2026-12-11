@@ -122,6 +122,7 @@ PHP;
     Facade::clearResolvedInstances();
     require $root.'/.anneal/source/app/example.php';
     check(Synthetic\run('Ada') === 'first:Ada?', 'Named facade arguments');
+    check(Synthetic\run(12) === 'first:12?', 'Facade magic retains weak scalar coercion');
     check(Synthetic\changed(function () {
         CustomFacade::swap(new Target('second'));
 

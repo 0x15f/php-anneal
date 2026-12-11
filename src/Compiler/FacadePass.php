@@ -63,7 +63,7 @@ final class FacadePass extends NodeVisitorAbstract
     public static function generate(array $proxies, bool $managers = false): string
     {
         ksort($proxies);
-        $php = "<?php\n\ndeclare(strict_types=1);\n\nnamespace Anneal\\Generated\\Facades;\n\n";
+        $php = "<?php\n\nnamespace Anneal\\Generated\\Facades;\n\n";
         foreach ($proxies as $name => $proxy) {
             $methods = array_keys($proxy['methods']);
             sort($methods);

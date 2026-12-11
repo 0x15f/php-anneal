@@ -122,6 +122,8 @@ Compilation still fully verifies the staged build before publication. Run `vendo
 
 This mode trusts deployment files. Edits after deployment verification are not detected at runtime; deploy a newly verified release and restart workers instead of modifying an active release. Existing lifetime, rebinding, macro and fallback policies still apply. Keep the default full verification for mutable development environments.
 
+For verification before framework declarations are loaded, use `vendor/bin/anneal verify --no-autoload` (also supported by `explain`). The manifest pins framework source locations and hashes, so this mode does not invoke autoloaders for cold framework symbols. Already-loaded definitions are still checked, and all source, metadata, Composer and generated-artifact checks remain enabled. Project configuration PHP still executes; this option is not a sandbox. Default generated activation keeps its existing framework loading behavior. Integrations that need to preserve cold declarations can call `Artifact::activate($directory, autoloadFramework: false)` before installing their class maps.
+
 ## Compiler passes
 
 | Pass | Generated behavior | Retained runtime behavior |

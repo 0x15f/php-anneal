@@ -26,7 +26,8 @@ final class Application
             if ($command === 'help' || $command === '--help') {
                 echo "Anneal — compile Laravel's dynamic wiring into PHP.\n\n".
                     "Commands: init, analyze, compile, verify, explain, profile, clean, version\n".
-                    "Options: --project=PATH --config=anneal.php --json --boot --strict --runner=FILE\n\n".
+                    "Options: --project=PATH --config=anneal.php --json --boot --strict --runner=FILE --no-autoload\n\n".
+                    "--no-autoload verifies framework source files without loading cold declarations (verify/explain only).\n".
                     "--boot executes the project's bootstrap and service providers.\n".
                     "Generated application source is private to the project; do not publish it.\n";
 
@@ -52,6 +53,9 @@ final class Application
                 echo "Created $file. Add /.anneal/ to your project's .gitignore.\n";
 
                 return 0;
+            }
+            if (isset($options['no-autoload']) && ! in_array($command, ['verify', 'explain'], true)) {
+                throw new RuntimeException('--no-autoload is available only for verify and explain.');
             }
             $config = Configuration::load($root, $file);
             $directory = Filesystem::within($config->root, $config->output);
@@ -83,7 +87,7 @@ final class Application
                 }
             }
             if ($command === 'verify' || $command === 'explain') {
-                $manifest = Artifact::verify($directory);
+                $manifest = Artifact::verify($directory, autoloadFramework: ! isset($options['no-autoload']));
                 $this->report($manifest, isset($options['json']), $command === 'explain');
 
                 return 0;
@@ -131,7 +135,7 @@ final class Application
     {
         $options = [];
         foreach ($arguments as $argument) {
-            if (in_array($argument, ['--json', '--boot', '--strict'], true)) {
+            if (in_array($argument, ['--json', '--boot', '--strict', '--no-autoload'], true)) {
                 $options[substr($argument, 2)] = true;
             } elseif (preg_match('/^--(project|config|runner)=(.+)$/', $argument, $match)) {
                 $options[$match[1]] = $match[2];

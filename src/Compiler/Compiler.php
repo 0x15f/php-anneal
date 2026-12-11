@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 44;
+    public const FORMAT = 45;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -240,12 +240,14 @@ final class Compiler
         ksort($provenance['files']);
         $hashes = array_map(static fn ($source) => hash('sha256', $source), $generated);
         ksort($hashes);
+        $framework = $this->framework($config->root);
         $manifest = [
             'compiler' => self::VERSION,
             'format' => self::FORMAT,
             'php' => PHP_VERSION, 'int_size' => PHP_INT_SIZE,
             'location' => hash('sha256', $config->root),
-            'framework' => $this->framework(),
+            'framework' => $framework['hashes'],
+            'framework_sources' => $framework['sources'],
             'provenance' => $provenance,
             'project_depth' => count(array_filter(explode('/', trim($config->output, '/')))),
             'composer' => is_file($config->root.'/composer.json') ? hash_file('sha256', $config->root.'/composer.json') : null,
@@ -266,9 +268,9 @@ final class Compiler
         return $manifest;
     }
 
-    private function framework(): array
+    private function framework(string $root): array
     {
-        $hashes = [];
+        $hashes = $sources = [];
         foreach (['Illuminate\\Container\\Container', 'Illuminate\\Container\\BoundMethod', 'Illuminate\\Database\\Eloquent\\Builder',
             'Illuminate\\Database\\Eloquent\\Model', 'Illuminate\\Database\\Eloquent\\Concerns\\HasAttributes',
             'Illuminate\\Database\\DatabaseManager', 'Illuminate\\Cache\\CacheManager',
@@ -277,11 +279,13 @@ final class Compiler
             'Spatie\\LaravelData\\Concerns\\TransformableData', 'Spatie\\LaravelData\\Concerns\\ContextableData',
             'Spatie\\LaravelData\\Concerns\\AppendableData', 'Spatie\\LaravelData\\Resolvers\\TransformedDataResolver'] as $class) {
             if (class_exists($class) || trait_exists($class)) {
-                $hashes[$class] = hash_file('sha256', (new \ReflectionClass($class))->getFileName());
+                $file = (new \ReflectionClass($class))->getFileName();
+                $hashes[$class] = hash_file('sha256', $file);
+                $sources[$class] = str_starts_with($file, $root.'/') ? ['project' => substr($file, strlen($root) + 1)] : ['external' => $file];
             }
         }
 
-        return $hashes;
+        return ['hashes' => $hashes, 'sources' => $sources];
     }
 
     private function autoload(array $map, bool $container, bool $methods, bool $controllers, ?array $release, array $origins, array $sourcePlans, array $controllerDefinition, array $bodyTraits, bool $helpers, bool $serializers): string

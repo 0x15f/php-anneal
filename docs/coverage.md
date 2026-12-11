@@ -50,6 +50,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Diagnostic inventory for helper calls, instance calls, properties, macros, serializers and magic definitions.
 - Synchronous resolution profiling with separate boot/workload phases and nested, singleton-hit and failure accounting.
 - Concurrent build/clean exclusion, terminated-owner recovery and single-winner publication/cleanup tests with verified artifacts and stable lock inode.
+- Optional verification/activation against pinned framework source files without declaring cold framework classes; loaded substitutions and changed inputs still reject. This enables a later native-scope framework overlay backend.
 - Locked, staged artifact publication; source, framework, Composer and artifact fingerprints.
 - Explicit immutable-release activation with deployment-time verification and a small runtime compatibility header.
 

@@ -11,9 +11,9 @@ use RuntimeException;
 
 final class Artifact
 {
-    public static function activate(string $directory): array
+    public static function activate(string $directory, bool $autoloadFramework = true): array
     {
-        $manifest = self::verify($directory);
+        $manifest = self::verify($directory, autoloadFramework: $autoloadFramework);
         $root = dirname($directory, $manifest['project_depth']);
         self::activateRoot($root);
 
@@ -33,13 +33,24 @@ final class Artifact
         return $header;
     }
 
-    public static function verify(string $directory, ?string $projectRoot = null): array
+    public static function verify(string $directory, ?string $projectRoot = null, bool $autoloadFramework = true): array
     {
         $manifest = json_decode(file_get_contents($directory.'/manifest.json'), true, flags: JSON_THROW_ON_ERROR);
         $root = $projectRoot ?? dirname($directory, $manifest['project_depth']);
         self::checkHeader($manifest, $root);
         foreach ($manifest['framework'] as $class => $expected) {
-            if ((! class_exists($class) && ! trait_exists($class)) || hash_file('sha256', (new \ReflectionClass($class))->getFileName()) !== $expected) {
+            if ($autoloadFramework) {
+                $file = (class_exists($class) || trait_exists($class)) ? (new \ReflectionClass($class))->getFileName() : false;
+            } elseif (class_exists($class, false) || interface_exists($class, false) || trait_exists($class, false)) {
+                $file = (new \ReflectionClass($class))->getFileName();
+            } else {
+                $source = $manifest['framework_sources'][$class] ?? null;
+                if (! is_array($source)) {
+                    throw new RuntimeException('Build framework source location is missing.');
+                }
+                $file = isset($source['project']) ? Filesystem::within($root, $source['project']) : ($source['external'] ?? false);
+            }
+            if ($file === false || ! is_file($file) || hash_file('sha256', $file) !== $expected) {
                 throw new RuntimeException('Build is stale: framework implementation changed.');
             }
         }

@@ -22,6 +22,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Controller metadata with live parameter attributes, fresh reflection lifetimes, native sentinel/default/callback policies and custom-pipeline fallback. Attributed complex, variadic and reference parameters are supported.
 - Reference-returning method/controller targets preserve value-returning wrapper semantics and existing nested/object identity.
 - Opaque method-level annotations remain on original methods during generated injection; engine attributes and explicit reflection remain available.
+- Attributed class graph factories retain fresh class/parameter attribute handling, callback-driven rebinding, live configuration, attribute-based scoped lifetimes, exception behavior and container release; class attributes are recorded as live planning metadata rather than a blanket native boundary.
 - Real HTTP and serialized sync-queue parity tests, including validation/authorization, middleware/events, failure hooks, method rebinding and consecutive scope reset.
 - Literal facade targets in the native SDK magic frame, preserving dynamic roots and access scope; preloaded base facades retain native dispatch.
 - Guarded stock database/cache manager forwarding.

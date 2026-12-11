@@ -41,7 +41,7 @@ final class DependencyGraph
         $node = ['abstract' => $abstract, 'concrete' => $concrete,
             // An observation, never permission to cache a service at runtime.
             'observed_shared' => $registration['shared'] ?? false,
-            'parameters' => [], 'definition' => [], 'boundaries' => []];
+            'parameters' => [], 'definition' => [], 'class_attributes' => null, 'boundaries' => []];
         try {
             if ($concrete === null) {
                 $node['boundaries'][] = 'opaque-factory';
@@ -57,9 +57,9 @@ final class DependencyGraph
             Metadata::useClass($class);
             $node['concrete'] = $class->getName();
             $node['definition'] = Definition::of($class, $root);
-            if ($class->getAttributes() !== []) {
-                $node['boundaries'][] = 'class-attributes';
-            }
+            // Constructor plans preserve fresh attribute reflection and native
+            // handlers; attributes alone do not block graph wiring.
+            $node['class_attributes'] = $class->getAttributes() !== [];
             if (is_a($class->getName(), 'Illuminate\\Contracts\\Container\\SelfBuilding', true)) {
                 $node['boundaries'][] = 'self-building';
             }

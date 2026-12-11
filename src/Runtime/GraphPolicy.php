@@ -51,7 +51,7 @@ final class GraphPolicy
         }
         foreach ($policy['properties'] as $property) {
             $reflection = $class->getProperty($property);
-            if ($reflection->getDeclaringClass()->getName() !== 'Illuminate\\Container\\Container'
+            if ($reflection->isPrivate() || $reflection->isStatic() || $reflection->getDeclaringClass()->getName() !== 'Illuminate\\Container\\Container'
                 || (method_exists($reflection, 'getHooks') && $reflection->getHooks() !== [])) {
                 return false;
             }

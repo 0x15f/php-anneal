@@ -67,6 +67,9 @@ jobs:
       - run: php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M tests/resolution.php --stock-helpers
       - run: php -d zend.exception_ignore_args=0 -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M tests/graphs.php
       - run: php -d zend.exception_ignore_args=1 -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M tests/graphs.php --stock-helpers
+      - run: php -d zend.exception_ignore_args=1 -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M tests/graphs.php --stages
+      - run: php -d zend.exception_ignore_args=0 -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M tests/graphs.php --stages
       - if: matrix.laravel == '13'
         run: php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M benchmarks/application.php --smoke --graphs
+      - run: php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M benchmarks/application.php --smoke --graph-stages
       - run: php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M benchmarks/application.php --smoke

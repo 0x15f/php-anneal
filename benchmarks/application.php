@@ -13,11 +13,12 @@ use Illuminate\Container\Container;
 
 $smoke = in_array('--smoke', $argv, true);
 $resolution = in_array('--resolution', $argv, true);
-$graphs = in_array('--graphs', $argv, true);
+$stages = in_array('--graph-stages', $argv, true);
+$graphs = $stages || in_array('--graphs', $argv, true);
 if ($graphs && $resolution) {
     throw new InvalidArgumentException('Benchmark graphs and resolution separately.');
 }
-$trials = $smoke ? 1 : ($graphs ? 5 : 4);
+$trials = $smoke ? 1 : ($stages ? 6 : ($graphs ? 5 : 4));
 $root = sys_get_temp_dir().'/anneal-application-benchmark-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
@@ -56,6 +57,9 @@ SOURCE);
     $compiledModes = ['guarded' => [], 'stock' => ['framework.stock-helpers'], 'immutable' => ['framework.stock-helpers', 'release.immutable']];
     if ($graphs) {
         $compiledModes = ['constructors' => [], ...$compiledModes];
+    }
+    if ($stages) {
+        $compiledModes['stages'] = ['framework.stock-helpers', 'graphs.stages'];
     }
     foreach ($compiledModes as $mode => $intrinsics) {
         $modePasses = $mode === 'constructors' ? array_values(array_diff($passes, ['graphs'])) : $passes;
@@ -117,6 +121,7 @@ if ($mode !== 'native') {
         if (($resolutionPolicies[$app::class] ?? null) !== true) { throw new RuntimeException('Specialized service resolution did not activate.'); }
     }
     if ($graphs) {
+        if (\Anneal\Generated\GraphDefinition::POLICY['inline_stages'] !== ($mode === 'stages')) { throw new RuntimeException('SDK graph stage control did not activate.'); }
         $graphPolicies = (new ReflectionClass($app))->getStaticPropertyValue('__annealGraphPolicies');
         $recipes = (new ReflectionClass(\Anneal\Runtime\BindingRecipe::class))->getStaticPropertyValue('recipes');
         $binding = $app->getBindings()[\ApplicationBenchmark\Port::class]['concrete'];
@@ -155,6 +160,9 @@ SOURCE);
         $command = [...$command, '-d', $option.'='.ini_get($option)];
     }
     $modes = $graphs ? ['native', 'constructors', 'guarded', 'stock', 'immutable'] : ['native', 'guarded', 'stock', 'immutable'];
+    if ($stages) {
+        $modes[] = 'stages';
+    }
     $raw = [];
     for ($trial = 0; $trial < $trials; $trial++) {
         $order = [...array_slice($modes, $trial), ...array_slice($modes, 0, $trial)];

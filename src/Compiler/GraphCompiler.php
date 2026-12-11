@@ -24,11 +24,20 @@ final class GraphCompiler
 {
     public array $diagnostics = [];
 
-    public function compile(string $builds, array $graph, string $root, bool $stockHelpers = false): array
+    public function compile(string $builds, array $graph, string $root, bool $stockHelpers = false, bool $stages = false): array
     {
         try {
             $policy = $this->policy($root);
-            $helpers = ['is_null', 'array_pop', $policy['binding_marker'], ...($policy['legacy_contextual'] ? ['end'] : [])];
+            $inlineStages = $stages && $stockHelpers && GraphStages::supported();
+            $policy['inline_stages'] = $inlineStages;
+            $policy['legacy_concrete'] = $inlineStages && GraphStages::legacyConcrete();
+            if ($inlineStages) {
+                $policy['methods'] = [...$policy['methods'], 'getConcrete', 'getExtenders', 'isShared'];
+                $policy['properties'] = [...$policy['properties'], 'bindings', 'checkedForAttributeBindings', 'extenders', 'scopedInstances', ...($policy['legacy_concrete'] ? ['environmentResolver'] : [])];
+            } elseif ($stages) {
+                $this->diagnostics[] = new Diagnostic('graphs', 'fallback', 'helper stages', 'Unproven SDK binding/extender/sharing helpers retain their native methods.');
+            }
+            $helpers = ['is_null', 'array_pop', $policy['binding_marker'], ...($policy['legacy_contextual'] ? ['end'] : []), ...($inlineStages ? ['is_string', 'class_exists', 'in_array'] : [])];
             if ($stockHelpers) {
                 foreach ($helpers as $helper) {
                     if (function_exists('Illuminate\\Container\\'.$helper)) {
@@ -144,6 +153,9 @@ final class GraphCompiler
                 'if ($this->isShared('.$key.')) { $this->instances['.$key.'] = $object; }'.
                 'if ($raiseEvents && ! (isset($this->globalResolvingCallbacks, $this->resolvingCallbacks, $this->globalAfterResolvingCallbacks, $this->afterResolvingCallbacks) && $this->globalResolvingCallbacks === [] && $this->resolvingCallbacks === [] && $this->globalAfterResolvingCallbacks === [] && $this->afterResolvingCallbacks === [])) { $this->fireResolvingCallbacks('.$key.', $object); }'.
                 '$this->resolved['.$key.'] = true; \\array_pop($this->with); return $object; }';
+            if ($inlineStages) {
+                $source = GraphStages::lower($source, $key, $policy['legacy_concrete']);
+            }
             $factoryMethods[] = GeneratedSyntax::method($source);
             $this->diagnostics[] = new Diagnostic('graphs', 'compiled', $abstract, 'Executable dependency factory with live binding, instance, extender and callback stages; dynamic pre-resolution policies retain native resolution.');
         }

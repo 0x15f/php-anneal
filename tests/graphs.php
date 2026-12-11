@@ -106,6 +106,35 @@ class FactoryNativeContextAudit extends Container
 {
     use FactoryContextAudit;
 }
+trait FactoryStageAudit
+{
+    public array $stageCalls = [];
+
+    protected function getConcrete($abstract)
+    {
+        $this->stageCalls[] = ['concrete', $abstract];
+
+        return parent::getConcrete($abstract);
+    }
+
+    protected function getExtenders($abstract)
+    {
+        $this->stageCalls[] = ['extenders', $abstract];
+
+        return parent::getExtenders($abstract);
+    }
+
+    public function isShared($abstract)
+    {
+        $this->stageCalls[] = ['shared', $abstract];
+
+        return parent::isShared($abstract);
+    }
+}
+class FactoryNativeStageAudit extends Container
+{
+    use FactoryStageAudit;
+}
 class FactoryFailure
 {
     public function __construct(public FactoryPort $port)
@@ -136,12 +165,15 @@ try {
     $metadata = new Container;
     $metadata->bind(FactoryPort::class, FactoryLeaf::class);
     $metadata->bind(FactoryThrowPort::class, FactoryThrowingPort::class);
-    $manifest = (new Compiler)->run(new Configuration($root, classes: [FactoryEntry::class, FactoryRoot::class, FactoryBranch::class, FactoryLeaf::class, FactoryOther::class, FactoryFailure::class, FactoryFailureEntry::class, FactoryThrowingPort::class, FactoryThrowEntry::class], passes: ['container', 'graphs'], intrinsics: in_array('--stock-helpers', $argv, true) ? ['framework.stock-helpers'] : []), application: $metadata);
+    $manifest = (new Compiler)->run(new Configuration($root, classes: [FactoryEntry::class, FactoryRoot::class, FactoryBranch::class, FactoryLeaf::class, FactoryOther::class, FactoryFailure::class, FactoryFailureEntry::class, FactoryThrowingPort::class, FactoryThrowEntry::class], passes: ['container', 'graphs'], intrinsics: [...(in_array('--stock-helpers', $argv, true) || in_array('--stages', $argv, true) ? ['framework.stock-helpers'] : []), ...(in_array('--stages', $argv, true) ? ['graphs.stages'] : [])]), application: $metadata);
     require $root.'/.anneal/autoload.php';
     eval('class FactoryManualApplication extends \\Illuminate\\Foundation\\Application { use \\Anneal\\Generated\\BuildsServices, \\Anneal\\Generated\\GraphFactories; }');
     $compiled = array_filter($manifest['diagnostics'], static fn ($diagnostic) => $diagnostic->pass === 'graphs' && $diagnostic->status === 'compiled');
     if ($compiled === []) {
         throw new RuntimeException('Supported SDK graph protocol did not compile: '.json_encode($manifest['diagnostics']));
+    }
+    if (GraphDefinition::POLICY['inline_stages'] !== in_array('--stages', $argv, true)) {
+        throw new RuntimeException('SDK graph stage lowering did not select the requested path.');
     }
     $rows = [];
     $nativeCalls = [];
@@ -241,6 +273,57 @@ try {
     }
     if ($aliasRows[0] !== $aliasRows[1]) {
         throw new RuntimeException('Mid-construction abstract alias mutation changed graph behavior.');
+    }
+    eval('class FactoryCompiledStageAudit extends \\Anneal\\Generated\\Container { use \\FactoryStageAudit; }');
+    $stageCalls = [];
+    foreach ([new FactoryNativeStageAudit, new FactoryCompiledStageAudit] as $app) {
+        FactoryTrace::$container = $app;
+        $app->bind(FactoryPort::class, FactoryLeaf::class);
+        $app->make(FactoryEntry::class);
+        $stageCalls[] = $app->stageCalls;
+    }
+    if ($stageCalls[0] !== $stageCalls[1] || $stageCalls[0] === []) {
+        throw new RuntimeException('Virtual SDK stage hooks were bypassed.');
+    }
+    $mutationRows = [];
+    foreach ([new Container, new Anneal\Generated\Container] as $app) {
+        FactoryTrace::$container = $app;
+        FactoryTrace::$events = [];
+        $app->bind(FactoryPort::class, FactoryLeaf::class);
+        FactoryTrace::$mutate = static function ($container) {
+            $container->singleton(FactoryRoot::class);
+            $container->extend(FactoryRoot::class, static function ($object) {
+                FactoryTrace::record('root-extender');
+
+                return $object;
+            });
+        };
+        $first = $app->make(FactoryEntry::class)->graph;
+        $second = $app->make(FactoryEntry::class)->graph;
+        $mutationRows[] = [$first === $second, FactoryTrace::$events];
+    }
+    if ($mutationRows[0] !== $mutationRows[1] || ! $mutationRows[0][0]) {
+        throw new RuntimeException('Extender/sharing changes during construction were frozen.');
+    }
+    $cacheRows = [];
+    foreach ([new Container, new Anneal\Generated\Container] as $app) {
+        FactoryTrace::$container = $app;
+        $app->bind(FactoryPort::class, FactoryLeaf::class);
+        $snapshots = [];
+        foreach ([null, static fn () => 'testing', null] as $environment) {
+            $app->resolveEnvironmentUsing($environment);
+            $app->make(FactoryEntry::class);
+            $snapshot = [];
+            foreach (['checkedForAttributeBindings', 'checkedForSingletonOrScopedAttributes', 'scopedInstances'] as $property) {
+                $snapshot[$property] = (new ReflectionProperty(Container::class, $property))->getValue($app);
+                ksort($snapshot[$property]);
+            }
+            $snapshots[] = $snapshot;
+        }
+        $cacheRows[] = $snapshots;
+    }
+    if ($cacheRows[0] !== $cacheRows[1]) {
+        throw new RuntimeException('Live environment or SDK attribute discovery caches changed.');
     }
     $boundaries = [];
     foreach ([new Container, new Anneal\Generated\Container] as $app) {

@@ -42,9 +42,12 @@ final readonly class Configuration
             }
         }
         foreach ($intrinsics as $intrinsic) {
-            if (! in_array($intrinsic, ['db.raw', 'data.plain', 'data.native', 'data.scope', 'macros.static', 'release.immutable', 'framework.stock-helpers'], true)) {
+            if (! in_array($intrinsic, ['db.raw', 'data.plain', 'data.native', 'data.scope', 'macros.static', 'release.immutable', 'framework.stock-helpers', 'graphs.stages'], true)) {
                 throw new InvalidArgumentException('Unknown intrinsic: '.$intrinsic);
             }
+        }
+        if (in_array('graphs.stages', $intrinsics, true) && ! in_array('framework.stock-helpers', $intrinsics, true)) {
+            throw new InvalidArgumentException('graphs.stages requires framework.stock-helpers.');
         }
         if (count(array_intersect(['data.plain', 'data.native', 'data.scope'], $intrinsics)) > 1) {
             throw new InvalidArgumentException('Choose one Data serialization contract: data.plain, data.native or data.scope.');

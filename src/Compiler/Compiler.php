@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 60;
+    public const FORMAT = 61;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -72,12 +72,15 @@ final class Compiler
             $generated['Container.php'] = "<?php\n\nnamespace Anneal\\Generated;\n\nclass Container extends \\Illuminate\\Container\\Container\n{\n    use BuildsServices;\n}\n";
             $generated['Application.php'] = "<?php\n\nnamespace Anneal\\Generated;\n\nclass Application extends \\Illuminate\\Foundation\\Application\n{\n    use BuildsServices;\n}\n";
         }
+        if (in_array('graphs.stages', $config->intrinsics, true) && ! in_array('graphs', $config->passes, true)) {
+            throw new RuntimeException('The graphs.stages intrinsic requires the graphs pass.');
+        }
         if (in_array('graphs', $config->passes, true)) {
             if (! isset($generated['BuildsServices.php'])) {
                 throw new RuntimeException('The graphs pass requires the container pass.');
             }
             $graphs = new GraphCompiler;
-            $factories = $graphs->compile($generated['BuildsServices.php'], $dependencyGraph, $config->root, $stockHelpers);
+            $factories = $graphs->compile($generated['BuildsServices.php'], $dependencyGraph, $config->root, $stockHelpers, in_array('graphs.stages', $config->intrinsics, true));
             $generated['BuildsServices.php'] = $factories['builds'];
             $generated['GraphFactories.php'] = $factories['factories'];
             foreach (['Container.php', 'Application.php'] as $file) {

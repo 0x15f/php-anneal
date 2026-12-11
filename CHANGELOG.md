@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Compile controller parameter attributes with live handlers, fresh metadata and native callback/default policies; retain custom dispatcher pipelines and runtime parameter-type classification.
+- Allow opaque method-level attributes during method/controller parameter compilation without instantiating annotation objects.
+
 - Compile class-at-method/default-method and invokable callbacks while preserving factory context, method-binding policies, current target resolution and single-resolution fallback.
 
 - Compile inherited instance/static methods with declaring-class injection context and receiver-specific method bindings; deduplicate method definition metadata per class.

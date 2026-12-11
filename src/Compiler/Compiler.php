@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 13;
+    public const FORMAT = 14;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -202,7 +202,9 @@ final class Compiler
             'project_depth' => count(array_filter(explode('/', trim($config->output, '/')))),
             'intrinsics' => ['release.immutable'],
         ] : null;
-        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true), $release, $origins, $sourcePlans);
+        $controllerDefinition = in_array('controllers', $config->passes, true)
+            ? Definition::of(new \ReflectionClass('Illuminate\\Routing\\ControllerDispatcher'), $config->root) : [];
+        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true), $release, $origins, $sourcePlans, $controllerDefinition);
         $generated['.gitignore'] = "*\n";
         usort($diagnostics, static fn (Diagnostic $a, Diagnostic $b) => [$a->file, $a->line, $a->pass, $a->symbol] <=> [$b->file, $b->line, $b->pass, $b->symbol]);
         $inputs = array_map(static fn ($source) => hash('sha256', $source), $files);
@@ -259,7 +261,7 @@ final class Compiler
         return $hashes;
     }
 
-    private function autoload(array $map, bool $container, bool $methods, bool $controllers, ?array $release, array $origins, array $sourcePlans): string
+    private function autoload(array $map, bool $container, bool $methods, bool $controllers, ?array $release, array $origins, array $sourcePlans, array $controllerDefinition): string
     {
         return "<?php\n\n// Require before application classes are loaded. Runtime services remain dynamic.\n".
             ($release === null ? '\\Anneal\\Runtime\\Artifact::activate(__DIR__);'
@@ -274,7 +276,9 @@ final class Compiler
             'require_once __DIR__.\'/MacroDispatch.php\';'."\n".
             ($container ? 'require_once __DIR__.\'/BuildsServices.php\';'."\n" : '').
             ($methods ? 'require_once __DIR__.\'/CallsServices.php\';'."\n" : '').
-            ($controllers ? 'require_once __DIR__.\'/ControllerDispatcher.php\';'."\n" : '').
+            ($controllers ? 'if (! \\Anneal\\Runtime\\DefinitionPlan::accepts(\\Illuminate\\Routing\\ControllerDispatcher::class, '.var_export($controllerDefinition, true).')) {'."\n".
+                '    throw new \\RuntimeException(\'Generated controller dispatcher requires its compiled framework definition.\');'."\n}\n".
+                'require_once __DIR__.\'/ControllerDispatcher.php\';'."\n" : '').
             '$plans = '.var_export($sourcePlans, true).";\n".
             'spl_autoload_register(static function (string $class) use ($map, $plans): void {'."\n".
             '    if (isset($map[$class])) { \\Anneal\\Runtime\\DefinitionPlan::load($map[$class], $plans[$map[$class]] ?? [], __DIR__); }'."\n".

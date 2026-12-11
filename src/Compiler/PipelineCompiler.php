@@ -121,6 +121,9 @@ final class PipelineCompiler
             }
             $carry->stmts[] = $statement;
         }
+        $strings = PipelineStrings::specialize($framework->declaration, array_keys($pipes), $pipelines, $stockHelpers);
+        $this->diagnostics[] = new Diagnostic('pipelines', $strings ? 'compiled' : 'fallback', 'literal-pipe-strings',
+            $strings ? 'Bare middleware class names have compiled parse results; parameterized names and custom pipeline parsers remain live.' : 'Installed pipe-string parser policy is unsupported; native parsing remains live.');
         $result = $framework->generate();
         $result['files']['PipelinePlans.php'] = "<?php\nnamespace Anneal\\Generated;\nfinal class PipelinePlans { public static array \$accepted = []; public const PIPELINES = ".var_export($pipelines, true).'; public const PIPES = '.var_export($pipes, true)."; }\n";
 

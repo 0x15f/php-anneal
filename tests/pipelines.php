@@ -5,9 +5,16 @@ declare(strict_types=1);
 require dirname(__DIR__).'/vendor/autoload.php';
 
 use Anneal\Compiler\Compiler;
+use Anneal\Compiler\FrameworkClass;
+use Anneal\Compiler\PipelineStrings;
 use Anneal\Configuration;
 use Anneal\Project;
 use Anneal\Support\Filesystem;
+use PhpParser\Node;
+use PhpParser\Node\Scalar\String_;
+use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitorAbstract;
+use PhpParser\PrettyPrinter\Standard;
 
 function pipelineChild(string $script, string $mode, bool $ignore = false): array
 {
@@ -36,6 +43,7 @@ class Stage {
     public function handle($value, $next, ...$parameters) { $GLOBALS['events'][] = ['before', $parameters]; $result = $next($value + 1); $GLOBALS['events'][] = 'after'; return $result + 1; }
     public function other($value, $next) { $GLOBALS['events'][] = 'other'; return $next($value + 7); }
 }
+class_alias(Stage::class, __NAMESPACE__.'\\Stage:argument');
 class Alternate { public function handle($value, $next, ...$parameters) { $GLOBALS['events'][] = ['alternate', $parameters]; return $next($value + 10); } }
 class Invokable { public function handle($value, $next) { throw new \LogicException('Callable priority changed.'); } public function __invoke($value, $next) { $GLOBALS['events'][] = 'invoke'; return $next($value + 2); } }
 class ProtectedStage { protected function handle($value, $next) { return 'unreachable'; } }
@@ -54,11 +62,37 @@ class HookedPipeline extends \Illuminate\Pipeline\Pipeline {
 }
 SOURCE);
     Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if (str_starts_with($class, \'PipelineFixture\\\\\')) { require_once __DIR__.\'/../app/Stages.php\'; } });');
-    $config = new Configuration($root, passes: ['pipelines', 'serializers'], intrinsics: ['data.scope', ...($stock ? ['framework.stock-helpers'] : [])]);
+    $config = new Configuration($root, classes: ['PipelineFixture\\Stage:argument'], passes: ['pipelines', 'serializers'], intrinsics: ['data.scope', ...($stock ? ['framework.stock-helpers'] : [])]);
     Project::load($config, false);
     $manifest = (new Compiler)->run($config);
-    $compiled = array_filter($manifest['diagnostics'], static fn ($entry) => $entry->pass === 'pipelines' && $entry->status === 'compiled');
-    if (count($compiled) !== 8) {
+    $strings = array_filter($manifest['diagnostics'], static fn ($entry) => $entry->symbol === 'literal-pipe-strings' && $entry->status === 'compiled');
+    if (count($strings) !== 1) {
+        throw new RuntimeException('Literal pipe parsing did not compile.');
+    }
+    $sdk = new FrameworkClass('Illuminate\\Pipeline\\Pipeline', $root, 'unused.php');
+    $parser = $sdk->declaration->getMethod('parsePipeString');
+    (new NodeTraverser(new class extends NodeVisitorAbstract
+    {
+        public function enterNode(Node $node): ?Node
+        {
+            if ($node instanceof String_ && $node->value === ':') {
+                $node->value = '|';
+            }
+
+            return null;
+        }
+    }))->traverse($parser->stmts);
+    $before = (new Standard)->prettyPrint($sdk->declaration->getMethod('carry')->stmts);
+    if (PipelineStrings::specialize($sdk->declaration, ['PipelineFixture\\Stage'], ['Illuminate\\Pipeline\\Pipeline' => []], $stock)
+        || (new Standard)->prettyPrint($sdk->declaration->getMethod('carry')->stmts) !== $before) {
+        throw new RuntimeException('Changed SDK parser policy was specialized.');
+    }
+    $sdk = new FrameworkClass('Illuminate\\Pipeline\\Pipeline', $root, 'unused.php');
+    if (PipelineStrings::specialize($sdk->declaration, ['PipelineFixture\\Stage'], ['PipelineFixture\\HookedPipeline' => []], $stock)) {
+        throw new RuntimeException('Overridden SDK parser policy was bypassed.');
+    }
+    $compiled = array_filter($manifest['diagnostics'], static fn ($entry) => $entry->pass === 'pipelines' && $entry->status === 'compiled' && $entry->symbol !== 'literal-pipe-strings');
+    if (count($compiled) !== 9) {
         throw new RuntimeException('Middleware plans missing: '.json_encode($manifest['diagnostics']));
     }
     Filesystem::write($root.'/run.php', <<<'SOURCE'
@@ -76,6 +110,10 @@ $run = function ($pipeline, $pipes, $method = 'handle') use (&$results) {
 };
 foreach ([\Illuminate\Pipeline\Pipeline::class, \Illuminate\Routing\Pipeline::class, PipelineFixture\HookedPipeline::class] as $pipeline) {
     $run(new $pipeline($container), [PipelineFixture\Stage::class.':first,,last:colon', new PipelineFixture\ReferenceStage, PipelineFixture\StaticStage::class]);
+    $run(new $pipeline($container), [PipelineFixture\Stage::class]);
+    $run(new $pipeline($container), ['\\'.PipelineFixture\Stage::class]);
+    $run(new $pipeline($container), [PipelineFixture\Stage::class.':']);
+    $run(new $pipeline($container), ['PipelineFixture\\Stage:argument']);
     $run(new $pipeline($container), [new PipelineFixture\Invokable, new PipelineFixture\Repeated]);
     $run(new $pipeline($container), [new PipelineFixture\Stage], 'other');
     $run(new $pipeline($container), [new PipelineFixture\Failure]);
@@ -102,6 +140,12 @@ $weak = WeakReference::create($pipeline);
 try { $pipeline->send(1)->through([new PipelineFixture\Failure])->thenReturn(); }
 catch (RuntimeException $retained) { if ($retained->getMessage() !== 'middleware-failure') { throw $retained; } }
 unset($pipeline); gc_collect_cycles(); $results[] = $weak->get() !== null;
+if ($argv[1] === 'parser-helper') {
+    eval('namespace Illuminate\\Pipeline; function explode(...$arguments) { return ["wrong"]; }');
+    try { (new \Illuminate\Pipeline\Pipeline($container))->send(1)->through([PipelineFixture\Stage::class])->thenReturn(); throw new RuntimeException('Literal parsing ignored helper substitution.'); }
+    catch (LogicException $error) { if ($error->getMessage() !== 'Framework overlays require stock helper namespaces.') { throw $error; } }
+    echo 'parser-helper'; exit;
+}
 if ($argv[1] === 'helper') {
     $container->bind(PipelineFixture\Stage::class, function () {
         eval('namespace Illuminate\\Pipeline; function array_merge(...$arguments) { throw new \\RuntimeException("intercepted"); }');
@@ -121,9 +165,11 @@ SOURCE);
         }
     }
     if (! $stock) {
-        [$code, $output, $error] = pipelineChild($root.'/run.php', 'helper');
-        if ($code !== 0 || $output !== 'helper' || $error !== '') {
-            throw new RuntimeException('Late pipeline helper guard failed: '.$output.$error);
+        foreach (['helper', 'parser-helper'] as $mode) {
+            [$code, $output, $error] = pipelineChild($root.'/run.php', $mode);
+            if ($code !== 0 || $output !== $mode || $error !== '') {
+                throw new RuntimeException('Late pipeline helper guard failed: '.$output.$error);
+            }
         }
     }
     foreach (['bootstrap/cache', 'storage/framework/views', 'storage/logs'] as $directory) {

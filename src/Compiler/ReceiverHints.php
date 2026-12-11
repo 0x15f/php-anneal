@@ -67,8 +67,8 @@ final class ReceiverHints extends NodeVisitorAbstract
 
     public function enterNode(Node $node): null
     {
-        if ($node instanceof Node\Stmt\If_ || $node instanceof Node\Stmt\Switch_ || $node instanceof Node\Stmt\TryCatch) {
-            $this->branches[] = ['scope' => array_key_last($this->scopes), 'entry' => $this->scopes[array_key_last($this->scopes)]['types'], 'exits' => [], 'observed' => [], 'exceptional' => $node instanceof Node\Stmt\TryCatch];
+        if ($node instanceof Node\Stmt\If_ || $node instanceof Node\Stmt\Switch_ || $node instanceof Node\Stmt\TryCatch || self::loop($node)) {
+            $this->branches[] = ['scope' => array_key_last($this->scopes), 'entry' => $this->scopes[array_key_last($this->scopes)]['types'], 'exits' => [], 'observed' => [], 'intermediate' => $node instanceof Node\Stmt\TryCatch || self::loop($node)];
         } elseif ($node instanceof Node\Stmt\ElseIf_ || $node instanceof Node\Stmt\Else_ || $node instanceof Node\Stmt\Case_ || $node instanceof Node\Stmt\Catch_ || $node instanceof Node\Stmt\Finally_) {
             $branch = array_key_last($this->branches);
             if ($branch !== null && $this->branches[$branch]['scope'] === array_key_last($this->scopes)) {
@@ -126,7 +126,7 @@ final class ReceiverHints extends NodeVisitorAbstract
 
     public function leaveNode(Node $node): null
     {
-        if ($node instanceof Node\Stmt\If_ || $node instanceof Node\Stmt\Switch_ || $node instanceof Node\Stmt\TryCatch) {
+        if ($node instanceof Node\Stmt\If_ || $node instanceof Node\Stmt\Switch_ || $node instanceof Node\Stmt\TryCatch || self::loop($node)) {
             $branch = array_pop($this->branches);
             // Entry candidates cover unmatched cases and branches without an else.
             // Exact-class guards make conservative fallthrough candidates safe.
@@ -155,7 +155,7 @@ final class ReceiverHints extends NodeVisitorAbstract
             $this->scopes[array_key_last($this->scopes)]['types'][$variable] = $types;
             $node->setAttribute('annealReceivers', $types);
             foreach ($this->branches as $index => $branch) {
-                if ($branch['exceptional'] && $branch['scope'] === array_key_last($this->scopes)) {
+                if ($branch['intermediate'] && $branch['scope'] === array_key_last($this->scopes)) {
                     $this->branches[$index]['observed'] = self::join([$branch['observed'], [$variable => $types]]);
                 }
             }
@@ -189,6 +189,12 @@ final class ReceiverHints extends NodeVisitorAbstract
         array_pop($this->parents);
 
         return null;
+    }
+
+    private static function loop(Node $node): bool
+    {
+        return $node instanceof Node\Stmt\For_ || $node instanceof Node\Stmt\Foreach_
+            || $node instanceof Node\Stmt\While_ || $node instanceof Node\Stmt\Do_;
     }
 
     private static function join(array $exits): array

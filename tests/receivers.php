@@ -169,6 +169,30 @@ function finallyAlias(): void {
         $counter = new Counter(30);
     } finally { $GLOBALS['finallyResult'] = $counter->add(3); }
 }
+function forAlias(int $iterations): int {
+    $counter = new Counter;
+    for ($i = 0; $i < $iterations; $i++) { $counter = new OtherCounter; }
+    return $counter->add(3);
+}
+function foreachAlias(array $items): int {
+    $counter = new Counter;
+    foreach ($items as $item) { $counter = new OtherCounter; }
+    return $counter->add(3);
+}
+function whileAlias(int $iterations): int {
+    $counter = new Counter;
+    while ($iterations-- > 0) {
+        $counter = new OtherCounter;
+        break;
+        $counter = new Counter(30);
+    }
+    return $counter->add(3);
+}
+function doAlias(int $iterations): int {
+    $counter = new Counter;
+    do { $counter = new OtherCounter; $iterations--; } while ($iterations > 0);
+    return $counter->add(3);
+}
 function localNew(): int { $counter = new Counter(7); $alias = $counter; return $alias->add(3); }
 function closureAliases(Counter $counter): array {
     $arrow = fn () => $counter->add(3);
@@ -199,13 +223,13 @@ PHP);
     Project::load($config, false);
     (new Compiler)->run($config);
     $nodes = (new ParserFactory)->createForNewestSupportedVersion()->parse(file_get_contents($root.'/.anneal/source/app/Types.php'));
-    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias', 'branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias'] as $function) {
+    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias', 'branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias', 'forAlias', 'foreachAlias', 'whileAlias', 'doAlias'] as $function) {
         if (! receiverHasPath($nodes, $function, 'Anneal\Generated\MacroDispatch')) {
             throw new RuntimeException('Missing compiled macro receiver path: '.$function);
         }
     }
     $finder = new NodeFinder;
-    foreach (['branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias'] as $function) {
+    foreach (['branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias', 'forAlias', 'foreachAlias', 'whileAlias', 'doAlias'] as $function) {
         $body = $finder->findFirst($nodes, static fn ($node) => $node instanceof Node\Stmt\Function_ && $node->name->toString() === $function);
         foreach (['ReceiverFixture\\Counter', 'ReceiverFixture\\OtherCounter'] as $candidate) {
             if ($finder->findFirst($body->stmts, static fn ($node) => $node instanceof Node\Expr\ClassConstFetch
@@ -309,6 +333,7 @@ try { ReceiverFixture\unmatchedMatchAlias(0); throw new RuntimeException('Missin
 if ([ReceiverFixture\exceptionAlias(0), ReceiverFixture\exceptionAlias(1), ReceiverFixture\exceptionAlias(2)] !== [[null, 25, 23], [15, 16, 14], [null, 35, 33]]) { throw new RuntimeException('Exception joins changed catch/finally dispatch.'); }
 try { ReceiverFixture\finallyAlias(); throw new RuntimeException('Expected propagated exception.'); }
 catch (\RuntimeException $error) { if ($error->getMessage() !== 'unhandled' || $GLOBALS['finallyResult'] !== 14) { throw new RuntimeException('Finally lost an intermediate receiver or exception.'); } }
+if ([ReceiverFixture\forAlias(0), ReceiverFixture\forAlias(2), ReceiverFixture\foreachAlias([]), ReceiverFixture\foreachAlias([1, 2]), ReceiverFixture\whileAlias(0), ReceiverFixture\whileAlias(2), ReceiverFixture\doAlias(0), ReceiverFixture\doAlias(2)] !== [8, 14, 8, 14, 8, 14, 14, 14]) { throw new RuntimeException('Loop-exit joins changed zero/repeated iterations or early breaks.'); }
 restore_error_handler();
 $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
 echo json_encode([$results, $warnings, ['cache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false]], JSON_THROW_ON_ERROR);

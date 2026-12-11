@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Join for/foreach/while/do exit candidates, retaining zero-iteration entry types and intermediate assignments before early breaks.
+
 - Join receiver candidates through try/catch/finally, including intermediate assignments before possible exception edges.
 
 - Qualify injected model/DTO internal helpers so application namespace functions cannot intercept generated lookups or serializer configuration.

@@ -44,7 +44,7 @@ final class MethodCompiler
             $definition = Definition::of($reflection, $root);
             foreach ($reflection->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
                 if ($method->isConstructor() || $method->isDestructor()
-                    || $method->isAbstract() || $method->returnsReference()
+                    || $method->isAbstract()
                     || (str_starts_with($method->getName(), '__') && $method->getName() !== '__invoke')) {
                     continue;
                 }

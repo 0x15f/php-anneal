@@ -129,7 +129,7 @@ try {
         [[new InheritedChild, 'attributed'], [], true],
         [[new InheritedChild, '__invoke'], [], true],
         [new InheritedChild, [], true],
-        [[new InheritedChild, 'referenceReturn'], [], false],
+        [[new InheritedChild, 'referenceReturn'], [], true],
         [[new InheritedChild, 'hidden'], [], false],
     ];
     foreach ($checks as [$callback, $parameters, $fast]) {

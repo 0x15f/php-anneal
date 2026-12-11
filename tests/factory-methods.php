@@ -149,7 +149,7 @@ try {
         [$target, null, 0, true],
         [[$target, '__invoke'], null, 0, true],
         [FactoryHandler::class.'@missing', null, 1, false],
-        [FactoryHandler::class.'@referenceReturn', null, 1, false],
+        [FactoryHandler::class.'@referenceReturn', null, 1, true],
         [FactoryHandler::class.'@handle@extra', null, 0, false],
         [FactoryHandler::class.'@handle@extra', 'handle', 1, false],
         [[new FactoryOuter, 'handle'], null, 1, true],

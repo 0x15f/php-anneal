@@ -16,6 +16,15 @@ use Illuminate\Container\Container;
 
 class MethodWorkload
 {
+    public int $result = 2;
+
+    public function &referenceHandle(Leaf $leaf, int $limit = 2): int
+    {
+        $this->result = $limit;
+
+        return $this->result;
+    }
+
     public static function staticHandle(Leaf $leaf, int $limit = 2): int
     {
         return $limit;
@@ -50,7 +59,7 @@ try {
     $cases = [];
     foreach (['Laravel' => $normal, 'Anneal' => $compiled] as $name => $container) {
         $container->instance(Leaf::class, $leaf);
-        foreach (['object' => [$target, 'handle'], 'static array' => [MethodWorkload::class, 'staticHandle'], 'static string' => MethodWorkload::class.'::staticHandle',
+        foreach (['object' => [$target, 'handle'], 'reference target' => [$target, 'referenceHandle'], 'static array' => [MethodWorkload::class, 'staticHandle'], 'static string' => MethodWorkload::class.'::staticHandle',
             'class factory' => MethodWorkload::class.'@handle', 'invokable factory' => MethodWorkload::class, 'invokable object' => $target,
             'inherited object' => [$inherited, 'handle'], 'inherited static array' => [InheritedMethodWorkload::class, 'staticHandle'],
             'inherited static string' => InheritedMethodWorkload::class.'::staticHandle'] as $shape => $callback) {

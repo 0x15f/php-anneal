@@ -138,7 +138,7 @@ try {
         [StaticWork::class.'::instanceOnly', [], null, false],
         [[StaticWork::class, 'hidden'], [], null, false],
         [[StaticWork::class, 'missing'], [], null, false],
-        [[StaticWork::class, 'referenceReturn'], [], null, false],
+        [[StaticWork::class, 'referenceReturn'], [], null, true],
         [[StaticChild::class, 'handle'], [], null, false],
         ['\\'.StaticWork::class.'::handle', [], null, false],
         [strtolower(StaticWork::class).'::handle', [], null, false],

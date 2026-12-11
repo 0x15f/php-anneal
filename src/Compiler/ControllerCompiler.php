@@ -32,7 +32,7 @@ final class ControllerCompiler
             $definition = Definition::of($reflection, $root);
             foreach ($reflection->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
                 if ($method->isStatic() || $method->isConstructor() || $method->isDestructor() || $method->isAbstract()
-                    || $method->returnsReference()
+
                     || (str_starts_with($method->getName(), '__') && $method->getName() !== '__invoke')) {
                     continue;
                 }

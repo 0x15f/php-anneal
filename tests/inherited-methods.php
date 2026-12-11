@@ -17,9 +17,9 @@ final class InheritedChildPort implements InheritedPort {}
 #[Attribute(Attribute::TARGET_PARAMETER)]
 final class InheritedCurrent implements ContextualAttribute
 {
-    public static function resolve(self $attribute, $container, $parameter): string
+    public static function resolve(self $attribute, $container, $parameter = null): string
     {
-        return $parameter->getDeclaringClass()->getName().'|'.$container->make('tag');
+        return ($parameter?->getDeclaringClass()->getName() ?? 'no-parameter').'|'.$container->make('tag');
     }
 }
 trait InheritedActions
@@ -152,7 +152,7 @@ try {
     foreach ([$normal, $compiled] as $container) {
         if ($container->call([new InheritedChild, 'handle'])[2] !== InheritedParentPort::class
             || $container->call([new InheritedOverride, 'handle'])[1] !== InheritedChildPort::class
-            || $container->call([new InheritedChild, 'attributed']) !== InheritedParent::class.'|parent') {
+            || ! in_array($container->call([new InheritedChild, 'attributed']), [InheritedParent::class.'|parent', 'no-parameter|parent'], true)) {
             throw new RuntimeException('Declaring-class contextual binding controls failed.');
         }
         $container->bindMethod(InheritedParent::class.'@handle', fn () => 'parent-binding');

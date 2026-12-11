@@ -35,18 +35,21 @@ final class ContainerCompiler
 
                     continue;
                 }
-                $arguments = [];
+                $instructions = [];
                 foreach ($reflection->getConstructor()?->getParameters() ?? [] as $parameter) {
                     $type = $parameter->getType();
-                    if ($parameter->isVariadic() || $parameter->isPassedByReference() || $parameter->getAttributes() !== []) {
+                    if ($parameter->getAttributes() !== []) {
                         throw new \LogicException('Constructor requires runtime parameter policies.');
                     }
                     $default = $parameter->isDefaultValueAvailable() ? DefaultExpression::for($parameter) : null;
                     if (! $type instanceof ReflectionNamedType || $type->isBuiltin()) {
-                        $missing = ($type?->allowsNull() ?? false) ? 'null'
-                            : 'throw new \\Illuminate\\Contracts\\Container\\BindingResolutionException('.var_export('Unresolvable dependency resolving ['.$parameter.'] in class '.$parameter->getDeclaringClass()->getName(), true).')';
-                        $arguments[] = '(($annealContext = $this->getContextualConcrete('.var_export('$'.$parameter->getName(), true).')) !== null'
+                        $missing = $parameter->isVariadic() ? '[]' : (($type?->allowsNull() ?? false) ? 'null'
+                            : 'throw new \\Illuminate\\Contracts\\Container\\BindingResolutionException('.var_export('Unresolvable dependency resolving ['.$parameter.'] in class '.$parameter->getDeclaringClass()->getName(), true).')');
+                        $expression = '(($annealContext = $this->getContextualConcrete('.var_export('$'.$parameter->getName(), true).')) !== null'
                             .' ? \\Illuminate\\Container\\Util::unwrapIfClosure($annealContext, $this) : '.($default ?? $missing).')';
+                        $instructions[] = $parameter->isVariadic()
+                            ? '                    $arguments = array_merge($arguments, '.$expression.');'
+                            : '                    $arguments[] = '.$expression.';';
 
                         continue;
                     }
@@ -56,6 +59,21 @@ final class ContainerCompiler
                     } elseif ($dependency === 'parent') {
                         $dependency = $parameter->getDeclaringClass()->getParentClass()->getName();
                     }
+                    if ($parameter->isVariadic()) {
+                        $instructions[] = '                    try {'."\n".
+                            '                        $annealAbstract = $this->getAlias(\\'.$dependency.'::class);'."\n".
+                            '                        $annealConcrete = $this->getContextualConcrete($annealAbstract);'."\n".
+                            '                        $annealVariadic = is_array($annealConcrete)'."\n".
+                            '                            ? array_map(fn ($abstract) => $this->resolve($abstract), $annealConcrete)'."\n".
+                            '                            : $this->make(\\'.$dependency.'::class);'."\n".
+                            '                    } catch (\\Illuminate\\Contracts\\Container\\BindingResolutionException $error) {'."\n".
+                            '                        array_pop($this->with); $annealVariadic = [];'."\n".
+                            '                    }'."\n".
+                            '                    $arguments = array_merge($arguments, $annealVariadic);';
+                        $this->dependencies[$class][] = $dependency;
+
+                        continue;
+                    }
                     $make = '$this->make(\\'.$dependency.'::class)';
                     if ($default !== null) {
                         $policy = new \ReflectionMethod('Illuminate\\Container\\Container', 'resolveClass');
@@ -64,7 +82,7 @@ final class ContainerCompiler
                             ? ' || $this->findInContextualBindings(\\'.$dependency.'::class) !== null' : '';
                         $make = '($this->bound(\\'.$dependency.'::class)'.$context.' ? '.$make.' : '.$default.')';
                     }
-                    $arguments[] = $make;
+                    $instructions[] = '                    $arguments[] = '.$make.';';
                     $this->dependencies[$class][] = $dependency;
                     // Keep interfaces and external bindings dynamic; only explicit
                     // source classes are recursively compiled by a future pass.
@@ -73,7 +91,9 @@ final class ContainerCompiler
                 Metadata::useClass($reflection);
                 $cases[$class] = '            case \\'.$class.'::class:'."\n".
                     '                $this->buildStack[] = $concrete;'."\n".
-                    '                try { $arguments = ['.implode(', ', $arguments).']; }'."\n".
+                    '                try {'."\n".
+                    '                    $arguments = [];'."\n".
+                    implode("\n", $instructions)."\n                }\n".
                     '                finally { array_pop($this->buildStack); }'."\n".
                     '                return new \\'.$class.'(...$arguments);';
                 $this->diagnostics[] = new Diagnostic('container', 'compiled', $class, 'Constructor discovery compiled; Laravel retains resolution and lifetime policies.');

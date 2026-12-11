@@ -7,3 +7,4 @@
 - Add a raw-expression intrinsic requiring explicit opt-in.
 - Add synthetic compatibility tests and repeatable DI benchmarks.
 - Add resolution profiling, atomic artifact publication, guarded native-model casts and optional plain scalar DTO serialization.
+- Compile variadic and reference constructor/method arguments with Laravel-compatible contextual lookup, array packing and caller-reference boundaries.

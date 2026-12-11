@@ -55,8 +55,8 @@ try {
     $config = new Configuration($root, classes: [Leaf::class, OtherLeaf::class, Left::class, Right::class, Root::class,
         OptionalService::class, PrimitiveService::class, AttributedService::class, ReferenceService::class]);
     $manifest = (new Compiler)->run($config);
-    check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'compiled')) === 7, 'Expected constructor eligibility');
-    check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'fallback')) === 2, 'Complex constructors must fall back');
+    check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'compiled')) === 8, 'Expected constructor eligibility');
+    check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'fallback')) === 1, 'Complex constructors must fall back');
     require $root.'/.anneal/autoload.php';
     $normal = new Container;
     $generated = new Anneal\Generated\Container;

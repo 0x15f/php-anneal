@@ -7,8 +7,8 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - CLI: init, analyze, compile, verify, explain, profile and owned-build clean; JSON reports and conservative strict mode.
 - Project boot and non-instantiating registration capture.
 - Source parsing, imported class resolution, rewritten source overlays, generated class maps and input/artifact integrity checks.
-- Constructor builds for named-class dependencies, contextual primitives, union/intersection parameter policies and supported constant-expression defaults.
-- Method injection for supported object callbacks with named/type overrides, defaults, trailing arguments and matching missing-parameter errors.
+- Constructor builds for named-class dependencies, contextual primitives, union/intersection parameter policies, variadic dependencies, reference arguments and supported constant-expression defaults.
+- Method injection for supported object callbacks with named/type overrides, defaults, variadics, reference arguments, trailing arguments and matching missing-parameter errors.
 - Controller parameter metadata for supported methods.
 - Concrete facade proxies preserving dynamic root behavior.
 - Guarded stock database/cache manager forwarding.
@@ -23,7 +23,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 
 ## Next compiler work
 
-1. Expand constructor/method parameter instructions: variadics, attributes, reference policies and SelfBuilding. Match Laravel's exact version-specific policies.
+1. Expand constructor/method parameter instructions: attributes, reference-returning methods and SelfBuilding. Match Laravel's exact version-specific policies.
 2. Complete source-overlay compatibility: Composer eager files, includes/requires, anonymous-class identity and source reflection. Source magic constants support constant-expression contexts; currently unsafe file-identity cases disable overlays rather than emitting misleading output.
 3. Add receiver/dataflow analysis beyond named parameters and use it for macros, managers, Eloquent/model calls and helper specialization.
 4. Expand capture-free Macroable recipes into additional lexical forms and framework-owned macro call sites without snapshotting bound objects/resources. Retain registration identity guards and lexical scope.

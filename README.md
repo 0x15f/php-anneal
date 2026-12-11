@@ -117,7 +117,7 @@ Build publication uses a staging directory and a stable lock, then atomically re
 
 `methods` currently requires `container`. `managers` specializes generated facade proxies, so enable `facades` too. The current Eloquent type analysis recognizes named function/method parameters; it does not claim whole-program inference.
 
-Constructor generation supports required class dependencies, contextual primitives, union/intersection parameter policies and supported literal/array/public-constant default expressions. Default syntax is inspected without executing object initializers or freezing configuration constant values. Conditional/evaluated declarations, attributes, variadics, references, object defaults and SelfBuilding currently fall back to Laravel. Unsupported magic is counted rather than rewritten. See [coverage and roadmap](docs/coverage.md).
+Constructor generation supports required class dependencies, contextual primitives, union/intersection parameter policies and supported literal/array/public-constant default expressions. Default syntax is inspected without executing object initializers or freezing configuration constant values. Conditional/evaluated declarations, attributes, object defaults and SelfBuilding currently fall back to Laravel. Constructor and method injection support variadics and reference arguments with Laravel's distinct argument-packing policies; controller specialization and reference-returning methods still retain signature fallbacks. Unsupported magic is counted rather than rewritten. See [coverage and roadmap](docs/coverage.md).
 
 ## Profile actual resolutions
 

@@ -41,7 +41,7 @@ final class MethodCompiler
                 $instructions = [];
                 foreach ($method->getParameters() as $parameter) {
                     $type = $parameter->getType();
-                    if ($parameter->isVariadic() || $parameter->isPassedByReference() || $parameter->getAttributes() !== []) {
+                    if ($parameter->getAttributes() !== []) {
                         $this->diagnostics[] = new Diagnostic('methods', 'fallback', $class.'::'.$method->getName(), 'Method parameters require runtime policies.');
 
                         continue 2;
@@ -73,7 +73,16 @@ final class MethodCompiler
                     } else {
                         $value = $default ?? 'throw new \\Illuminate\\Contracts\\Container\\BindingResolutionException('.var_export('Unable to resolve dependency ['.$parameter.'] in class '.$parameter->getDeclaringClass()->getName(), true).')';
                     }
-                    $instructions[] = $instruction.'                    } else { $arguments[] = '.$value.'; }';
+                    if ($parameter->isVariadic() && $dependency !== null) {
+                        $instructions[] = $instruction.'                    } else {'."\n".
+                            '                        $variadic = $this->make('.$key.');'."\n".
+                            '                        $arguments = array_merge($arguments, is_array($variadic) ? $variadic : [$variadic]);'."\n".
+                            '                    }';
+                    } elseif ($parameter->isVariadic()) {
+                        $instructions[] = $instruction.'                    }';
+                    } else {
+                        $instructions[] = $instruction.'                    } else { $arguments[] = '.$value.'; }';
+                    }
                 }
                 $key = $class.'::'.$method->getName();
                 Metadata::useClass($reflection);
@@ -84,7 +93,7 @@ final class MethodCompiler
                     '                try {'."\n".
                     '                    $remaining = $parameters; $arguments = [];'."\n".
                     implode("\n", $instructions)."\n".
-                    '                    return $callback[0]->'.$method->getName().'(...array_merge($arguments, array_values($remaining)));'."\n                }\n".
+                    '                    return $callback[0]->'.$method->getName().'(...array_values(array_merge($arguments, array_values($remaining))));'."\n                }\n".
                     '                finally { if ($pushed) { array_pop($this->buildStack); } }';
                 $this->diagnostics[] = new Diagnostic('methods', 'compiled', $key,
                     'Method parameters compiled with named/type overrides, defaults and dynamic bindings; method bindings retain fallback.');

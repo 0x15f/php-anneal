@@ -25,6 +25,8 @@ final class ReceiverHints extends NodeVisitorAbstract
 
     private array $memberHints = [];
 
+    private array $branches = [];
+
     public function __construct(array $files)
     {
         $finder = new NodeFinder;
@@ -65,6 +67,15 @@ final class ReceiverHints extends NodeVisitorAbstract
 
     public function enterNode(Node $node): null
     {
+        if ($node instanceof Node\Stmt\If_) {
+            $this->branches[] = ['scope' => array_key_last($this->scopes), 'entry' => $this->scopes[array_key_last($this->scopes)]['types'], 'exits' => []];
+        } elseif ($node instanceof Node\Stmt\ElseIf_ || $node instanceof Node\Stmt\Else_) {
+            $branch = array_key_last($this->branches);
+            if ($branch !== null && $this->branches[$branch]['scope'] === array_key_last($this->scopes)) {
+                $this->branches[$branch]['exits'][] = $this->scopes[array_key_last($this->scopes)]['types'];
+                $this->scopes[array_key_last($this->scopes)]['types'] = $this->branches[$branch]['entry'];
+            }
+        }
         if ($node instanceof Node\Stmt\ClassLike) {
             $this->classes[] = isset($node->namespacedName) ? $node->namespacedName->toString() : null;
         }
@@ -113,6 +124,18 @@ final class ReceiverHints extends NodeVisitorAbstract
 
     public function leaveNode(Node $node): null
     {
+        if ($node instanceof Node\Stmt\If_) {
+            $branch = array_pop($this->branches);
+            $types = [];
+            // Include entry candidates even for exhaustive branches: these are hints,
+            // not reachability proofs, and every generated path checks the receiver.
+            foreach ([$branch['entry'], ...$branch['exits'], $this->scopes[$branch['scope']]['types']] as $exit) {
+                foreach ($exit as $variable => $candidates) {
+                    $types[$variable] = array_values(array_unique([...($types[$variable] ?? []), ...$candidates]));
+                }
+            }
+            $this->scopes[$branch['scope']]['types'] = $types;
+        }
         if ($node instanceof Node\Expr\New_ && $node->class instanceof Node\Name && ! $node->class->isSpecialClassName()) {
             $node->setAttribute('annealReceivers', [$node->class->toString()]);
         } elseif ($node instanceof Node\Expr\FuncCall && $node->name instanceof Node\Name) {

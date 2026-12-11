@@ -104,6 +104,18 @@ function register(): void {
 }
 function choose(bool $other): Counter|OtherCounter { return $other ? new OtherCounter : new Counter; }
 function factoryAlias(bool $other): int { $counter = choose($other); $alias = $counter; return $alias->add(3); }
+function branchAlias(int $branch): int {
+    $counter = new Counter;
+    if ($branch === 1) { $counter = new OtherCounter; }
+    elseif ($branch === 2) { $counter = new Counter(20); }
+    else { $counter = new Counter(30); }
+    return $counter->add(3);
+}
+function nestedBranchAlias(bool $outer, bool $inner): int {
+    $counter = new Counter;
+    if ($outer) { if ($inner) { $counter = new OtherCounter; } }
+    return $counter->add(3);
+}
 function localNew(): int { $counter = new Counter(7); $alias = $counter; return $alias->add(3); }
 function closureAliases(Counter $counter): array {
     $arrow = fn () => $counter->add(3);
@@ -134,9 +146,19 @@ PHP);
     Project::load($config, false);
     (new Compiler)->run($config);
     $nodes = (new ParserFactory)->createForNewestSupportedVersion()->parse(file_get_contents($root.'/.anneal/source/app/Types.php'));
-    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias'] as $function) {
+    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias', 'branchAlias', 'nestedBranchAlias'] as $function) {
         if (! receiverHasPath($nodes, $function, 'Anneal\Generated\MacroDispatch')) {
             throw new RuntimeException('Missing compiled macro receiver path: '.$function);
+        }
+    }
+    $finder = new NodeFinder;
+    foreach (['branchAlias', 'nestedBranchAlias'] as $function) {
+        $body = $finder->findFirst($nodes, static fn ($node) => $node instanceof Node\Stmt\Function_ && $node->name->toString() === $function);
+        foreach (['ReceiverFixture\\Counter', 'ReceiverFixture\\OtherCounter'] as $candidate) {
+            if ($finder->findFirst($body->stmts, static fn ($node) => $node instanceof Node\Expr\ClassConstFetch
+                && $node->class instanceof Node\Name && $node->class->toString() === $candidate) === null) {
+                throw new RuntimeException('Branch join lost a generated receiver candidate: '.$function.' '.$candidate);
+            }
         }
     }
     foreach (['queryAlias', 'queryFactoryAlias', 'queryNew', 'queryReference'] as $function) {
@@ -220,6 +242,7 @@ $memberResults[] = $holder->reads;
 if ($memberResults !== [14, 8, 14, 1, 103, 103, 2]) { throw new RuntimeException('Member hint dispatch changed evaluation or subclass fallback.'); }
 $child = new ReceiverFixture\ChildHolder(new ReceiverFixture\OtherCounter);
 if ([ReceiverFixture\inheritedPropertyAlias($child), ReceiverFixture\inheritedMethodAlias($child), ReceiverFixture\interfaceMethodAlias($child), $child->reads] !== [14, 14, 14, 2]) { throw new RuntimeException('Inherited member dispatch changed evaluation.'); }
+if ([ReceiverFixture\branchAlias(0), ReceiverFixture\branchAlias(1), ReceiverFixture\branchAlias(2), ReceiverFixture\nestedBranchAlias(false, true), ReceiverFixture\nestedBranchAlias(true, false), ReceiverFixture\nestedBranchAlias(true, true)] !== [33, 14, 23, 8, 8, 14]) { throw new RuntimeException('Branch candidate join changed dispatch.'); }
 restore_error_handler();
 $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
 echo json_encode([$results, $warnings, ['cache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false]], JSON_THROW_ON_ERROR);

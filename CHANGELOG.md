@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Join receiver candidates across if/elseif/else and nested branches, retaining guarded dispatch and lexical fallback.
+
 - Follow source-declared parent classes and interface inheritance for cached member receiver candidates without autoloading or evaluating members.
 
 - Track source-declared/promoted property and method result types through local aliases into guarded dispatch candidates.

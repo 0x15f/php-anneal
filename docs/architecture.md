@@ -43,3 +43,5 @@ Parameter defaults are compiled from syntax rather than evaluated through reflec
 `Anneal\Laravel\Bootstrap` selects the generated application during normal execution, the stock application while compiling, and an instrumented application while profiling. Selection happens before construction, so stale builds do not prevent rebuilding.
 
 Generated constructor and facade dispatch files deliberately use weak scalar call semantics, matching Laravel reflection and magic dispatch even when the application caller uses `strict_types=1`. Source overlays retain the original file declaration.
+
+Constructor primitive, union and intersection parameters follow Laravel's non-class dependency policy: contextual name binding, then default or nullable value, then a matching resolution exception. Unions are not resolved by selecting a member type. Method calls follow BoundMethod's different policy: explicit name wins over type-key override; unbound optional classes use defaults, and leftover arguments are appended in insertion order. Compiled missing-parameter exceptions retain the original messages and dependency evaluation order.

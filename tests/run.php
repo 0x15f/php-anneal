@@ -55,8 +55,8 @@ try {
     $config = new Configuration($root, classes: [Leaf::class, OtherLeaf::class, Left::class, Right::class, Root::class,
         OptionalService::class, PrimitiveService::class, AttributedService::class, ReferenceService::class]);
     $manifest = (new Compiler)->run($config);
-    check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'compiled')) === 6, 'Expected constructor eligibility');
-    check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'fallback')) === 3, 'Complex constructors must fall back');
+    check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'compiled')) === 7, 'Expected constructor eligibility');
+    check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'fallback')) === 2, 'Complex constructors must fall back');
     require $root.'/.anneal/autoload.php';
     $normal = new Container;
     $generated = new Anneal\Generated\Container;
@@ -94,7 +94,7 @@ try {
         $container->make(Right::class);
         check($seen === 1, 'Resolving hooks');
         $container->when(PrimitiveService::class)->needs('$name')->give('synthetic');
-        check($container->make(PrimitiveService::class)->name === 'synthetic', 'Primitive fallback');
+        check($container->make(PrimitiveService::class)->name === 'synthetic', 'Required primitive compilation');
         check($container->make(OptionalService::class) instanceof OptionalService, 'Optional fallback');
         check($container->make(AttributedService::class) instanceof AttributedService, 'Class attribute fallback');
     }

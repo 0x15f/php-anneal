@@ -105,7 +105,7 @@ Build publication uses a staging directory and a stable lock, then atomically re
 | Pass | Generated behavior | Retained runtime behavior |
 | --- | --- | --- |
 | `container` | Constructor argument discovery | Aliases, contextual bindings, dependency lookup, callbacks, extenders and lifetimes |
-| `methods` | Injection for supported object-method callbacks without explicit parameter overrides | Method bindings, unsupported signatures, other callable forms |
+| `methods` | Injection for supported object-method callbacks, including defaults and explicit argument overrides | Method bindings, unsupported signatures, other callable forms |
 | `controllers` | Route action dependency metadata | Bound models, request resolution, action dispatch and unsupported parameter policies |
 | `facades` | Concrete proxy methods replacing `__callStatic` | Facade root swaps/resets, original argument evaluation and named argument packing |
 | `managers` | Stock database/cache manager forwarding inside facade proxies | Driver selection, database manager macros, custom manager subclasses |
@@ -117,7 +117,7 @@ Build publication uses a staging directory and a stable lock, then atomically re
 
 `methods` currently requires `container`. `managers` specializes generated facade proxies, so enable `facades` too. The current Eloquent type analysis recognizes named function/method parameters; it does not claim whole-program inference.
 
-Constructor generation supports required class dependencies and supported literal/array/public-constant default expressions, including primitive contextual defaults. Default syntax is inspected without executing object initializers or freezing configuration constant values. Conditional/evaluated declarations, attributes, required primitive error policies, unions, variadics, references, object defaults and SelfBuilding currently fall back to Laravel. Unsupported magic is counted rather than rewritten. See [coverage and roadmap](docs/coverage.md).
+Constructor generation supports required class dependencies, contextual primitives, union/intersection parameter policies and supported literal/array/public-constant default expressions. Default syntax is inspected without executing object initializers or freezing configuration constant values. Conditional/evaluated declarations, attributes, variadics, references, object defaults and SelfBuilding currently fall back to Laravel. Unsupported magic is counted rather than rewritten. See [coverage and roadmap](docs/coverage.md).
 
 ## Profile actual resolutions
 
@@ -162,15 +162,16 @@ Generated registration tags use a WeakMap keyed by the actual closure. Each comp
 
 ## Performance
 
-Run the repeatable synthetic DI benchmark:
+Run the repeatable synthetic benchmarks:
 
 ```sh
 composer benchmark
 php -d opcache.enable_cli=1 -d opcache.jit=disable benchmarks/run.php
+php -d opcache.enable_cli=1 -d opcache.jit=disable benchmarks/methods.php
 php -d opcache.enable_cli=1 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M benchmarks/run.php
 ```
 
-It constructs five fresh objects per graph, alternates order, and reports medians/ranges across nine rounds of 10,000 graphs. Do not equate a microbenchmark with endpoint latency or assume every pass improves every workload. In particular, guarded dispatch can trade checks for magic; measure actual application paths before deployment.
+The DI benchmark constructs five fresh objects per graph across nine rounds of 10,000 graphs. The method benchmark isolates container-driven method calls with a singleton dependency, comparing defaults and named overrides across nine rounds of 20,000 calls. Both alternate execution order and report medians/ranges. Do not equate a microbenchmark with endpoint latency or assume every pass improves every workload. In particular, guarded dispatch can trade checks for magic; measure actual application paths before deployment.
 
 ## Development
 

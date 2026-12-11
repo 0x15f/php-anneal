@@ -27,6 +27,21 @@ final class Job
     {
         return $value;
     }
+
+    public function combine(Port $port, string $label = 'default', int $limit = 2): array
+    {
+        return [$port::class, $label, $limit, array_slice(func_get_args(), 3)];
+    }
+
+    public function nullable(?Port $port = null): ?string
+    {
+        return $port === null ? null : $port::class;
+    }
+
+    public function union(Port|string|null $value = null): mixed
+    {
+        return $value;
+    }
 }
 final class BoundRecord
 {
@@ -54,8 +69,11 @@ function expectMethod(bool $ok, string $message): void
     }
 }
 try {
-    (new Compiler)->run(new Configuration($root, classes: [Job::class, Endpoint::class, Leaf::class, OtherLeaf::class],
+    $manifest = (new Compiler)->run(new Configuration($root, classes: [Job::class, Endpoint::class, Leaf::class, OtherLeaf::class],
         passes: ['container', 'methods', 'controllers']));
+    foreach (['optional', 'combine', 'nullable', 'union'] as $method) {
+        expectMethod(count(array_filter($manifest['diagnostics'], fn ($d) => $d->pass === 'methods' && $d->status === 'compiled' && $d->symbol === Job::class.'::'.$method)) === 1, 'Common defaults and overrides compile: '.$method);
+    }
     require $root.'/.anneal/autoload.php';
     $normal = new Container;
     $compiled = new Anneal\Generated\Container;
@@ -64,7 +82,18 @@ try {
         $container->when(Job::class)->needs(Port::class)->give(OtherLeaf::class);
         expectMethod($container->call([new Job, 'handle']) === OtherLeaf::class, 'Method contextual injection');
         expectMethod($container->call([new Job, 'handle'], ['port' => new Leaf]) === Leaf::class, 'Method parameter fallback');
-        expectMethod($container->call([new Job, 'optional']) === 'default', 'Optional method fallback');
+        expectMethod($container->call([new Job, 'optional']) === 'default', 'Optional method default');
+        expectMethod($container->call([new Job, 'optional'], ['value' => 12]) === '12', 'Method override scalar coercion');
+        expectMethod($container->call([new Job, 'combine'], ['label' => 'named', 'limit' => '9']) === [OtherLeaf::class, 'named', 9, []], 'Named overrides and contextual injection');
+        $byType = new Leaf;
+        expectMethod($container->call([new Job, 'combine'], [Port::class => $byType, 'port' => new OtherLeaf]) === [OtherLeaf::class, 'default', 2, [$byType]], 'Name overrides take precedence and preserve unused type arguments');
+        expectMethod($container->call([new Job, 'combine'], [Port::class => new Leaf, 'tail']) === [Leaf::class, 'default', 2, ['tail']], 'Class-name override and remaining positional arguments');
+        expectMethod($container->call([new Job, 'nullable'], ['port' => null]) === null, 'Explicit null name override');
+        expectMethod($container->call([new Job, 'nullable']) === OtherLeaf::class, 'Bound optional class uses contextual resolution');
+        $container->offsetUnset(Port::class);
+        expectMethod($container->call([new Job, 'nullable']) === null, 'Method optional class ignores contextual-only binding, matching BoundMethod');
+        $container->bind(Port::class, Leaf::class);
+        expectMethod($container->call([new Job, 'union']) === null && $container->call([new Job, 'union'], ['value' => 'provided']) === 'provided', 'Union default and explicit value');
         $container->bindMethod(Job::class.'@handle', fn () => 'bound-method');
         expectMethod($container->call([new Job, 'handle']) === 'bound-method', 'Method binding overrides generated code');
     }

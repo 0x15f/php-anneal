@@ -1,0 +1,71 @@
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__).'/vendor/autoload.php';
+require dirname(__DIR__).'/tests/Fixtures/Services.php';
+
+use Anneal\Compiler\MethodCompiler;
+use Anneal\Generated\CallsServices;
+use Anneal\Support\Filesystem;
+use Anneal\Tests\Fixtures\Leaf;
+use Illuminate\Container\Container;
+
+final class MethodWorkload
+{
+    public function handle(Leaf $leaf, int $limit = 2): int
+    {
+        return $limit;
+    }
+}
+
+$directory = sys_get_temp_dir().'/anneal-method-bench-'.bin2hex(random_bytes(6));
+mkdir($directory, 0700);
+try {
+    Filesystem::write($directory.'/CallsServices.php', (new MethodCompiler)->compile([MethodWorkload::class]));
+    require $directory.'/CallsServices.php';
+    $normal = new Container;
+    $compiled = new class extends Container
+    {
+        use CallsServices;
+    };
+    $target = new MethodWorkload;
+    $leaf = new Leaf;
+    $cases = [];
+    foreach (['Laravel' => $normal, 'Anneal' => $compiled] as $name => $container) {
+        $container->instance(Leaf::class, $leaf);
+        foreach (['default' => [], 'named override' => ['limit' => 9]] as $kind => $parameters) {
+            $cases[$name.' '.$kind] = static function (int $iterations) use ($container, $target, $parameters): int {
+                $result = 0;
+                for ($i = 0; $i < $iterations; $i++) {
+                    $result += $container->call([$target, 'handle'], $parameters);
+                }
+
+                return $result;
+            };
+        }
+    }
+    foreach ($cases as $case) {
+        $case(100);
+    }
+    $samples = [];
+    for ($round = 0; $round < 9; $round++) {
+        foreach ($round % 2 ? array_reverse($cases, true) : $cases as $name => $case) {
+            $start = hrtime(true);
+            $result = $case(20000);
+            $samples[$name][] = (hrtime(true) - $start) / 20000;
+            if ($result !== (str_contains($name, 'override') ? 180000 : 40000)) {
+                throw new RuntimeException('Benchmark result changed.');
+            }
+        }
+    }
+    $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
+    printf("PHP %s; OPcache %s; JIT %s; singleton dependency; nine rounds of 20,000 method calls.\n", PHP_VERSION,
+        ($status['opcache_enabled'] ?? false) ? 'on' : 'off', ($status['jit']['on'] ?? false) ? 'on' : 'off');
+    foreach ($samples as $name => $times) {
+        sort($times);
+        printf("%-25s median %.1f ns/call; range %.1f–%.1f\n", $name, $times[4], min($times), max($times));
+    }
+} finally {
+    Filesystem::remove($directory);
+}

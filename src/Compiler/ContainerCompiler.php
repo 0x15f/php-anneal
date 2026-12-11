@@ -38,17 +38,15 @@ final class ContainerCompiler
                 $arguments = [];
                 foreach ($reflection->getConstructor()?->getParameters() ?? [] as $parameter) {
                     $type = $parameter->getType();
-                    if (($type !== null && ! $type instanceof ReflectionNamedType)
-                        || $parameter->isVariadic() || $parameter->isPassedByReference() || $parameter->getAttributes() !== []) {
+                    if ($parameter->isVariadic() || $parameter->isPassedByReference() || $parameter->getAttributes() !== []) {
                         throw new \LogicException('Constructor requires runtime parameter policies.');
                     }
                     $default = $parameter->isDefaultValueAvailable() ? DefaultExpression::for($parameter) : null;
-                    if ($type === null || $type->isBuiltin()) {
-                        if ($default === null && ! ($type?->allowsNull() ?? false)) {
-                            throw new \LogicException('Required primitive parameters retain Laravel reflection and error behavior.');
-                        }
+                    if (! $type instanceof ReflectionNamedType || $type->isBuiltin()) {
+                        $missing = ($type?->allowsNull() ?? false) ? 'null'
+                            : 'throw new \\Illuminate\\Contracts\\Container\\BindingResolutionException('.var_export('Unresolvable dependency resolving ['.$parameter.'] in class '.$parameter->getDeclaringClass()->getName(), true).')';
                         $arguments[] = '(($annealContext = $this->getContextualConcrete('.var_export('$'.$parameter->getName(), true).')) !== null'
-                            .' ? \\Illuminate\\Container\\Util::unwrapIfClosure($annealContext, $this) : '.($default ?? 'null').')';
+                            .' ? \\Illuminate\\Container\\Util::unwrapIfClosure($annealContext, $this) : '.($default ?? $missing).')';
 
                         continue;
                     }

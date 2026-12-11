@@ -133,7 +133,7 @@ This mode trusts deployment files. Edits after deployment verification are not d
 | `managers` | Stock database/cache manager forwarding inside facade proxies | Driver selection, database manager macros, custom manager subclasses |
 | `eloquent` | Known query calls on guarded Eloquent receiver candidates | Subclasses, local/global macros, named scopes, global-scope application and fluent identity |
 | `models` | Supported native scalar/float/JSON/object/collection casts on stock attribute pipelines | Custom accessors/pipelines, changed cast registries, cached casts, missing attributes and subclasses |
-| `serializers` | Opted-in plain native-scalar Spatie Data `toArray()` | Partials, additional data, output mapping, depth policies, attributes, custom pipelines and subclasses |
+| `serializers` | Opted-in plain native-scalar/array Spatie Data `toArray()` | Partials, additional data, output mapping, depth policies, attributes, custom pipelines and subclasses |
 | `macros` | Opted-in capture-free Macroable recipes and typed instance call sites | Registration replacement/flush, captured closures, static calls, subclasses and unsupported lexical behavior |
 | `raw` | Opted-in native `Expression` construction | No automatic sanitization or parameter binding |
 
@@ -174,7 +174,7 @@ This replaces supported one-positional-argument calls with `new Illuminate\Datab
 
 ### Optional scalar DTO contract
 
-With Spatie Laravel Data 4 installed, enable `serializers` and opt into `'intrinsics' => ['data.plain']` to specialize supported scalar DTO shapes. The contract assumes the stock Data resolver and configuration services: application overrides of the transformation pipeline must retain the original path instead. The compiler rejects custom transformation methods and property/class attributes; runtime checks retain ordinary behavior for partials, appended data, output naming, depth limits and subclasses. Arrays, nested Data, enums, dates, lazy/optional properties and custom transformers are not yet specialized.
+With Spatie Laravel Data 4 installed, enable `serializers` and opt into `'intrinsics' => ['data.plain']` to specialize supported scalar and plain-array DTO shapes. The contract assumes the stock Data resolver and configuration services: application overrides of the transformation pipeline must retain the original path instead. The compiler rejects custom transformation methods and property/class attributes; runtime checks retain ordinary behavior for partials, appended data, output naming, depth limits and subclasses. Plain arrays require no class/property/constructor documentation and disabled iterable transformation; changing that policy retains native serialization. Documented element types, nested Data, enums, dates, lazy/optional properties and custom transformers are not yet specialized.
 
 This pass emits an explicit `toArray()` implementation in rewritten DTO source. Other APIs such as `transform()` and `toJson()` retain their library implementation.
 

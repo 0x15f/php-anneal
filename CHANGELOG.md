@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compile plain-array Data properties with live iterable-policy guards and native fallback for documented element metadata and partials.
+
 - Add fresh-process model-cast benchmarks with implementation/result checks, alternating order and explicit fallback measurements.
 
 - Specialize native float/JSON/object/collection model casts while preserving live model helpers, decoder changes/errors and cast-registry fallback.

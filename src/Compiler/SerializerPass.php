@@ -62,15 +62,23 @@ final class SerializerPass extends NodeVisitorAbstract
                 }
             }
             $fields = [];
+            $arrays = false;
             foreach ($reflection->getProperties(ReflectionProperty::IS_PUBLIC) as $property) {
                 if ($property->isStatic()) {
                     continue;
                 }
                 $type = $property->getType();
                 if (! $type instanceof ReflectionNamedType || ! $type->isBuiltin()
-                    || ! in_array($type->getName(), ['int', 'string', 'bool', 'float', 'null'], true)
+                    || ! in_array($type->getName(), ['int', 'string', 'bool', 'float', 'null', 'array'], true)
                     || $property->getAttributes() !== [] || (method_exists($property, 'getHooks') && $property->getHooks() !== [])) {
-                    throw new \LogicException('Only declared native scalar properties without attributes/hooks are specialized.');
+                    throw new \LogicException('Only declared native scalar/array properties without attributes/hooks are specialized.');
+                }
+                if ($type->getName() === 'array') {
+                    if ($property->getDocComment() !== false || $reflection->getDocComment() !== false
+                        || ($reflection->getConstructor()?->getDocComment() ?: false) !== false) {
+                        throw new \LogicException('Documented array element types retain native Data metadata and transformation.');
+                    }
+                    $arrays = true;
                 }
                 $fields[] = $property->getName();
             }
@@ -80,14 +88,15 @@ final class SerializerPass extends NodeVisitorAbstract
             }
             $method = 'public function toArray(): array {'."\n".
                 '        if (static::class !== self::class || $this->_additional !== []'."\n".
-                '            || config(\'data.name_mapping_strategy.output\') !== null || config(\'data.max_transformation_depth\') !== null) {'."\n".
+                '            || config(\'data.name_mapping_strategy.output\') !== null || config(\'data.max_transformation_depth\') !== null'.
+                ($arrays ? ' || config(\'data.features.cast_and_transform_iterables\')' : '').') {'."\n".
                 '            return parent::toArray();'."\n        }\n".
                 '        $context = $this->getDataContext();'."\n".
                 '        if ($context::class !== \\Spatie\\LaravelData\\Support\\Transformation\\DataContext::class'."\n".
                 '            || $context->includePartials !== null || $context->excludePartials !== null'."\n".
                 '            || $context->onlyPartials !== null || $context->exceptPartials !== null) { return parent::toArray(); }'."\n".
                 '        $transformers = config(\'data.transformers\', []);'."\n".
-                '        foreach ([\'int\', \'integer\', \'string\', \'bool\', \'boolean\', \'float\', \'double\', \'null\', \'mixed\'] as $type) {'."\n".
+                '        foreach ([\'int\', \'integer\', \'string\', \'bool\', \'boolean\', \'float\', \'double\', \'null\', \'mixed\', \'array\'] as $type) {'."\n".
                 '            if (isset($transformers[$type])) { return parent::toArray(); }'."\n        }\n".
                 '        $values = get_object_vars($this);'."\n".
                 '        foreach ('.var_export($fields, true).' as $field) { if (! array_key_exists($field, $values)) { return parent::toArray(); } }'."\n".
@@ -96,7 +105,7 @@ final class SerializerPass extends NodeVisitorAbstract
             $node->stmts[] = GeneratedSyntax::method($method);
             $node->setAttribute('annealStructural', true);
             $this->diagnostics[] = new Diagnostic('serializers', 'compiled', $class,
-                'Plain scalar toArray compiled; partials, additional data, mapping/depth and subclass cases retain fallback.', $this->file, $node->getStartLine());
+                'Plain scalar/array toArray compiled; partials, additional data, mapping/depth and subclass cases retain fallback.', $this->file, $node->getStartLine());
 
             return $node;
         } catch (\LogicException|\ReflectionException $error) {

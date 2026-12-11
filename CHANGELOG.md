@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Join receiver candidates through try/catch/finally, including intermediate assignments before possible exception edges.
+
 - Qualify injected model/DTO internal helpers so application namespace functions cannot intercept generated lookups or serializer configuration.
 
 - Compile typed model relation lookup while retaining native precedence, relation/lazy-loading helpers and caches; verify custom-classifier and namespace-helper fallback.

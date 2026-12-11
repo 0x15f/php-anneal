@@ -31,8 +31,8 @@ final class PureConstructor
             }
         }
         foreach ($class->getProperties() as $property) {
-            if ($property->isStatic() || $property->getAttributes() !== [] || (method_exists($property, 'getHooks') && $property->getHooks() !== [])) {
-                return 'Property $'.$property->getName().' is static, attributed or has hooks.';
+            if ($property->getAttributes() !== [] || (method_exists($property, 'getHooks') && $property->getHooks() !== [])) {
+                return 'Property $'.$property->getName().' is attributed or has hooks.';
             }
         }
         $found = false;
@@ -46,8 +46,8 @@ final class PureConstructor
                     continue;
                 }
                 foreach ($statement->props as $property) {
-                    if ($property->default !== null && (! $property->default instanceof Node\Expr\ConstFetch || strtolower($property->default->name->toString()) !== 'null')) {
-                        return 'Property $'.$property->name->toString().' has a non-null default expression.';
+                    if ($property->default !== null && ! self::literal($property->default)) {
+                        return 'Property $'.$property->name->toString().' has a default expression outside the supported literal subset.';
                     }
                 }
             }
@@ -79,6 +79,9 @@ final class PureConstructor
                 return 'A parameter or property is not stored exactly once in a declared property.';
             }
             $property = $class->getProperty($name);
+            if ($property->isStatic()) {
+                return 'The constructor assigns an instance parameter to static property $'.$name.'.';
+            }
             $type = $property->getType();
             $parameterType = $parameter->getType();
             if ($type !== null && (! $type instanceof ReflectionNamedType || ! $parameterType instanceof ReflectionNamedType
@@ -90,5 +93,56 @@ final class PureConstructor
         }
 
         return count($stored) === count($parameters) ? null : 'Not every constructor parameter is stored in a property.';
+    }
+
+    /** Recognize syntax only: never ask reflection to evaluate an initializer. */
+    private static function literal(Node\Expr $value, int $depth = 0): bool
+    {
+        if ($depth > 64) {
+            return false;
+        }
+        if ($value instanceof Node\Scalar\String_ || $value instanceof Node\Scalar\Int_ || $value instanceof Node\Scalar\Float_) {
+            return true;
+        }
+        if ($value instanceof Node\Expr\ConstFetch) {
+            return in_array(strtolower($value->name->toString()), ['null', 'true', 'false'], true);
+        }
+        if ($value instanceof Node\Expr\UnaryMinus || $value instanceof Node\Expr\UnaryPlus) {
+            return $value->expr instanceof Node\Scalar\Int_ || $value->expr instanceof Node\Scalar\Float_;
+        }
+        if (! $value instanceof Node\Expr\Array_) {
+            return false;
+        }
+        foreach ($value->items as $item) {
+            if ($item->byRef || $item->unpack || ! self::literal($item->value, $depth + 1)) {
+                return false;
+            }
+            if ($item->key !== null && ! self::key($item->key, count($value->items))) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    private static function key(Node\Expr $key, int $headroom): bool
+    {
+        if ($key instanceof Node\Scalar\String_) {
+            // PHP only coerces canonical, in-range integer strings to keys.
+            // A round trip distinguishes them from numeric-looking strings.
+            $number = (int) $key->value;
+
+            return (string) $number !== $key->value || $number <= PHP_INT_MAX - $headroom;
+        }
+        $number = null;
+        if ($key instanceof Node\Scalar\Int_) {
+            $number = $key->value;
+        } elseif (($key instanceof Node\Expr\UnaryMinus || $key instanceof Node\Expr\UnaryPlus) && $key->expr instanceof Node\Scalar\Int_) {
+            $number = $key instanceof Node\Expr\UnaryMinus ? -$key->expr->value : $key->expr->value;
+        }
+
+        // Leave space for all implicit appends; proving purity must exclude
+        // integer-index overflow and float-key deprecation callbacks.
+        return is_int($number) && $number <= PHP_INT_MAX - $headroom;
     }
 }

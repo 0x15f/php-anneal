@@ -192,6 +192,13 @@ final class GraphCompiler
 
                     continue;
                 }
+                if ($node['boundaries'] === [] && $node['parameters'] === []) {
+                    $reason = 'No declared constructor dependency edges; the ordinary constructor plan is retained.';
+                    $this->plans[$class] = ['status' => 'skipped', 'reason' => $reason];
+                    $this->diagnostics[] = new Diagnostic('graphs.pure', 'skipped', $class, $reason);
+
+                    continue;
+                }
                 if (($plan = $pureCompiler->plan($class, $graph)) === null) {
                     $status = $pureCompiler->singleAllocation ? 'skipped' : 'fallback';
                     $reason = $pureCompiler->fallback ?? 'The constructor graph is not eligible for flattening.';

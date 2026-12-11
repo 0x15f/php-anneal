@@ -9,6 +9,7 @@ use Anneal\Configuration;
 use Anneal\Project;
 use Anneal\Support\Filesystem;
 use Illuminate\Container\Container;
+use PureFixture\StaticDefaultsRoot;
 
 $root = sys_get_temp_dir().'/anneal-pure-graphs-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
@@ -25,6 +26,10 @@ class AssignedRoot { public Port $leaf; public AssignedBranch $branch; public fu
 class UntypedRoot { public $leaf = null; public function __construct(Port $leaf) { $this->leaf = $leaf; } }
 class ReadonlyRoot { public readonly Port $leaf; public function __construct(Port $leaf) { $this->leaf = $leaf; } }
 class MixedRoot { public Port $other; public function __construct(public Port $leaf, Port $other) { $this->other = $other; } }
+class LiteralRoot { public Port $leaf; public string $label = 'literal'; public int $offset = -2; public float $ratio = +0.25; public bool $enabled = true; public array $options = ['mode' => 'a', '2' => 'numeric', 'nested' => [false, null, 2.5, -7], -2 => 'signed']; public function __construct(Port $leaf) { $this->leaf = $leaf; } }
+class StaticDefaultsRoot { public static array $cache = ['initialized' => true]; public function __construct(public Port $leaf) {} }
+class StaticAssignmentRoot { public static $leaf = null; public function __construct(Port $leaf) { $this->leaf = $leaf; } }
+class DeferredArrayRoot { public array $values = [UndeclaredDefaults::VALUE]; public function __construct(public Port $leaf) {} }
 class DeferredDefaultRoot { public $flag = UndeclaredDefaults::VALUE; public function __construct(public Port $leaf) {} }
 class ComputedRoot { public Port $leaf; public function __construct(Port $leaf) { $this->leaf = (static fn ($value) => $value)($leaf); } }
 class NarrowRoot { public Leaf $leaf; public function __construct(Port $leaf) { $this->leaf = $leaf; } }
@@ -51,6 +56,9 @@ SOURCE);
     Project::load($configuration, false);
     $metadata = new Container;
     $metadata->bind('PureFixture\\Port', 'PureFixture\\Leaf');
+    $staticValue = (object) ['marker' => 'synthetic-runtime-static-marker'];
+    $staticWeak = WeakReference::create($staticValue);
+    StaticDefaultsRoot::$cache = ['live' => $staticValue];
     $defaultLoads = [];
     $defaultLoader = static function ($class) use (&$defaultLoads) {
         if ($class === 'PureFixture\\UndeclaredDefaults') {
@@ -66,12 +74,18 @@ SOURCE);
     if ($defaultLoads !== []) {
         throw new RuntimeException('Constructor planning evaluated a property default.');
     }
+    StaticDefaultsRoot::$cache = [];
+    unset($staticValue);
+    gc_collect_cycles();
+    if ($staticWeak->get() !== null || str_contains(json_encode($manifest, JSON_THROW_ON_ERROR), 'synthetic-runtime-static-marker')) {
+        throw new RuntimeException('Planning retained or exposed live static state.');
+    }
     $plans = $manifest['pure_graphs'];
     if (($plans['PureFixture\\Root']['status'] ?? null) !== 'compiled' || $plans['PureFixture\\Root']['allocations'] !== 4
         || ($plans['PureFixture\\Leaf']['status'] ?? null) !== 'skipped') {
         throw new RuntimeException('Missing compiled/skipped graph planning report.');
     }
-    foreach (['ComputedRoot' => 'computed assignment', 'NarrowRoot' => 'parameter type', 'Lost' => 'Not every', 'ConstantRoot' => 'constants', 'DeferredDefaultRoot' => 'default expression'] as $symbol => $reason) {
+    foreach (['ComputedRoot' => 'computed assignment', 'NarrowRoot' => 'parameter type', 'Lost' => 'Not every', 'ConstantRoot' => 'constants', 'DeferredDefaultRoot' => 'default expression', 'DeferredArrayRoot' => 'default expression'] as $symbol => $reason) {
         $entry = $plans['PureFixture\\'.$symbol] ?? [];
         if (($entry['status'] ?? null) !== 'fallback' || ! str_contains($entry['reason'], $reason)) {
             throw new RuntimeException('Missing specific graph fallback reason for '.$symbol);
@@ -115,7 +129,7 @@ if ($compiled) {
     if (! method_exists($c, $name) || ! (new ReflectionMethod($c, $name))->invoke($c) instanceof PureFixture\Root) {
         throw new RuntimeException('Warm pure graph did not activate.');
     }
-    foreach ([PureFixture\Impure::class, PureFixture\Lost::class, PureFixture\ConstantRoot::class, PureFixture\DefaultRoot::class, PureFixture\TickRoot::class, PureFixture\ComputedRoot::class, PureFixture\NarrowRoot::class, PureFixture\DeferredDefaultRoot::class] as $unsupported) {
+    foreach ([PureFixture\Impure::class, PureFixture\Lost::class, PureFixture\ConstantRoot::class, PureFixture\TickRoot::class, PureFixture\StaticAssignmentRoot::class, PureFixture\ComputedRoot::class, PureFixture\NarrowRoot::class, PureFixture\DeferredDefaultRoot::class] as $unsupported) {
         if (method_exists($c, '__annealPure_'.substr(hash('sha256', $unsupported), 0, 20))) {
             throw new RuntimeException('Application behavior or default initialization was flattened.');
         }
@@ -189,7 +203,7 @@ foreach (['buildStack', 'with'] as $property) {
 }
 $rows[] = $pointers;
 $reset();
-foreach ([PureFixture\AssignedRoot::class, PureFixture\UntypedRoot::class, PureFixture\ReadonlyRoot::class, PureFixture\MixedRoot::class] as $assignedType) {
+foreach ([PureFixture\AssignedRoot::class, PureFixture\UntypedRoot::class, PureFixture\ReadonlyRoot::class, PureFixture\MixedRoot::class, PureFixture\DefaultRoot::class, PureFixture\LiteralRoot::class, PureFixture\StaticDefaultsRoot::class] as $assignedType) {
     $c->make($assignedType); $assigned = $c->make($assignedType);
     $assignedName = '__annealPure_'.substr(hash('sha256', $assignedType), 0, 20);
     if ($compiled && ! (new ReflectionMethod($c, $assignedName))->invoke($c) instanceof $assignedType) {
@@ -247,6 +261,12 @@ $rows[] = [$direct::class, $GLOBALS['rootProviderLoads'] ?? 0];
 $provided = $c->make(PureFixture\Root::class);
 $rows[] = [$provided::class, $GLOBALS['rootProviderLoads'] ?? 0, $provided === $c->make(PureFixture\Root::class)];
 Illuminate\Container\Container::setInstance(null);
+$left = $c->make(PureFixture\LiteralRoot::class); $right = $c->make(PureFixture\LiteralRoot::class);
+$left->options['nested'][0] = 'changed';
+$rows[] = [$right->label, $right->offset, $right->ratio, $right->enabled, $right->options];
+PureFixture\StaticDefaultsRoot::$cache = ['live' => 'synthetic-live-static-value'];
+$c->make(PureFixture\StaticDefaultsRoot::class);
+$rows[] = PureFixture\StaticDefaultsRoot::$cache;
 $reset();
 $weak = WeakReference::create($c);
 $c = null; gc_collect_cycles();

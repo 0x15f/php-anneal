@@ -42,7 +42,7 @@ SOURCE);
     }
     $plans = $analyzed['pure_graphs'];
     if (($plans['ReportFixture\\Root']['allocations'] ?? null) !== 2 || ($plans['ReportFixture\\Leaf']['status'] ?? null) !== 'skipped'
-        || ($plans['ReportFixture\\Impure']['status'] ?? null) !== 'fallback' || ! str_contains($plans['ReportFixture\\Impure']['reason'], 'computed assignment')) {
+        || ($plans['ReportFixture\\Defaulted']['status'] ?? null) !== 'compiled' || ($plans['ReportFixture\\Impure']['status'] ?? null) !== 'fallback' || ! str_contains($plans['ReportFixture\\Impure']['reason'], 'computed assignment')) {
         throw new RuntimeException('Analysis omitted graph eligibility or its specific boundary.');
     }
     [$status, $strict] = pureReportRun($root, ['compile', '--boot', '--strict']);
@@ -58,7 +58,7 @@ SOURCE);
         throw new RuntimeException('Explain did not retain graph planning metadata.');
     }
     $single = $root.'/single';
-    Filesystem::write($single.'/app/Leaf.php', '<?php namespace SingleReportFixture; class Leaf {}');
+    Filesystem::write($single.'/app/Leaf.php', '<?php namespace SingleReportFixture; class Leaf { public function __construct() { $GLOBALS["businessCode"] = true; } }');
     Filesystem::write($single.'/bootstrap.php', '<?php require_once __DIR__.\'/app/Leaf.php\'; return new \\Illuminate\\Container\\Container;');
     Filesystem::write($single.'/anneal.php', file_get_contents($root.'/anneal.php'));
     [$status, $singlePlan] = pureReportRun($single, ['compile', '--boot', '--strict']);

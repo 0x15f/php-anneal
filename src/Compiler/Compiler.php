@@ -7,6 +7,7 @@ namespace Anneal\Compiler;
 use Anneal\Configuration;
 use Anneal\Diagnostic;
 use Anneal\Source\ApplicationMetadata;
+use Anneal\Source\Definition;
 use Anneal\Source\Index;
 use Anneal\Source\Metadata;
 use Anneal\Support\BuildStore;
@@ -21,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 8;
+    public const FORMAT = 9;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -98,6 +99,7 @@ final class Compiler
             $macros->discover($macroNodes, $index->classes, in_array('macros.static', $config->intrinsics, true));
             $diagnostics = [...$diagnostics, ...$macros->diagnostics];
         }
+        $sourcePlans = [];
         foreach ($index->nodes as $path => $nodes) {
             $inventory = new MagicInventory($path);
             $nodes = (new NodeTraverser($inventory))->traverse($nodes);
@@ -141,6 +143,25 @@ final class Compiler
                 $nodes = (new NodeTraverser($serializers))->traverse($nodes);
                 $diagnostics = [...$diagnostics, ...$serializers->diagnostics];
             }
+            $dependencies = [];
+            foreach ($finder->findInstanceOf($nodes, Node\Stmt\Class_::class) as $declaration) {
+                if (! $declaration->getAttribute('annealStructural', false)) {
+                    continue;
+                }
+                $reflection = new \ReflectionClass($declaration->namespacedName->toString());
+                $dependencies += Definition::of($reflection, $config->root);
+            }
+            foreach ($dependencies as $name => $entry) {
+                if (($entry['project'] ?? null) === $locations[$path]) {
+                    unset($dependencies[$name]);
+                }
+            }
+            if ($dependencies !== []) {
+                ksort($dependencies);
+                $sourcePlans['source/'.$path] = $dependencies;
+                $diagnostics[] = new Diagnostic('source-overlay', 'compiled', $path,
+                    'Injected methods require matching, already-loaded dependency definitions; cold or substituted dependencies load original source without early autoload.', $path, 1);
+            }
             $generated['source/'.$path] = $printer->prettyPrintFile($nodes)."\n";
         }
         $generated['Facades.php'] = FacadePass::generate($proxies, in_array('managers', $config->passes, true));
@@ -181,7 +202,7 @@ final class Compiler
             'project_depth' => count(array_filter(explode('/', trim($config->output, '/')))),
             'intrinsics' => ['release.immutable'],
         ] : null;
-        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true), $release, $origins);
+        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true), $release, $origins, $sourcePlans);
         $generated['.gitignore'] = "*\n";
         usort($diagnostics, static fn (Diagnostic $a, Diagnostic $b) => [$a->file, $a->line, $a->pass, $a->symbol] <=> [$b->file, $b->line, $b->pass, $b->symbol]);
         $inputs = array_map(static fn ($source) => hash('sha256', $source), $files);
@@ -238,7 +259,7 @@ final class Compiler
         return $hashes;
     }
 
-    private function autoload(array $map, bool $container, bool $methods, bool $controllers, ?array $release, array $origins): string
+    private function autoload(array $map, bool $container, bool $methods, bool $controllers, ?array $release, array $origins, array $sourcePlans): string
     {
         return "<?php\n\n// Require before application classes are loaded. Runtime services remain dynamic.\n".
             ($release === null ? '\\Anneal\\Runtime\\Artifact::activate(__DIR__);'
@@ -254,8 +275,9 @@ final class Compiler
             ($container ? 'require_once __DIR__.\'/BuildsServices.php\';'."\n" : '').
             ($methods ? 'require_once __DIR__.\'/CallsServices.php\';'."\n" : '').
             ($controllers ? 'require_once __DIR__.\'/ControllerDispatcher.php\';'."\n" : '').
-            'spl_autoload_register(static function (string $class) use ($map): void {'."\n".
-            '    if (isset($map[$class])) { require_once __DIR__.\'/\'.$map[$class]; }'."\n".
+            '$plans = '.var_export($sourcePlans, true).";\n".
+            'spl_autoload_register(static function (string $class) use ($map, $plans): void {'."\n".
+            '    if (isset($map[$class])) { \\Anneal\\Runtime\\DefinitionPlan::load($map[$class], $plans[$map[$class]] ?? [], __DIR__); }'."\n".
             ($container ? '    elseif ($class === \'Anneal\\Generated\\Container\') { require_once __DIR__.\'/Container.php\'; }'."\n".
                 '    elseif ($class === \'Anneal\\Generated\\Application\') { require_once __DIR__.\'/Application.php\'; }'."\n" : '').
             '}, true, true);'."\n";

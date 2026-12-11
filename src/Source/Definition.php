@@ -25,6 +25,9 @@ final class Definition
         if ($parent !== false) {
             $result += self::of($parent, $root);
         }
+        foreach ($class->getInterfaces() as $interface) {
+            $result += self::of($interface, $root);
+        }
         foreach ($class->getTraits() as $trait) {
             $result += self::of($trait, $root);
         }

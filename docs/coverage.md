@@ -12,6 +12,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Cold class autoload before dependency/context resolution, including top-level service-binding side effects.
 - Cached definition-identity checks for constructor/method/controller plans, alternative-definition fallback and source-ownership rejection.
 - Canonical symlink source locations and mapped definition identities.
+- Structural source-load guards for injected model/serializer/macro methods: unresolved or substituted dependencies load original files without early dependency autoload.
 - Method injection for supported object callbacks with named/type overrides, defaults, variadics, reference arguments, trailing arguments and matching missing-parameter errors.
 - Controller parameter metadata for supported methods.
 - Real HTTP and serialized sync-queue parity tests, including validation/authorization, middleware/events, failure hooks, method rebinding and consecutive scope reset.
@@ -30,7 +31,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 ## Next compiler work
 
 1. Expand controller attributes, methods carrying method-level attributes, reference-returning methods and SelfBuilding; reduce reflective policy work only under equivalent metadata contracts. Match Laravel's exact version-specific policies.
-2. Complete source-overlay compatibility: validate dependency identity before structural method injection, Composer eager files, includes/requires, anonymous-class identity and source reflection. Source magic constants support constant-expression contexts; currently unsafe file-identity cases disable overlays rather than emitting misleading output.
+2. Complete source-overlay compatibility: definition-aware dispatch guards, Composer eager files, includes/requires, anonymous-class identity and source reflection. Source magic constants support constant-expression contexts; currently unsafe file-identity cases disable overlays rather than emitting misleading output.
 3. Expand local receiver hints into control-flow joins, property and method-return analysis, and use them for managers, model calls and helper specialization.
 4. Expand capture-free Macroable recipes into additional lexical forms and framework-owned macro call sites without snapshotting bound objects/resources. Retain registration identity guards and lexical scope.
 5. Expand native scalar model casts into custom casts/accessors and relation dispatch only with equivalent missing-attribute, lazy-loading and mutation behavior.

@@ -94,6 +94,7 @@ final class SerializerPass extends NodeVisitorAbstract
                 '        return ['.implode(', ', $entries).'];'."\n    }";
             Metadata::useClass($reflection);
             $node->stmts[] = GeneratedSyntax::method($method);
+            $node->setAttribute('annealStructural', true);
             $this->diagnostics[] = new Diagnostic('serializers', 'compiled', $class,
                 'Plain scalar toArray compiled; partials, additional data, mapping/depth and subclass cases retain fallback.', $this->file, $node->getStartLine());
 

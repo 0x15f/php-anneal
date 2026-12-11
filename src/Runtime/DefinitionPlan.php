@@ -15,14 +15,33 @@ final class DefinitionPlan
 
     private static array $sources = [];
 
+    private static array $originals = [];
+
     private static ?string $root = null;
 
     public static function sources(array $map, string $directory, string $root): void
     {
         self::$root = $root;
+        self::$originals = $map;
         foreach ($map as $generated => $original) {
             self::$sources[$original] = $directory.'/'.$generated;
         }
+    }
+
+    /** Never autoload dependencies early: unresolved or substituted definitions use original source. */
+    public static function load(string $source, array $dependencies, string $directory): void
+    {
+        $original = self::$originals[$source];
+        foreach ($dependencies as $class => $_) {
+            if ((! class_exists($class, false) && ! interface_exists($class, false) && ! trait_exists($class, false))
+                || ! self::accepts($class, $dependencies)) {
+                self::$sources[$original] = self::$root.'/'.$original;
+                require_once self::$root.'/'.$original;
+
+                return;
+            }
+        }
+        require_once $directory.'/'.$source;
     }
 
     public static function accepts(string $class, array $expected): bool
@@ -60,6 +79,11 @@ final class DefinitionPlan
         }
         if ($parent !== false && ! $parent->isInternal() && ! self::matches($parent, $expected)) {
             return false;
+        }
+        foreach ($class->getInterfaces() as $interface) {
+            if (! $interface->isInternal() && ! self::matches($interface, $expected)) {
+                return false;
+            }
         }
         foreach ($class->getTraits() as $trait) {
             if (! self::matches($trait, $expected)) {

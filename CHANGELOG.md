@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Guard injected methods before source loading; unresolved or substituted parents, traits and interfaces use original files without early dependency autoload.
 - Add a PHP CLI for application inspection, compilation, verification and coverage diagnostics.
 - Generate constructor, method injection, controller, facade, manager and typed Eloquent specializations with documented runtime fallbacks.
 - Add a raw-expression intrinsic requiring explicit opt-in.

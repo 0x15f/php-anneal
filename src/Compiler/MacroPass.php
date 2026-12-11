@@ -21,6 +21,7 @@ final class MacroPass extends NodeVisitorAbstract
         if ($node instanceof Node\Stmt\Class_ && isset($node->namespacedName)) {
             $class = $node->namespacedName->toString();
             foreach ($this->recipes[$class] ?? [] as $name => $recipes) {
+                $node->setAttribute('annealStructural', true);
                 $key = self::key($class, $name);
                 $node->stmts[] = new Node\Stmt\ClassMethod('__anneal_macro_'.$key, [
                     'flags' => Node\Stmt\Class_::MODIFIER_PUBLIC | Node\Stmt\Class_::MODIFIER_STATIC,

@@ -28,6 +28,9 @@ final class Metadata
         if (($parent = $class->getParentClass()) !== false) {
             self::useClass($parent);
         }
+        foreach ($class->getInterfaces() as $interface) {
+            self::useClass($interface);
+        }
         foreach ($class->getTraits() as $trait) {
             self::useClass($trait);
         }

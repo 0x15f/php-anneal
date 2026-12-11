@@ -96,6 +96,7 @@ final class ModelPass extends NodeVisitorAbstract
             '        return parent::getAttribute($key);'."\n    }";
         Metadata::useClass($reflection);
         $node->stmts[] = GeneratedSyntax::method($method);
+        $node->setAttribute('annealStructural', true);
 
         return $node;
     }

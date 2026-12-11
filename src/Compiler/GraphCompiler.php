@@ -1,0 +1,203 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Anneal\Compiler;
+
+use Anneal\Diagnostic;
+use Anneal\Source\Definition;
+use Anneal\Source\Metadata;
+use Anneal\Source\StableClass;
+use LogicException;
+use PhpParser\Node;
+use PhpParser\NodeFinder;
+use PhpParser\NodeTraverser;
+use PhpParser\NodeVisitor\CloningVisitor;
+use PhpParser\NodeVisitorAbstract;
+use PhpParser\ParserFactory;
+use PhpParser\PrettyPrinter\Standard;
+use ReflectionClass;
+use ReflectionMethod;
+
+/** Executable graph factories, with live native boundaries at every dependency. */
+final class GraphCompiler
+{
+    public array $diagnostics = [];
+
+    public function compile(string $builds, array $graph, string $root, bool $stockHelpers = false): array
+    {
+        try {
+            if ($stockHelpers) {
+                foreach (['is_null', 'array_pop', 'spl_object_id'] as $helper) {
+                    if (function_exists('Illuminate\\Container\\'.$helper)) {
+                        throw new LogicException('Graph factories require stock SDK helper namespaces under framework.stock-helpers.');
+                    }
+                }
+            }
+            $policy = $this->policy($root);
+        } catch (LogicException|\ReflectionException $error) {
+            $this->diagnostics[] = new Diagnostic('graphs', 'fallback', 'resolve', $error->getMessage());
+
+            return ['builds' => $builds, 'factories' => "<?php namespace Anneal\\Generated; trait GraphFactories {}\n"];
+        }
+        if ($policy['application'] === []) {
+            $this->diagnostics[] = new Diagnostic('graphs', 'fallback', 'Illuminate\\Foundation\\Application::resolve', 'The application resolver protocol is not proven; application instances retain native dependency resolution.');
+        }
+        $nodes = (new ParserFactory)->createForNewestSupportedVersion()->parse($builds) ?? [];
+        $finder = new NodeFinder;
+        $build = $finder->findFirst($nodes, static fn (Node $node) => $node instanceof Node\Stmt\ClassMethod && $node->name->toString() === 'build');
+        if (! $build instanceof Node\Stmt\ClassMethod) {
+            throw new LogicException('Graph generation requires a constructor method.');
+        }
+        $cases = [];
+        foreach ($finder->findInstanceOf($build->stmts, Node\Stmt\Case_::class) as $case) {
+            if ($case->cond instanceof Node\Expr\ClassConstFetch && $case->cond->class instanceof Node\Name) {
+                $cases[$case->cond->class->toString()] = $case->stmts;
+            }
+        }
+        $methods = [];
+        foreach ($graph['nodes'] as $abstract => $node) {
+            $cycles = array_filter($node['parameters'], static fn ($parameter) => in_array('cycle', $parameter['boundaries'], true));
+            if ($node['boundaries'] === [] && $cycles === [] && isset($cases[$node['concrete']])) {
+                $methods[$abstract] = '__annealGraph_'.substr(hash('sha256', $abstract), 0, 20);
+            } else {
+                $reason = $cycles !== [] ? 'Cyclic constructor edges retain native resolution.'
+                    : ($node['boundaries'] === [] ? 'No supported constructor case is available.' : 'Native graph boundary: '.implode(', ', $node['boundaries']).'.');
+                $this->diagnostics[] = new Diagnostic('graphs', 'fallback', $abstract, $reason);
+            }
+        }
+        $rewrite = static fn (array $statements): array => (new NodeTraverser(new class($methods) extends NodeVisitorAbstract
+        {
+            public function __construct(private array $methods) {}
+
+            public function leaveNode(Node $node): ?Node
+            {
+                if (! $node instanceof Node\Expr\MethodCall || ! $node->var instanceof Node\Expr\Variable || $node->var->name !== 'this'
+                    || ! $node->name instanceof Node\Identifier || $node->name->toString() !== 'make' || count($node->args) !== 1) {
+                    return null;
+                }
+                if (! $node->args[0] instanceof Node\Arg) {
+                    return null;
+                }
+                $value = $node->args[0]->value;
+                if ($value instanceof Node\Expr\ClassConstFetch && $value->class instanceof Node\Name && isset($this->methods[$value->class->toString()])) {
+                    return new Node\Expr\MethodCall(new Node\Expr\Variable('this'), $this->methods[$value->class->toString()]);
+                }
+
+                return null;
+            }
+        }))->traverse($statements);
+        $factoryMethods = [];
+        $constructors = [];
+        foreach ($methods as $abstract => $name) {
+            $concrete = $graph['nodes'][$abstract]['concrete'];
+            $construct = '__annealConstruct_'.substr(hash('sha256', $concrete), 0, 20);
+            if (! isset($constructors[$concrete])) {
+                $clone = (new NodeTraverser(new CloningVisitor))->traverse([$build])[0];
+                if (! $clone instanceof Node\Stmt\ClassMethod) {
+                    throw new LogicException('Constructor cloning failed.');
+                }
+                $clone->name = new Node\Identifier($construct);
+                $clone->flags = Node\Stmt\Class_::MODIFIER_PRIVATE;
+                $clone->params = [];
+                // Entry through the public build method already proved the
+                // immutable constructor helper policy for this runtime class.
+                $body = [...GeneratedSyntax::method('private function parameters() { if ($this->getLastParameterOverride() !== []) { return parent::build($concrete); } }')->stmts, ...$cases[$concrete]];
+                // Clone again: cases above originated in the public build method.
+                $body = (new NodeTraverser(new CloningVisitor))->traverse($body);
+                $clone->stmts = GeneratedSyntax::statements([...GeneratedSyntax::method('private function concrete() { $concrete = \\'.$concrete.'::class; }')->stmts, ...$rewrite($body)]);
+                $constructors[$concrete] = $clone;
+            }
+            $fallback = '$viaMake ? $this->make('.var_export($abstract, true).') : $this->resolve('.var_export($abstract, true).', [], $raiseEvents)';
+            $key = var_export($abstract, true);
+            $expected = var_export($concrete, true);
+            $inner = $abstract === $concrete ? '$this->'.$construct.'()'
+                : (isset($methods[$concrete]) ? '$this->'.$methods[$concrete].'(false, false)' : '$this->resolve('.$expected.', [], false)');
+            // Keep the same object arguments as native build(Closure) and its
+            // wrapper invocation. Throwable traces may retain these arguments.
+            $bindingBuild = $name.'_buildBinding';
+            $bindingInvoke = $name.'_invokeBinding';
+            $factoryMethods[] = GeneratedSyntax::method('private function '.$bindingBuild.'($concrete) { $this->buildStack[] = \\spl_object_id($concrete); try { return $this->'.$bindingInvoke.'($this, $this->getLastParameterOverride()); } finally { \\array_pop($this->buildStack); } }');
+            $invoke = str_replace('$this->', '$container->', $inner);
+            $withParameters = $abstract === $concrete ? $invoke : '$container->resolve('.$expected.', $parameters, false)';
+            $factoryMethods[] = GeneratedSyntax::method('private function '.$bindingInvoke.'($container, $parameters = []) { return $parameters === [] ? '.$invoke.' : '.$withParameters.'; }');
+            $source = 'private function '.$name.'($raiseEvents = true, $viaMake = true) {'.
+                'if (! (self::$__annealGraphPolicies[$this::class] ??= \\Anneal\\Runtime\\GraphPolicy::accepts($this, GraphDefinition::POLICY))'.
+                ' || ! isset($this->aliases, $this->contextual, $this->globalBeforeResolvingCallbacks, $this->beforeResolvingCallbacks)'.
+                ' || ! \\is_array($this->aliases)'.
+                ' || isset($this->aliases['.$key.']) || $this->contextual !== []'.
+                ' || ($raiseEvents && ($this->globalBeforeResolvingCallbacks !== [] || $this->beforeResolvingCallbacks !== []))'.
+                ' || ($this instanceof \\Illuminate\\Foundation\\Application && (! isset($this->deferredServices) || ! \\is_array($this->deferredServices) || isset($this->deferredServices['.$key.'])))'.
+                ($stockHelpers ? '' : ' || \\function_exists(\'Illuminate\\\\Container\\\\is_null\') || \\function_exists(\'Illuminate\\\\Container\\\\array_pop\') || \\function_exists(\'Illuminate\\\\Container\\\\spl_object_id\')').') { return '.$fallback.'; }'.
+                'if (isset($this->instances['.$key.'])) { return $this->instances['.$key.']; }'.
+                '$this->with[] = []; $concrete = $this->getConcrete('.$key.');'.
+                'if ($concrete === '.$key.' && '.$key.' === '.$expected.') { $object = $this->'.$construct.'(); }'.
+                'elseif ($concrete instanceof \\Closure && \\Anneal\\Runtime\\BindingRecipe::matches($concrete, '.$key.', '.$expected.', GraphDefinition::POLICY[\'binding\'])) {'.
+                '$object = $this->'.$bindingBuild.'($concrete);'.
+                '} else { $object = $this->isBuildable($concrete, '.$key.') ? $this->build($concrete) : $this->make($concrete); }'.
+                'foreach ($this->getExtenders('.$key.') as $extender) { $object = $extender($object, $this); }'.
+                'if ($this->isShared('.$key.')) { $this->instances['.$key.'] = $object; }'.
+                'if ($raiseEvents && ! (isset($this->globalResolvingCallbacks, $this->resolvingCallbacks, $this->globalAfterResolvingCallbacks, $this->afterResolvingCallbacks) && $this->globalResolvingCallbacks === [] && $this->resolvingCallbacks === [] && $this->globalAfterResolvingCallbacks === [] && $this->afterResolvingCallbacks === [])) { $this->fireResolvingCallbacks('.$key.', $object); }'.
+                '$this->resolved['.$key.'] = true; \\array_pop($this->with); return $object; }';
+            $factoryMethods[] = GeneratedSyntax::method($source);
+            $this->diagnostics[] = new Diagnostic('graphs', 'compiled', $abstract, 'Executable dependency factory with live binding, instance, extender and callback stages; dynamic pre-resolution policies retain native resolution.');
+        }
+        $build->stmts = GeneratedSyntax::statements($rewrite($build->stmts));
+        Metadata::useClass(new ReflectionClass('Illuminate\\Container\\Container'));
+
+        return ['builds' => (new Standard)->prettyPrintFile($nodes)."\n",
+            'factories' => '<?php namespace Anneal\\Generated; final class GraphDefinition { public const POLICY = '.var_export($policy, true)." + ['build_file' => __DIR__.'/BuildsServices.php']; } trait GraphFactories { private static array \$__annealGraphPolicies = [];\n".(new Standard)->prettyPrint([...$factoryMethods, ...array_values($constructors)])."\n}\n"];
+    }
+
+    private function policy(string $root): array
+    {
+        $container = 'Illuminate\\Container\\Container';
+        if (! StableClass::supports(new ReflectionClass($container))) {
+            throw new LogicException('Graph resolver declarations must have stable ownership.');
+        }
+        $recipes = [
+            'make' => 'public function make($abstract, array $parameters = []) { return $this->resolve($abstract, $parameters); }',
+            'getClosure' => 'protected function getClosure($abstract, $concrete) { return function ($container, $parameters = []) use ($abstract, $concrete) { if ($abstract == $concrete) { return $container->build($concrete); } return $container->resolve($concrete, $parameters, raiseEvents: false); }; }',
+            'getAlias' => 'public function getAlias($abstract) { $seen = []; while (isset($this->aliases[$abstract])) { if (isset($seen[$abstract])) { throw new \\LogicException("Circular alias reference for [{$abstract}]."); } $seen[$abstract] = true; $abstract = $this->aliases[$abstract]; } return $abstract; }',
+            'getContextualConcrete' => 'protected function getContextualConcrete($abstract) { if ($this->contextual === []) { return null; } if (! is_null($binding = $this->findInContextualBindings($abstract))) { return $binding; } if (empty($this->abstractAliases[$abstract])) { return; } foreach ($this->abstractAliases[$abstract] as $alias) { if (! is_null($binding = $this->findInContextualBindings($alias))) { return $binding; } } }',
+            'isBuildable' => 'protected function isBuildable($concrete, $abstract) { return $concrete === $abstract || $concrete instanceof \\Closure; }',
+            'fireBeforeResolvingCallbacks' => 'protected function fireBeforeResolvingCallbacks($abstract, $parameters = []) { $this->fireBeforeCallbackArray($abstract, $parameters, $this->globalBeforeResolvingCallbacks); foreach ($this->beforeResolvingCallbacks as $type => $callbacks) { if ($type === $abstract || is_subclass_of($abstract, $type)) { $this->fireBeforeCallbackArray($abstract, $parameters, $callbacks); } } }',
+            'fireBeforeCallbackArray' => 'protected function fireBeforeCallbackArray($abstract, $parameters, array $callbacks) { foreach ($callbacks as $callback) { $callback($abstract, $parameters, $this); } }',
+            'fireResolvingCallbacks' => 'protected function fireResolvingCallbacks($abstract, $object) { $this->fireCallbackArray($object, $this->globalResolvingCallbacks); $this->fireCallbackArray($object, $this->getCallbacksForType($abstract, $object, $this->resolvingCallbacks)); $this->fireAfterResolvingCallbacks($abstract, $object); }',
+            'fireAfterResolvingCallbacks' => 'protected function fireAfterResolvingCallbacks($abstract, $object) { $this->fireCallbackArray($object, $this->globalAfterResolvingCallbacks); $this->fireCallbackArray($object, $this->getCallbacksForType($abstract, $object, $this->afterResolvingCallbacks)); }',
+            'fireCallbackArray' => 'protected function fireCallbackArray($object, array $callbacks) { foreach ($callbacks as $callback) { $callback($object, $this); } }',
+            'getCallbacksForType' => 'protected function getCallbacksForType($abstract, $object, array $callbacksPerType) { $results = []; foreach ($callbacksPerType as $type => $callbacks) { if ($type === $abstract || $object instanceof $type) { $results = array_merge($results, $callbacks); } } return $results; }',
+            'resolve' => 'protected function resolve($abstract, $parameters = [], $raiseEvents = true) { $abstract = $this->getAlias($abstract); if ($raiseEvents) { $this->fireBeforeResolvingCallbacks($abstract, $parameters); } $concrete = $this->getContextualConcrete($abstract); $needsContextualBuild = ! empty($parameters) || ! is_null($concrete); if (isset($this->instances[$abstract]) && ! $needsContextualBuild) { return $this->instances[$abstract]; } $this->with[] = $parameters; $concrete ??= $this->getConcrete($abstract); $object = $this->isBuildable($concrete, $abstract) ? $this->build($concrete) : $this->make($concrete); foreach ($this->getExtenders($abstract) as $extender) { $object = $extender($object, $this); } if ($this->isShared($abstract) && ! $needsContextualBuild) { $this->instances[$abstract] = $object; } if ($raiseEvents) { $this->fireResolvingCallbacks($abstract, $object); } if (! $needsContextualBuild) { $this->resolved[$abstract] = true; } array_pop($this->with); return $object; }',
+        ];
+        foreach ($recipes as $method => $source) {
+            if (! NativeMethod::matches(NativeMethod::read($container, $method), $source)) {
+                throw new LogicException('Unsupported graph resolver protocol: '.$method);
+            }
+        }
+        $binding = new ReflectionMethod($container, 'getClosure');
+        $application = 'Illuminate\\Foundation\\Application';
+        $applicationDefinition = [];
+        try {
+            foreach (['make' => 'public function make($abstract, array $parameters = []) { $this->loadDeferredProviderIfNeeded($abstract = $this->getAlias($abstract)); return parent::make($abstract, $parameters); }',
+                'resolve' => 'protected function resolve($abstract, $parameters = [], $raiseEvents = true) { $this->loadDeferredProviderIfNeeded($abstract = $this->getAlias($abstract)); return parent::resolve($abstract, $parameters, $raiseEvents); }',
+                'loadDeferredProviderIfNeeded' => 'protected function loadDeferredProviderIfNeeded($abstract) { if ($this->isDeferredService($abstract) && ! isset($this->instances[$abstract])) { $this->loadDeferredProvider($abstract); } }',
+                'isDeferredService' => 'public function isDeferredService($service) { return isset($this->deferredServices[$service]); }'] as $method => $source) {
+                if (! NativeMethod::matches(NativeMethod::read($application, $method), $source)) {
+                    throw new LogicException('Unsupported graph application protocol: '.$method);
+                }
+            }
+            $reflection = new ReflectionClass($application);
+            if (! StableClass::supports($reflection)) {
+                throw new LogicException('Graph application declarations must have stable ownership.');
+            }
+            $applicationDefinition = Definition::of($reflection, $root);
+            Metadata::useClass($reflection);
+        } catch (LogicException|\ReflectionException) {
+        }
+
+        return ['container' => Definition::of(new ReflectionClass($container), $root), 'application' => $applicationDefinition,
+            'binding' => ['file' => $binding->getFileName(), 'start' => $binding->getStartLine(), 'end' => $binding->getEndLine()],
+            'methods' => ['getAlias', 'getContextualConcrete', 'isBuildable', 'fireBeforeResolvingCallbacks', 'fireBeforeCallbackArray', 'fireResolvingCallbacks', 'fireAfterResolvingCallbacks', 'fireCallbackArray', 'getCallbacksForType'],
+            'properties' => ['aliases', 'contextual', 'globalBeforeResolvingCallbacks', 'beforeResolvingCallbacks', 'instances', 'with', 'resolved', 'buildStack', 'globalResolvingCallbacks', 'resolvingCallbacks', 'globalAfterResolvingCallbacks', 'afterResolvingCallbacks']];
+    }
+}

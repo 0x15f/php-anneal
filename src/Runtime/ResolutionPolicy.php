@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Anneal\Runtime;
 
+use Illuminate\Foundation\Application;
 use ReflectionClass;
 use ReflectionMethod;
 
@@ -15,7 +16,17 @@ final class ResolutionPolicy
         if (! DefinitionPlan::accepts('Illuminate\\Container\\Container', $expected['definition'])) {
             return false;
         }
+        if ($container instanceof Application
+            && ($expected['application_definition'] === [] || ! DefinitionPlan::accepts('Illuminate\\Foundation\\Application', $expected['application_definition']))) {
+            return false;
+        }
         $class = new ReflectionClass($container);
+        $resolver = $class->getMethod('resolve')->getDeclaringClass();
+        $parent = $resolver->getParentClass();
+        $owner = $container instanceof Application ? Application::class : 'Illuminate\\Container\\Container';
+        if ($parent === false || $parent->getMethod('resolve')->getDeclaringClass()->getName() !== $owner) {
+            return false;
+        }
         if ($class->hasMethod('__isset')) {
             return false;
         }

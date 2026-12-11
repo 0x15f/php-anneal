@@ -9,10 +9,15 @@ use Anneal\Configuration;
 use Anneal\Project;
 use Anneal\Runtime\Artifact;
 use Anneal\Support\Filesystem;
+use Illuminate\Container\Container;
 
 $smoke = in_array('--smoke', $argv, true);
 $resolution = in_array('--resolution', $argv, true);
-$trials = $smoke ? 1 : 4;
+$graphs = in_array('--graphs', $argv, true);
+if ($graphs && $resolution) {
+    throw new InvalidArgumentException('Benchmark graphs and resolution separately.');
+}
+$trials = $smoke ? 1 : ($graphs ? 5 : 4);
 $root = sys_get_temp_dir().'/anneal-application-benchmark-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
@@ -45,10 +50,23 @@ SOURCE);
     if ($resolution) {
         $passes[] = 'resolution';
     }
-    foreach (['guarded' => [], 'stock' => ['framework.stock-helpers'], 'immutable' => ['framework.stock-helpers', 'release.immutable']] as $mode => $intrinsics) {
-        $config = new Configuration($root, output: '.anneal-'.$mode, passes: $passes, intrinsics: $intrinsics);
+    if ($graphs) {
+        $passes[] = 'graphs';
+    }
+    $compiledModes = ['guarded' => [], 'stock' => ['framework.stock-helpers'], 'immutable' => ['framework.stock-helpers', 'release.immutable']];
+    if ($graphs) {
+        $compiledModes = ['constructors' => [], ...$compiledModes];
+    }
+    foreach ($compiledModes as $mode => $intrinsics) {
+        $modePasses = $mode === 'constructors' ? array_values(array_diff($passes, ['graphs'])) : $passes;
+        $config = new Configuration($root, output: '.anneal-'.$mode, passes: $modePasses, intrinsics: $intrinsics);
         Project::load($config, false);
-        (new Compiler)->run($config);
+        $metadata = null;
+        if ($graphs && $mode !== 'constructors') {
+            $metadata = new Container;
+            $metadata->bind('ApplicationBenchmark\\Port', 'ApplicationBenchmark\\Leaf');
+        }
+        (new Compiler)->run($config, application: $metadata);
         // The immutable mode must satisfy deployment verification before its small runtime header.
         Artifact::verify($root.'/.anneal-'.$mode);
     }
@@ -59,6 +77,7 @@ require __DIR__.'/vendor/autoload.php';
 $mode = $argv[1];
 $smoke = $argv[2] === 'smoke';
 $resolution = $argv[3] === 'resolution';
+$graphs = $argv[4] === 'graphs' && $mode !== 'constructors';
 $activationStart = hrtime(true);
 if ($mode !== 'native') { require __DIR__.'/.anneal-'.$mode.'/autoload.php'; }
 $activation = hrtime(true) - $activationStart;
@@ -97,6 +116,12 @@ if ($mode !== 'native') {
         $resolutionPolicies = (new ReflectionClass($app))->getStaticPropertyValue('__annealResolutionPolicies');
         if (($resolutionPolicies[$app::class] ?? null) !== true) { throw new RuntimeException('Specialized service resolution did not activate.'); }
     }
+    if ($graphs) {
+        $graphPolicies = (new ReflectionClass($app))->getStaticPropertyValue('__annealGraphPolicies');
+        $recipes = (new ReflectionClass(\Anneal\Runtime\BindingRecipe::class))->getStaticPropertyValue('recipes');
+        $binding = $app->getBindings()[\ApplicationBenchmark\Port::class]['concrete'];
+        if (($graphPolicies[$app::class] ?? null) !== true || ($recipes[$binding] ?? null) !== [\ApplicationBenchmark\Port::class, \ApplicationBenchmark\Leaf::class]) { throw new RuntimeException('Executable graph binding recipe did not activate.'); }
+    }
     $policy = (new ReflectionClass($app))->getStaticPropertyValue('__annealBuildCallbacks');
     $calls = (new ReflectionClass($app))->getStaticPropertyValue('__annealCallCallbacks');
     if (($policy[$app::class] ?? null) !== true || ($calls[$app::class] ?? null) !== true || (\Anneal\Generated\PipelinePlans::$accepted[\ApplicationBenchmark\Hop::class] ?? null) !== true || (\Anneal\Generated\BusPlans::$accepted[\ApplicationBenchmark\Job::class] ?? null) !== true) { throw new RuntimeException('Combined application plans did not activate.'); }
@@ -129,12 +154,12 @@ SOURCE);
     foreach (['opcache.enable_cli', 'opcache.jit', 'opcache.jit_buffer_size'] as $option) {
         $command = [...$command, '-d', $option.'='.ini_get($option)];
     }
-    $modes = ['native', 'guarded', 'stock', 'immutable'];
+    $modes = $graphs ? ['native', 'constructors', 'guarded', 'stock', 'immutable'] : ['native', 'guarded', 'stock', 'immutable'];
     $raw = [];
     for ($trial = 0; $trial < $trials; $trial++) {
         $order = [...array_slice($modes, $trial), ...array_slice($modes, 0, $trial)];
         foreach ($order as $mode) {
-            $process = proc_open([...$command, '-d', 'opcache.file_update_protection=0', $root.'/run.php', $mode, $smoke ? 'smoke' : 'measure', $resolution ? 'resolution' : 'constructors'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            $process = proc_open([...$command, '-d', 'opcache.file_update_protection=0', $root.'/run.php', $mode, $smoke ? 'smoke' : 'measure', $resolution ? 'resolution' : 'constructors', $graphs ? 'graphs' : 'constructors'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
             $output = stream_get_contents($pipes[1]);
             $error = stream_get_contents($pipes[2]);
             fclose($pipes[1]);
@@ -176,12 +201,12 @@ SOURCE);
         $results[$mode] = $summary;
     }
     if (in_array('--json', $argv, true)) {
-        echo json_encode(['smoke' => $smoke, 'resolution' => $resolution, 'trials' => $trials, 'results' => array_values($results), 'samples' => $raw], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n";
+        echo json_encode(['smoke' => $smoke, 'resolution' => $resolution, 'graphs' => $graphs, 'trials' => $trials, 'results' => array_values($results), 'samples' => $raw], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n";
     } elseif ($smoke) {
         echo "PASS: native/compiled HTTP response streams, active application DI and SDK plans, scoped reset and singleton identity.\n";
     } else {
         $runtime = $results['native'];
-        echo 'PHP '.$runtime['php'].'; OPcache '.($runtime['opcache'] ? 'on' : 'off').'; JIT '.($runtime['jit'] ? 'on' : 'off')."; fresh process per mode; 1,024 warmup + 1,800 timed requests; four counterbalanced trials (one short correctness trial with --smoke).\n";
+        echo 'PHP '.$runtime['php'].'; OPcache '.($runtime['opcache'] ? 'on' : 'off').'; JIT '.($runtime['jit'] ? 'on' : 'off').'; fresh process per mode; 1,024 warmup + 1,800 timed requests; '.$trials." counterbalanced trials (one short correctness trial with --smoke).\n";
         echo "Synthetic in-process HTTP kernel: validation, DI, middleware, events and jobs; no database/network. Verification excluded from timing.\n";
         printf("%-12s %9s %9s %9s %10s %10s %10s %10s\n", 'Mode', 'req/s', 'p50 us', 'p95 us', 'cold ms', 'PHP MiB', 'RSS MiB', 'cache MiB');
         foreach ($results as $mode => $result) {

@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 56;
+    public const FORMAT = 57;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -51,14 +51,32 @@ final class Compiler
         $metadata = $application === null ? ['classes' => [], 'registrations' => []] : ApplicationMetadata::capture($application);
         $classes = array_values(array_unique([...array_keys($index->classes), ...$config->classes, ...$metadata['classes']]));
         sort($classes);
-        $dependencyGraph = in_array('resolution', $config->passes, true)
+        $dependencyGraph = array_intersect(['resolution', 'graphs'], $config->passes) !== []
             ? (new DependencyGraph)->plan($classes, $metadata['registrations'], $config->root) : null;
         if (in_array('container', $config->passes, true)) {
             $container = new ContainerCompiler;
-            $generated['BuildsServices.php'] = $container->compile($classes, $config->root);
+            $constructorClasses = $classes;
+            if (in_array('graphs', $config->passes, true)) {
+                $constructorClasses = array_values(array_unique([...$classes, ...array_filter(array_column($dependencyGraph['nodes'], 'concrete'), 'is_string')]));
+                sort($constructorClasses);
+            }
+            $generated['BuildsServices.php'] = $container->compile($constructorClasses, $config->root);
             $diagnostics = [...$diagnostics, ...$container->diagnostics];
             $generated['Container.php'] = "<?php\n\nnamespace Anneal\\Generated;\n\nclass Container extends \\Illuminate\\Container\\Container\n{\n    use BuildsServices;\n}\n";
             $generated['Application.php'] = "<?php\n\nnamespace Anneal\\Generated;\n\nclass Application extends \\Illuminate\\Foundation\\Application\n{\n    use BuildsServices;\n}\n";
+        }
+        if (in_array('graphs', $config->passes, true)) {
+            if (! isset($generated['BuildsServices.php'])) {
+                throw new RuntimeException('The graphs pass requires the container pass.');
+            }
+            $graphs = new GraphCompiler;
+            $factories = $graphs->compile($generated['BuildsServices.php'], $dependencyGraph, $config->root, $stockHelpers);
+            $generated['BuildsServices.php'] = $factories['builds'];
+            $generated['GraphFactories.php'] = $factories['factories'];
+            foreach (['Container.php', 'Application.php'] as $file) {
+                $generated[$file] = str_replace('use BuildsServices;', 'use GraphFactories; use BuildsServices;', $generated[$file]);
+            }
+            $diagnostics = [...$diagnostics, ...$graphs->diagnostics];
         }
         if (in_array('methods', $config->passes, true)) {
             $methods = new MethodCompiler;
@@ -285,7 +303,7 @@ final class Compiler
         ] : null;
         $controllerDefinition = in_array('controllers', $config->passes, true)
             ? Definition::of(new \ReflectionClass('Illuminate\\Routing\\ControllerDispatcher'), $config->root) : [];
-        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('resolution', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true), $release, $origins, $sourcePlans, $controllerDefinition, $bodies['map'], $helperDefinitions !== [], $serializerPlans !== [], $frameworkOverlays['map'], $scoped);
+        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('resolution', $config->passes, true), in_array('graphs', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true), $release, $origins, $sourcePlans, $controllerDefinition, $bodies['map'], $helperDefinitions !== [], $serializerPlans !== [], $frameworkOverlays['map'], $scoped);
         $generated['.gitignore'] = "*\n";
         usort($diagnostics, static fn (Diagnostic $a, Diagnostic $b) => [$a->file, $a->line, $a->pass, $a->symbol] <=> [$b->file, $b->line, $b->pass, $b->symbol]);
         $inputs = array_map(static fn ($source) => hash('sha256', $source), $files);
@@ -348,7 +366,7 @@ final class Compiler
         return ['hashes' => $hashes, 'sources' => $sources];
     }
 
-    private function autoload(array $map, bool $container, bool $resolution, bool $methods, bool $controllers, ?array $release, array $origins, array $sourcePlans, array $controllerDefinition, array $bodyTraits, bool $helpers, bool $serializers, array $frameworkOverlays, bool $scopedSerializers): string
+    private function autoload(array $map, bool $container, bool $resolution, bool $graphs, bool $methods, bool $controllers, ?array $release, array $origins, array $sourcePlans, array $controllerDefinition, array $bodyTraits, bool $helpers, bool $serializers, array $frameworkOverlays, bool $scopedSerializers): string
     {
         return "<?php\n\n// Require before application classes are loaded. Runtime services remain dynamic.\n".
             ($release === null ? '\\Anneal\\Runtime\\Artifact::activate(__DIR__, autoloadFramework: '.($frameworkOverlays === [] ? 'true' : 'false').');'
@@ -369,6 +387,7 @@ final class Compiler
             'require_once __DIR__.\'/EloquentDispatch.php\';'."\n".
             'require_once __DIR__.\'/MacroDispatch.php\';'."\n".
             ($container ? 'require_once __DIR__.\'/BuildsServices.php\';'."\n" : '').
+            ($graphs ? 'require_once __DIR__.\'/GraphFactories.php\';'."\n" : '').
             ($resolution ? 'require_once __DIR__.\'/ResolvesServices.php\';'."\n" : '').
             ($methods ? 'require_once __DIR__.\'/CallsServices.php\';'."\n" : '').
             ($controllers ? 'if (! \\Anneal\\Runtime\\DefinitionPlan::accepts(\\Illuminate\\Routing\\ControllerDispatcher::class, '.var_export($controllerDefinition, true).')) {'."\n".

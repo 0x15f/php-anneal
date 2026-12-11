@@ -6,8 +6,11 @@ require dirname(__DIR__).'/vendor/autoload.php';
 
 use Anneal\Compiler\Compiler;
 use Anneal\Configuration;
+use Anneal\Generated\Application;
+use Anneal\Generated\ResolutionDefinition;
 use Anneal\Support\Filesystem;
 use Illuminate\Container\Container;
+use Illuminate\Support\ServiceProvider;
 
 interface ResolutionPort {}
 class ResolutionLeaf implements ResolutionPort
@@ -22,6 +25,35 @@ class ResolutionLeaf implements ResolutionPort
     }
 }
 class ResolutionOther implements ResolutionPort {}
+class ResolutionDeferredLeaf implements ResolutionPort {}
+class ResolutionGetProvider extends ServiceProvider
+{
+    public function register()
+    {
+        $this->app->bind('resolution.deferred', static fn () => new ResolutionOther);
+    }
+}
+class ResolutionConcreteProvider extends ServiceProvider
+{
+    public function register()
+    {
+        $this->app->bind(ResolutionDeferredLeaf::class, ResolutionOther::class);
+    }
+}
+trait ResolutionDeferredAudit
+{
+    public array $deferredCalls = [];
+
+    protected function loadDeferredProviderIfNeeded($abstract)
+    {
+        $this->deferredCalls[] = $abstract;
+        parent::loadDeferredProviderIfNeeded($abstract);
+    }
+}
+class ResolutionNativeApplication extends Illuminate\Foundation\Application
+{
+    use ResolutionDeferredAudit;
+}
 class ResolutionRoot
 {
     public function __construct(public ResolutionPort $port) {}
@@ -114,6 +146,41 @@ try {
         $policies = (new ReflectionClass(Anneal\Generated\Container::class))->getStaticPropertyValue('__annealResolutionPolicies');
         if ($custom->lookups === 0 || ($policies[ResolutionCustom::class] ?? null) !== false) {
             throw new RuntimeException('Custom lookup override bypassed native resolution.');
+        }
+    }
+    eval('class ResolutionCompiledApplication extends \\Anneal\\Generated\\Application { use \\ResolutionDeferredAudit; }');
+    $applications = [];
+    foreach ([new ResolutionNativeApplication($root), new ResolutionCompiledApplication($root)] as $app) {
+        $app->setDeferredServices(['resolution.deferred' => ResolutionGetProvider::class,
+            ResolutionDeferredLeaf::class => ResolutionConcreteProvider::class]);
+        $app->deferredCalls = [];
+        $first = $app->get('resolution.deferred');
+        $second = $app->make('resolution.deferred');
+        $app->bind(ResolutionPort::class, ResolutionDeferredLeaf::class);
+        $third = $app->make(ResolutionRoot::class);
+        $applications[] = [[get_class($first), get_class($second), get_class($third->port)], $app->deferredCalls];
+    }
+    if ($applications[0] !== $applications[1]
+        || $applications[0][0] !== [ResolutionOther::class, ResolutionOther::class, ResolutionOther::class]
+        || ! in_array(ResolutionDeferredLeaf::class, $applications[0][1], true)) {
+        throw new RuntimeException('Application deferred-provider stages or virtual hook ordering changed.');
+    }
+    if ($compiled !== [] && ResolutionDefinition::POLICY['application_definition'] !== []) {
+        $policies = (new ReflectionClass(Application::class))->getStaticPropertyValue('__annealResolutionPolicies');
+        if (($policies[ResolutionCompiledApplication::class] ?? null) !== true) {
+            throw new RuntimeException('Deferred-provider test did not activate the generated application resolver.');
+        }
+    }
+    if ($compiled !== []) {
+        eval('class ResolutionParent extends \\Illuminate\\Foundation\\Application { public int $calls = 0; protected function resolve($abstract, $parameters = [], $raiseEvents = true) { $this->calls++; return parent::resolve($abstract, $parameters, $raiseEvents); } }');
+        eval('class ResolutionIntegrated extends \\ResolutionParent { use \\Anneal\\Generated\\ResolvesServices; }');
+        $parent = new ResolutionParent($root);
+        $integrated = new ResolutionIntegrated($root);
+        $parent->make(ResolutionOther::class);
+        $integrated->make(ResolutionOther::class);
+        $policies = (new ReflectionClass($integrated))->getStaticPropertyValue('__annealResolutionPolicies');
+        if ($parent->calls !== $integrated->calls || ($policies[ResolutionIntegrated::class] ?? null) !== false) {
+            throw new RuntimeException('Integration replaced a custom parent resolution stage.');
         }
     }
     echo "Resolver live callbacks, bindings, scopes, aliases, failures and override fallback passed.\n";

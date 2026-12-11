@@ -7,6 +7,7 @@ namespace Anneal\Compiler;
 use Anneal\Diagnostic;
 use Anneal\Source\Definition;
 use Anneal\Source\Metadata;
+use Anneal\Source\StableClass;
 use LogicException;
 use PhpParser\Node;
 use PhpParser\NodeTraverser;
@@ -62,6 +63,9 @@ SOURCE,
             'getCallbacksForType' => 'protected function getCallbacksForType($abstract, $object, array $callbacksPerType) { $results = []; foreach ($callbacksPerType as $type => $callbacks) { if ($type === $abstract || $object instanceof $type) { $results = array_merge($results, $callbacks); } } return $results; }',
         ];
         try {
+            if (! StableClass::supports(new ReflectionClass($class))) {
+                throw new LogicException('Resolver declarations must have stable ownership.');
+            }
             $methods = [];
             foreach ($recipes as $name => $recipe) {
                 $method = NativeMethod::read($class, $name);
@@ -163,8 +167,28 @@ SOURCE,
         }
         $definition = Definition::of(new ReflectionClass($class), $root);
         $policy = ['definition' => $definition, 'methods' => array_values(array_diff(array_keys($methods), ['resolve'])), 'properties' => $properties];
+        // Foundation adds a deferred-service layer even when resolution enters through
+        // Container::get() or a normalized binding closure instead of Application::make().
+        $application = 'Illuminate\\Foundation\\Application';
+        $policy['application_definition'] = [];
+        try {
+            if (NativeMethod::matches(NativeMethod::read($application, 'resolve'), 'protected function resolve($abstract, $parameters = [], $raiseEvents = true) { $this->loadDeferredProviderIfNeeded($abstract = $this->getAlias($abstract)); return parent::resolve($abstract, $parameters, $raiseEvents); }')) {
+                $reflection = new ReflectionClass($application);
+                if (! StableClass::supports($reflection)) {
+                    throw new LogicException('Application resolver declarations must have stable ownership.');
+                }
+                $policy['application_definition'] = Definition::of($reflection, $root);
+                Metadata::useClass($reflection);
+            }
+        } catch (\ReflectionException|LogicException) {
+            // A container-only installation can still use the stock container stages.
+        }
+        if ($policy['application_definition'] === []) {
+            $this->diagnostics[] = new Diagnostic('resolution', 'fallback', $application.'::resolve', 'The installed application resolver layer is not proven; application instances retain native resolution.');
+        }
         $guard = GeneratedSyntax::method('public function guard() { if (! \\is_string($abstract) || ! (self::$__annealResolutionPolicies[$this::class] ??= \\Anneal\\Runtime\\ResolutionPolicy::accepts($this, ResolutionDefinition::POLICY))) { return parent::resolve($abstract, $parameters, $raiseEvents); } }')->stmts;
-        $resolve->stmts = [...$guard, ...$resolve->stmts];
+        $deferred = GeneratedSyntax::method('public function deferred() { if ($this instanceof \\Illuminate\\Foundation\\Application) { $this->loadDeferredProviderIfNeeded($abstract = $this->getAlias($abstract)); } }')->stmts;
+        $resolve->stmts = [...$guard, ...$deferred, ...$resolve->stmts];
         Metadata::useClass(new ReflectionClass($class));
         $this->diagnostics[] = new Diagnostic('resolution', 'compiled', 'resolve', 'Installed resolution stages specialized in one frame; current aliases, bindings, contextual values, instances, extenders and callbacks remain live.');
 

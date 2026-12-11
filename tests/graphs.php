@@ -1,0 +1,263 @@
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__).'/vendor/autoload.php';
+
+use Anneal\Compiler\Compiler;
+use Anneal\Configuration;
+use Anneal\Generated\GraphDefinition;
+use Anneal\Support\Filesystem;
+use Illuminate\Container\Container;
+use Illuminate\Foundation\Application;
+
+interface FactoryPort {}
+interface FactoryThrowPort {}
+class FactoryThrowingPort implements FactoryThrowPort
+{
+    public function __construct()
+    {
+        throw new RuntimeException('binding-failure');
+    }
+}
+class FactoryThrowEntry
+{
+    public function __construct(public FactoryThrowPort $port) {}
+}
+class FactoryTrace
+{
+    public static Container $container;
+
+    public static array $events = [];
+
+    public static ?Closure $mutate = null;
+
+    public static array $nativeCalls = [];
+
+    public static function record(string $name): void
+    {
+        $stack = (new ReflectionProperty(Container::class, 'buildStack'))->getValue(self::$container);
+        $with = (new ReflectionProperty(Container::class, 'with'))->getValue(self::$container);
+        self::$events[] = [$name, array_map(static fn ($entry) => is_int($entry) ? 'binding' : $entry, $stack), $with];
+        if ($name === 'leaf' && self::$nativeCalls === []) {
+            self::$nativeCalls = array_values(array_filter(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), static fn ($frame) => in_array($frame['function'], ['make', 'resolve', 'build'], true)));
+        }
+    }
+}
+class FactoryLeaf implements FactoryPort
+{
+    public function __construct()
+    {
+        FactoryTrace::record('leaf');
+        if (($mutate = FactoryTrace::$mutate) !== null) {
+            FactoryTrace::$mutate = null;
+            $mutate(FactoryTrace::$container);
+        }
+    }
+}
+class FactoryOther implements FactoryPort
+{
+    public function __construct()
+    {
+        FactoryTrace::record('other');
+    }
+}
+class FactoryBranch
+{
+    public function __construct(public FactoryPort $port)
+    {
+        FactoryTrace::record('branch');
+    }
+}
+class FactoryRoot
+{
+    public function __construct(public FactoryPort $port, public FactoryBranch $branch)
+    {
+        FactoryTrace::record('root');
+    }
+}
+class FactoryEntry
+{
+    public function __construct(public FactoryRoot $graph) {}
+}
+trait FactoryMakeAudit
+{
+    public array $calls = [];
+
+    public function make($abstract, array $parameters = [])
+    {
+        $this->calls[] = $abstract;
+
+        return parent::make($abstract, $parameters);
+    }
+}
+class FactoryFailure
+{
+    public function __construct(public FactoryPort $port)
+    {
+        throw new RuntimeException('factory-failure');
+    }
+}
+class FactoryEphemeral implements FactoryPort
+{
+    public function __destruct()
+    {
+        FactoryTrace::record('destruct');
+    }
+}
+class FactoryFailureEntry
+{
+    public function __construct(public FactoryFailure $failure) {}
+}
+class FactoryNativeAudit extends Container
+{
+    use FactoryMakeAudit;
+}
+
+$root = sys_get_temp_dir().'/anneal-graphs-'.bin2hex(random_bytes(6));
+mkdir($root, 0700);
+mkdir($root.'/app');
+try {
+    $metadata = new Container;
+    $metadata->bind(FactoryPort::class, FactoryLeaf::class);
+    $metadata->bind(FactoryThrowPort::class, FactoryThrowingPort::class);
+    $manifest = (new Compiler)->run(new Configuration($root, classes: [FactoryEntry::class, FactoryRoot::class, FactoryBranch::class, FactoryLeaf::class, FactoryOther::class, FactoryFailure::class, FactoryFailureEntry::class, FactoryThrowingPort::class, FactoryThrowEntry::class], passes: ['container', 'graphs'], intrinsics: in_array('--stock-helpers', $argv, true) ? ['framework.stock-helpers'] : []), application: $metadata);
+    require $root.'/.anneal/autoload.php';
+    eval('class FactoryManualApplication extends \\Illuminate\\Foundation\\Application { use \\Anneal\\Generated\\BuildsServices, \\Anneal\\Generated\\GraphFactories; }');
+    $compiled = array_filter($manifest['diagnostics'], static fn ($diagnostic) => $diagnostic->pass === 'graphs' && $diagnostic->status === 'compiled');
+    $rows = [];
+    $nativeCalls = [];
+    foreach ([new Container, new Anneal\Generated\Container, new Application($root), new Anneal\Generated\Application($root), new Application($root), new FactoryManualApplication($root)] as $app) {
+        FactoryTrace::$container = $app;
+        FactoryTrace::$events = [];
+        FactoryTrace::$nativeCalls = [];
+        $app->bind(FactoryPort::class, FactoryLeaf::class);
+        $binding = $app->getBindings()[FactoryPort::class]['concrete'];
+        $weakBinding = WeakReference::create($binding);
+        unset($binding);
+        $objects = [];
+        $take = static function () use ($app, &$objects): void {
+            $graph = $app->make(FactoryEntry::class)->graph;
+            $objects[] = [get_class($graph->port), get_class($graph->branch->port), $graph->port === $graph->branch->port];
+        };
+        $take();
+        $nativeCalls[] = count(FactoryTrace::$nativeCalls);
+        $app->singleton(FactoryPort::class, FactoryLeaf::class);
+        if ($weakBinding->get() !== null) {
+            throw new RuntimeException('A replaced binding closure was retained by graph metadata.');
+        }
+        $take();
+        $app->forgetInstance(FactoryPort::class);
+        $app->scoped(FactoryPort::class, FactoryLeaf::class);
+        $take();
+        $app->forgetScopedInstances();
+        $take();
+        $app->bind(FactoryPort::class, FactoryLeaf::class);
+        FactoryTrace::$mutate = static function ($container) {
+            $container->bind(FactoryPort::class, FactoryOther::class);
+            $container->afterResolving(FactoryPort::class, static function ($port) {
+                FactoryTrace::record('after:'.get_class($port));
+            });
+        };
+        $take();
+        $app->when(FactoryRoot::class)->needs(FactoryPort::class)->give(FactoryLeaf::class);
+        $take();
+        $app->beforeResolving(static function ($abstract) {
+            FactoryTrace::record('before:'.$abstract);
+        });
+        $take();
+        $rows[] = [$objects, FactoryTrace::$events];
+    }
+    if ($rows[0] !== $rows[1] || $rows[2] !== $rows[3] || $rows[4] !== $rows[5]) {
+        throw new RuntimeException('Graph factories changed construction, binding frames, live mutations or lifetimes: '.json_encode($rows));
+    }
+    if ($rows[0][0][0] !== [FactoryLeaf::class, FactoryLeaf::class, false]
+        || $rows[0][0][1] !== [FactoryLeaf::class, FactoryLeaf::class, true]
+        || $rows[0][0][4] !== [FactoryLeaf::class, FactoryOther::class, false]) {
+        throw new RuntimeException('Graph fixture did not exercise transient/shared services and mid-graph mutation.');
+    }
+    if ($compiled !== []) {
+        $applicationCompiled = GraphDefinition::POLICY['application'] !== [];
+        if ($nativeCalls[1] >= $nativeCalls[0] || ($applicationCompiled && ($nativeCalls[3] >= $nativeCalls[2] || $nativeCalls[5] >= $nativeCalls[4]))) {
+            throw new RuntimeException('Graph factories did not eliminate nested make/resolve/build frames.');
+        }
+        foreach ([Anneal\Generated\Container::class, Anneal\Generated\Application::class, FactoryManualApplication::class] as $class) {
+            $policies = (new ReflectionClass($class))->getStaticPropertyValue('__annealGraphPolicies');
+            $expected = $class === Anneal\Generated\Container::class || $applicationCompiled;
+            if (($policies[$class] ?? null) !== $expected) {
+                throw new RuntimeException('Executable graph factory policy did not activate: '.$class);
+            }
+        }
+    }
+    eval('class FactoryCompiledAudit extends \\Anneal\\Generated\\Container { use \\FactoryMakeAudit; }');
+    $audits = [];
+    foreach ([new FactoryNativeAudit, new FactoryCompiledAudit] as $app) {
+        FactoryTrace::$container = $app;
+        $app->bind(FactoryPort::class, static fn () => new FactoryOther);
+        $app->make(FactoryEntry::class);
+        $audits[] = $app->calls;
+    }
+    if ($audits[0] !== $audits[1]) {
+        throw new RuntimeException('Graph factory bypassed a custom make override or opaque factory.');
+    }
+    $boundaries = [];
+    foreach ([new Container, new Anneal\Generated\Container] as $app) {
+        FactoryTrace::$container = $app;
+        FactoryTrace::$events = [];
+        $app->bind(FactoryPort::class, static fn () => new FactoryOther);
+        $first = $app->make(FactoryEntry::class)->graph;
+        $provided = new FactoryOther;
+        $app->instance(FactoryPort::class, $provided);
+        $second = $app->make(FactoryEntry::class)->graph;
+        $app->bind(FactoryPort::class, FactoryEphemeral::class);
+        try {
+            $app->make(FactoryFailureEntry::class);
+            throw new LogicException('Expected graph construction failure.');
+        } catch (RuntimeException $error) {
+            if ($error->getMessage() !== 'factory-failure') {
+                throw $error;
+            }
+        }
+        unset($error);
+        $boundaries[] = [get_class($first->port), $second->port === $provided, $second->branch->port === $provided,
+            FactoryTrace::$events, (new ReflectionProperty(Container::class, 'with'))->getValue($app),
+            (new ReflectionProperty(Container::class, 'buildStack'))->getValue($app)];
+    }
+    if ($boundaries[0] !== $boundaries[1]) {
+        throw new RuntimeException('Opaque factory, provided instance or graph failure cleanup changed: '.json_encode($boundaries));
+    }
+    if (! in_array('destruct', array_column($boundaries[0][3], 0), true)) {
+        throw new RuntimeException('Graph failure test did not exercise argument destruction.');
+    }
+    $retention = [];
+    FactoryTrace::$container = new Container;
+    foreach ([Container::class, Anneal\Generated\Container::class] as $class) {
+        $app = new $class;
+        $owner = new Container;
+        $owner->bind(FactoryThrowPort::class, FactoryThrowingPort::class);
+        $closure = $owner->getBindings()[FactoryThrowPort::class]['concrete'];
+        $app->bind(FactoryThrowPort::class, $closure);
+        $weak = [WeakReference::create($app), WeakReference::create($owner), WeakReference::create($closure)];
+        try {
+            $app->make(FactoryThrowEntry::class);
+            throw new LogicException('Expected binding construction failure.');
+        } catch (RuntimeException $error) {
+            if ($error->getMessage() !== 'binding-failure') {
+                throw $error;
+            }
+        }
+        unset($app, $owner, $closure);
+        gc_collect_cycles();
+        $before = array_map(static fn ($reference) => $reference->get() !== null, $weak);
+        unset($error);
+        gc_collect_cycles();
+        $retention[] = [$before, array_map(static fn ($reference) => $reference->get() !== null, $weak)];
+    }
+    if ($retention[0] !== $retention[1] || $retention[1][1] !== [false, false, false]) {
+        throw new RuntimeException('Binding factory exception argument retention or weak-cache release changed: '.json_encode($retention));
+    }
+    echo "Executable graph factories preserve native construction frames, transients, shared/scoped lifetimes, rebinding and contextual mutations.\n";
+} finally {
+    FactoryTrace::$mutate = null;
+    Filesystem::remove($root);
+}

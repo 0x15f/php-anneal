@@ -8,3 +8,4 @@
 - Add synthetic compatibility tests and repeatable DI benchmarks.
 - Add resolution profiling, atomic artifact publication, guarded native-model casts and optional plain scalar DTO serialization.
 - Compile variadic and reference constructor/method arguments with Laravel-compatible contextual lookup, array packing and caller-reference boundaries.
+- Verify production-only distribution and symlinked Composer installs; use Composer proxy autoload paths and exclude all default generated build artifacts from archives.

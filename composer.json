@@ -25,6 +25,7 @@
     "bin": ["bin/anneal"],
     "scripts": {
         "test": ["@php tests/run.php", "@php tests/cli.php", "@php tests/dispatch.php", "@php tests/methods.php", "@php tests/parameters.php", "@php tests/defaults.php", "@php tests/profiling.php", "@php tests/http.php", "@php tests/queue.php", "@php tests/models.php", "@php tests/serializers.php", "@php tests/macros.php", "@php tests/bootstrap.php"],
+        "test:distribution": "@php tests/distribution.php",
         "lint": "find src tests benchmarks -name '*.php' -print0 | xargs -0 -n1 php -l",
         "benchmark": ["@php benchmarks/run.php", "@php benchmarks/dispatch.php", "@php benchmarks/methods.php"],
         "analyse": "phpstan analyse --no-progress --memory-limit=512M",
@@ -37,5 +38,5 @@
         "issues": "https://github.com/0x15f/php-anneal/issues",
         "source": "https://github.com/0x15f/php-anneal"
     },
-    "archive": {"exclude": ["/vendor", "/tests", "/benchmarks", "/.github", "/composer.lock", "/build", "/.anneal", "/.cache"]}
+    "archive": {"exclude": ["/vendor", "/tests", "/benchmarks", "/.github", "/composer.lock", "/build", "/.anneal*", "/.cache"]}
 }

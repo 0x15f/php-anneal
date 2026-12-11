@@ -10,7 +10,17 @@ Anneal is a PHP CLI that inspects an application, generates constructor and meth
 
 PHP 8.3+. Laravel integration targets Laravel 12 and 13. Local compatibility checks have run on PHP 8.4 with Laravel 12.77 and 13.46; the configured CI matrix covers PHP 8.3–8.5 with both Laravel versions.
 
-The source is public; there is no tagged Packagist release yet. For development:
+The source is public; there is no tagged Packagist release yet. To install the development version into an existing application:
+
+```sh
+composer config repositories.anneal vcs https://github.com/0x15f/php-anneal
+composer require 0x15f/anneal:dev-main
+vendor/bin/anneal help
+```
+
+Keep Anneal in production dependencies: generated bootstraps use its runtime artifact loader. The development branch can change; commit your application's Composer lock file and rebuild generated code when upgrading.
+
+To work on the compiler itself:
 
 ```sh
 git clone https://github.com/0x15f/php-anneal.git
@@ -180,8 +190,11 @@ composer install
 composer validate --strict
 composer lint
 composer test
+composer test:distribution
 ```
 
 Tests use independently written synthetic applications and public Laravel APIs. They do not contain private application snapshots, production traces, credentials or company-specific fixtures. See [architecture](docs/architecture.md), [contributing](CONTRIBUTING.md) and [security](SECURITY.md).
 
 MIT, copyright Jake Casto.
+
+The separate distribution check requires Composer and the PHP zip extension. It archives the package, installs only production dependencies in temporary consumers, and exercises both distribution and symlinked path repositories. It does not use your global Composer configuration.

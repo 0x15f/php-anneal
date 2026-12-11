@@ -16,8 +16,10 @@ jobs:
         with:
           php-version: ${{ matrix.php }}
           tools: composer:v2
+          extensions: zip
           coverage: none
       - run: composer validate --strict
       - run: composer update --with='laravel/framework:^${{ matrix.laravel }}.0' --no-interaction --prefer-dist
       - run: composer verify
+      - run: composer test:distribution
       - run: php -d opcache.enable_cli=1 tests/dispatch.php

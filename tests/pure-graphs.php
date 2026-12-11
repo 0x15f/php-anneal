@@ -20,6 +20,14 @@ interface Port {}
 class Other implements Port {}
 class Branch { public function __construct(public Port $leaf) {} }
 class Root { public function __construct(public Port $leaf, public Branch $branch) {} }
+class AssignedBranch { public Port $leaf; public function __construct(Port $leaf) { $this->leaf = $leaf; } }
+class AssignedRoot { public Port $leaf; public AssignedBranch $branch; public function __construct(Port $leaf, AssignedBranch $branch) { $this->branch = $branch; $this->leaf = $leaf; } }
+class UntypedRoot { public $leaf = null; public function __construct(Port $leaf) { $this->leaf = $leaf; } }
+class ReadonlyRoot { public readonly Port $leaf; public function __construct(Port $leaf) { $this->leaf = $leaf; } }
+class MixedRoot { public Port $other; public function __construct(public Port $leaf, Port $other) { $this->other = $other; } }
+class DeferredDefaultRoot { public $flag = UndeclaredDefaults::VALUE; public function __construct(public Port $leaf) {} }
+class ComputedRoot { public Port $leaf; public function __construct(Port $leaf) { $this->leaf = (static fn ($value) => $value)($leaf); } }
+class NarrowRoot { public Leaf $leaf; public function __construct(Port $leaf) { $this->leaf = $leaf; } }
 class ParentRoot { public function __construct(public Root $root) { $GLOBALS['parentState'] = (new \ReflectionProperty(\Illuminate\Container\Container::class, 'buildStack'))->getValue($GLOBALS['coldContainer']->get()); } }
 class Impure { public function __construct(public Port $leaf) { $GLOBALS['impure'] = true; } }
 class Lost { public function __construct(Port $leaf) {} }
@@ -43,7 +51,21 @@ SOURCE);
     Project::load($configuration, false);
     $metadata = new Container;
     $metadata->bind('PureFixture\\Port', 'PureFixture\\Leaf');
-    $manifest = (new Compiler)->run($configuration, application: $metadata);
+    $defaultLoads = [];
+    $defaultLoader = static function ($class) use (&$defaultLoads) {
+        if ($class === 'PureFixture\\UndeclaredDefaults') {
+            $defaultLoads[] = $class;
+        }
+    };
+    spl_autoload_register($defaultLoader);
+    try {
+        $manifest = (new Compiler)->run($configuration, application: $metadata);
+    } finally {
+        spl_autoload_unregister($defaultLoader);
+    }
+    if ($defaultLoads !== []) {
+        throw new RuntimeException('Constructor planning evaluated a property default.');
+    }
     Filesystem::write($root.'/run.php', <<<'SOURCE'
 <?php
 require $argv[1];
@@ -73,7 +95,7 @@ if ($compiled) {
     if (! method_exists($c, $name) || ! (new ReflectionMethod($c, $name))->invoke($c) instanceof PureFixture\Root) {
         throw new RuntimeException('Warm pure graph did not activate.');
     }
-    foreach ([PureFixture\Impure::class, PureFixture\Lost::class, PureFixture\ConstantRoot::class, PureFixture\DefaultRoot::class, PureFixture\TickRoot::class] as $unsupported) {
+    foreach ([PureFixture\Impure::class, PureFixture\Lost::class, PureFixture\ConstantRoot::class, PureFixture\DefaultRoot::class, PureFixture\TickRoot::class, PureFixture\ComputedRoot::class, PureFixture\NarrowRoot::class, PureFixture\DeferredDefaultRoot::class] as $unsupported) {
         if (method_exists($c, '__annealPure_'.substr(hash('sha256', $unsupported), 0, 20))) {
             throw new RuntimeException('Application behavior or default initialization was flattened.');
         }
@@ -146,6 +168,16 @@ foreach (['buildStack', 'with'] as $property) {
     $pointers[$property] = [key($value), $value];
 }
 $rows[] = $pointers;
+$reset();
+foreach ([PureFixture\AssignedRoot::class, PureFixture\UntypedRoot::class, PureFixture\ReadonlyRoot::class, PureFixture\MixedRoot::class] as $assignedType) {
+    $c->make($assignedType); $assigned = $c->make($assignedType);
+    $assignedName = '__annealPure_'.substr(hash('sha256', $assignedType), 0, 20);
+    if ($compiled && ! (new ReflectionMethod($c, $assignedName))->invoke($c) instanceof $assignedType) {
+        throw new RuntimeException('Assignment-only constructor graph did not activate.');
+    }
+    $state = (new ReflectionProperty(Illuminate\Container\Container::class, 'resolved'))->getValue($c);
+    $rows[] = [$assigned->leaf::class, isset($assigned->branch) ? $assigned->branch->leaf::class : null, $state];
+}
 $reset();
 $weak = WeakReference::create($c);
 $c = null; gc_collect_cycles();

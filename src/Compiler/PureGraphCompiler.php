@@ -68,10 +68,8 @@ final class PureGraphCompiler
                 }
             }
         }
-        foreach ($class->getProperties() as $property) {
-            if (! $property->isPromoted() || (method_exists($property, 'getHooks') && $property->getHooks() !== [])) {
-                throw new \LogicException('Property hooks are dynamic.');
-            }
+        if (! PureConstructor::supports($class)) {
+            throw new \LogicException('Constructor initialization is not storage-only.');
         }
         if ($abstract !== $class->getName()) {
             $contract = new ReflectionClass($abstract);
@@ -86,13 +84,9 @@ final class PureGraphCompiler
         $classes[$class->getName()] = true;
         $arguments = [];
         if (($constructor = $class->getConstructor()) !== null) {
-            $method = NativeMethod::read($class->getName(), '__construct');
-            if ($constructor->getAttributes() !== [] || array_filter($method->stmts ?? [], static fn ($statement) => ! $statement instanceof Node\Stmt\Nop) !== []) {
-                throw new \LogicException('Constructor body is not empty.');
-            }
             foreach ($constructor->getParameters() as $parameter) {
                 $type = $parameter->getType();
-                if (! $parameter->isPromoted() || $parameter->getAttributes() !== [] || $parameter->isPassedByReference() || $parameter->isVariadic()
+                if ($parameter->getAttributes() !== [] || $parameter->isPassedByReference() || $parameter->isVariadic()
                     || $parameter->isDefaultValueAvailable() || ! $type instanceof ReflectionNamedType || $type->isBuiltin() || $type->allowsNull()) {
                     throw new \LogicException('Dynamic constructor parameter.');
                 }

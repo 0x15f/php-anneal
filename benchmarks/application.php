@@ -13,7 +13,8 @@ use Illuminate\Container\Container;
 
 $smoke = in_array('--smoke', $argv, true);
 $resolution = in_array('--resolution', $argv, true);
-$pure = in_array('--pure-graphs', $argv, true);
+$assignments = in_array('--assignment-graphs', $argv, true);
+$pure = $assignments || in_array('--pure-graphs', $argv, true);
 $stages = $pure || in_array('--graph-stages', $argv, true);
 $graphs = $stages || in_array('--graphs', $argv, true);
 if ($graphs && $resolution) {
@@ -28,7 +29,7 @@ try {
     mkdir($root.'/storage/framework/views', 0700, true);
     mkdir($root.'/storage/logs', 0700, true);
     Filesystem::write($root.'/composer.json', '{"name":"demo/application"}');
-    Filesystem::write($root.'/app/Workload.php', <<<'SOURCE'
+    $workload = <<<'SOURCE'
 <?php
 namespace ApplicationBenchmark;
 interface Port { public function value(): int; }
@@ -47,7 +48,12 @@ class Endpoint extends \Illuminate\Routing\Controller {
         return ['name' => $request->validated('name'), 'counts' => array_column($request->validated('items'), 'count'), 'graph' => $graph->value(), 'scope' => $scope->value, 'hops' => $request->attributes->get('hops'), 'job' => $bus->dispatchNow(new Job($scope->value)), 'event' => $events->dispatch(new Payload($scope->value))];
     }
 }
-SOURCE);
+SOURCE;
+    if ($assignments) {
+        $workload = str_replace('public function __construct(public Port $leaf) {}', 'public Port $leaf; public function __construct(Port $leaf) { $this->leaf = $leaf; }', $workload);
+        $workload = str_replace('public function __construct(public Port $leaf, public Branch $branch) {}', 'public Port $leaf; public Branch $branch; public function __construct(Port $leaf, Branch $branch) { $this->leaf = $leaf; $this->branch = $branch; }', $workload);
+    }
+    Filesystem::write($root.'/app/Workload.php', $workload);
     Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if (str_starts_with($class, \'ApplicationBenchmark\\\\\')) { require_once __DIR__.\'/../app/Workload.php\'; } });');
     $passes = ['container', 'methods', 'controllers', 'routes', 'pipelines', 'events', 'jobs', 'validators'];
     if ($resolution) {
@@ -142,6 +148,7 @@ if ($mode !== 'native') {
             foreach (['globalBeforeResolvingCallbacks', 'beforeResolvingCallbacks', 'globalResolvingCallbacks', 'resolvingCallbacks', 'globalAfterResolvingCallbacks', 'afterResolvingCallbacks'] as $property) {
                 $pureCallbacks[$property] = array_keys((new ReflectionProperty($app, $property))->getValue($app));
             }
+            throw new RuntimeException('Reference pure graph did not activate: '.json_encode($pureCallbacks));
         }
     }
     $policy = (new ReflectionClass($app))->getStaticPropertyValue('__annealBuildCallbacks');
@@ -229,7 +236,7 @@ SOURCE);
         $results[$mode] = $summary;
     }
     if (in_array('--json', $argv, true)) {
-        echo json_encode(['smoke' => $smoke, 'resolution' => $resolution, 'graphs' => $graphs, 'trials' => $trials, 'results' => array_values($results), 'samples' => $raw], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n";
+        echo json_encode(['smoke' => $smoke, 'assignment_graphs' => $assignments, 'resolution' => $resolution, 'graphs' => $graphs, 'trials' => $trials, 'results' => array_values($results), 'samples' => $raw], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n";
     } elseif ($smoke) {
         echo "PASS: native/compiled HTTP response streams, active application DI and SDK plans, scoped reset and singleton identity.\n";
     } else {

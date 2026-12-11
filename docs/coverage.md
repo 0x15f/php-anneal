@@ -21,6 +21,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Diagnostic inventory for helper calls, instance calls, properties, macros, serializers and magic definitions.
 - Synchronous resolution profiling with separate boot/workload phases and nested, singleton-hit and failure accounting.
 - Locked, staged artifact publication; source, framework, Composer and artifact fingerprints.
+- Explicit immutable-release activation with deployment-time verification and a small runtime compatibility header.
 
 ## Next compiler work
 

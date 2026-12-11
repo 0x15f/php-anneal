@@ -21,7 +21,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 3;
+    public const FORMAT = 4;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -29,6 +29,10 @@ final class Compiler
         $files = Filesystem::files($config->root, $config->sources, $config->output);
         $index = new Index($files);
         $diagnostics = [];
+        if (in_array('release.immutable', $config->intrinsics, true)) {
+            $diagnostics[] = new Diagnostic('release', 'compiled', 'release.immutable',
+                'Explicit immutable filesystem contract: verify at deployment; generated activation skips file fingerprint scans.');
+        }
         $generated = [];
         $metadata = $application === null ? ['classes' => [], 'registrations' => []] : ApplicationMetadata::capture($application);
         $classes = array_values(array_unique([...array_keys($index->classes), ...$config->classes, ...$metadata['classes']]));
@@ -146,7 +150,13 @@ final class Compiler
             $map[$class] = 'source/'.$location['file'];
         }
         ksort($map);
-        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true));
+        $release = in_array('release.immutable', $config->intrinsics, true) ? [
+            'compiler' => self::VERSION, 'format' => self::FORMAT, 'php' => PHP_VERSION,
+            'location' => hash('sha256', $config->root),
+            'project_depth' => count(array_filter(explode('/', trim($config->output, '/')))),
+            'intrinsics' => ['release.immutable'],
+        ] : null;
+        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true), $release);
         $generated['.gitignore'] = "*\n";
         usort($diagnostics, static fn (Diagnostic $a, Diagnostic $b) => [$a->file, $a->line, $a->pass, $a->symbol] <=> [$b->file, $b->line, $b->pass, $b->symbol]);
         $inputs = array_map(static fn ($source) => hash('sha256', $source), $files);
@@ -203,10 +213,11 @@ final class Compiler
         return $hashes;
     }
 
-    private function autoload(array $map, bool $container, bool $methods, bool $controllers): string
+    private function autoload(array $map, bool $container, bool $methods, bool $controllers, ?array $release): string
     {
         return "<?php\n\n// Require before application classes are loaded. Runtime services remain dynamic.\n".
-            '\\Anneal\\Runtime\\Artifact::activate(__DIR__);'."\n".
+            ($release === null ? '\\Anneal\\Runtime\\Artifact::activate(__DIR__);'
+                : '\\Anneal\\Runtime\\Artifact::activateImmutable(__DIR__, '.var_export($release, true).');')."\n".
             '$map = '.var_export($map, true).";\n".
             'foreach ($map as $class => $_) {'."\n".
             '    if (class_exists($class, false) || interface_exists($class, false) || trait_exists($class, false)) {'."\n".

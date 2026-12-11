@@ -42,7 +42,7 @@ final readonly class Configuration
             }
         }
         foreach ($intrinsics as $intrinsic) {
-            if (! in_array($intrinsic, ['db.raw', 'data.plain', 'macros.static'], true)) {
+            if (! in_array($intrinsic, ['db.raw', 'data.plain', 'macros.static', 'release.immutable'], true)) {
                 throw new InvalidArgumentException('Unknown intrinsic: '.$intrinsic);
             }
         }

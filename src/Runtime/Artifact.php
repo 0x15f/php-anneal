@@ -15,29 +15,29 @@ final class Artifact
     {
         $manifest = self::verify($directory);
         $root = dirname($directory, $manifest['project_depth']);
-        if (defined('Anneal\\Generated\\PROJECT_ROOT') && constant('Anneal\\Generated\\PROJECT_ROOT') !== $root) {
-            throw new RuntimeException('A different generated application is already active.');
-        }
-        if (! defined('Anneal\\Generated\\PROJECT_ROOT')) {
-            define('Anneal\\Generated\\PROJECT_ROOT', $root);
-        }
+        self::activateRoot($root);
 
         return $manifest;
+    }
+
+    /** Explicit immutable deployment contract: trust files without verification scans. */
+    public static function activateImmutable(string $directory, array $header): array
+    {
+        if (! in_array('release.immutable', $header['intrinsics'] ?? [], true)) {
+            throw new RuntimeException('Immutable activation requires the explicit release.immutable contract.');
+        }
+        $root = dirname($directory, $header['project_depth']);
+        self::checkHeader($header, $root);
+        self::activateRoot($root);
+
+        return $header;
     }
 
     public static function verify(string $directory, ?string $projectRoot = null): array
     {
         $manifest = json_decode(file_get_contents($directory.'/manifest.json'), true, flags: JSON_THROW_ON_ERROR);
-        if (($manifest['format'] ?? null) !== Compiler::FORMAT || ($manifest['compiler'] ?? null) !== Compiler::VERSION) {
-            throw new RuntimeException('Build format/compiler changed; recompile the application.');
-        }
-        if (($manifest['php'] ?? null) !== PHP_VERSION) {
-            throw new RuntimeException('Build PHP version changed; compile with the deployment runtime.');
-        }
         $root = $projectRoot ?? dirname($directory, $manifest['project_depth']);
-        if (! hash_equals($manifest['location'], hash('sha256', $root))) {
-            throw new RuntimeException('Build location changed; compile in the final release path.');
-        }
+        self::checkHeader($manifest, $root);
         foreach ($manifest['framework'] as $class => $expected) {
             if ((! class_exists($class) && ! trait_exists($class)) || hash_file('sha256', (new \ReflectionClass($class))->getFileName()) !== $expected) {
                 throw new RuntimeException('Build is stale: framework implementation changed.');
@@ -85,6 +85,29 @@ final class Artifact
         }
 
         return $manifest;
+    }
+
+    private static function checkHeader(array $manifest, string $root): void
+    {
+        if (($manifest['format'] ?? null) !== Compiler::FORMAT || ($manifest['compiler'] ?? null) !== Compiler::VERSION) {
+            throw new RuntimeException('Build format/compiler changed; recompile the application.');
+        }
+        if (($manifest['php'] ?? null) !== PHP_VERSION) {
+            throw new RuntimeException('Build PHP version changed; compile with the deployment runtime.');
+        }
+        if (! hash_equals($manifest['location'], hash('sha256', $root))) {
+            throw new RuntimeException('Build location changed; compile in the final release path.');
+        }
+    }
+
+    private static function activateRoot(string $root): void
+    {
+        if (defined('Anneal\\Generated\\PROJECT_ROOT') && constant('Anneal\\Generated\\PROJECT_ROOT') !== $root) {
+            throw new RuntimeException('A different generated application is already active.');
+        }
+        if (! defined('Anneal\\Generated\\PROJECT_ROOT')) {
+            define('Anneal\\Generated\\PROJECT_ROOT', $root);
+        }
     }
 
     private static function externalFile(string $class): ?string

@@ -106,9 +106,21 @@ $app->bind(
 
 Do not replace a custom/decorated controller dispatcher without integrating its behavior. The generated dispatcher inherits ordinary dispatch, middleware selection and `callAction`; only supported parameter metadata is specialized.
 
-Builds are immutable local artifacts. The loader verifies input, framework and artifact hashes and fails on stale code, changed Composer metadata, incompatible compiler/build formats or PHP versions, or already-loaded original classes. Build with the exact PHP version used in deployment. Compile in the final release path: relocated builds are rejected because source-location expressions and bootstrap metadata depend on their original location. Verification scans the source tree; account for startup cost, especially under PHP-FPM. Worker-based deployments should activate once per fresh worker. Restart workers and refresh OPcache when deploying a new build. Do not activate multiple generated applications in one PHP process: generated classes share a namespace.
+Builds are immutable local artifacts. By default, the loader verifies input, framework and artifact hashes and fails on stale code, changed Composer metadata, incompatible compiler/build formats or PHP versions, or already-loaded original classes. Build with the exact PHP version used in deployment. Compile in the final release path: relocated builds are rejected because source-location expressions and bootstrap metadata depend on their original location. Verification scans the source tree; account for startup cost, especially under PHP-FPM. Worker-based deployments should activate once per fresh worker. Restart workers and refresh OPcache when deploying a new build. Do not activate multiple generated applications in one PHP process: generated classes share a namespace.
 
 Build publication uses a staging directory and a stable lock, then atomically renames verified output into place. Failed builds do not expose partially written output. Explicit include/eval, conditional declarations or anonymous-class identity currently disables source overlays for that build; DI and method generation can still run, and the report explains the fallback.
+
+### Immutable release contract
+
+For deployments that keep the complete release directory immutable, opt into:
+
+```php
+'intrinsics' => ['release.immutable'],
+```
+
+Compilation still fully verifies the staged build before publication. Run `vendor/bin/anneal verify` in the final release path before accepting traffic; that command always checks all recorded fingerprints. The generated loader then uses a small PHP header with compiler/build-format, exact PHP-version and location checks, avoiding manifest decoding and source/dependency/artifact hashing during startup.
+
+This mode trusts deployment files. Edits after deployment verification are not detected at runtime; deploy a newly verified release and restart workers instead of modifying an active release. Existing lifetime, rebinding, macro and fallback policies still apply. Keep the default full verification for mutable development environments.
 
 ## Compiler passes
 
@@ -178,10 +190,11 @@ Run the repeatable synthetic benchmarks:
 composer benchmark
 php -d opcache.enable_cli=1 -d opcache.jit=disable benchmarks/run.php
 php -d opcache.enable_cli=1 -d opcache.jit=disable benchmarks/methods.php
+php -d opcache.enable_cli=1 -d opcache.jit=disable benchmarks/activation.php
 php -d opcache.enable_cli=1 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M benchmarks/run.php
 ```
 
-The DI benchmark constructs five fresh objects per graph across nine rounds of 10,000 graphs. The method benchmark isolates container-driven method calls with a singleton dependency, comparing defaults and named overrides across nine rounds of 20,000 calls. Both alternate execution order and report medians/ranges. Do not equate a microbenchmark with endpoint latency or assume every pass improves every workload. In particular, guarded dispatch can trade checks for magic; measure actual application paths before deployment.
+The DI benchmark constructs five fresh objects per graph across nine rounds of 10,000 graphs. The method benchmark isolates container-driven method calls with a singleton dependency, comparing defaults and named overrides across nine rounds of 20,000 calls. Both alternate execution order and report medians/ranges. The activation benchmark compares full fingerprint verification, JSON decoding and immutable header activation on 512 synthetic files; it isolates activation checks and excludes Composer/class-map startup. Do not equate a microbenchmark with endpoint latency or assume every pass improves every workload. In particular, guarded dispatch can trade checks for magic; measure actual application paths before deployment.
 
 ## Development
 

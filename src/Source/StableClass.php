@@ -5,11 +5,12 @@ declare(strict_types=1);
 namespace Anneal\Source;
 
 use PhpParser\Node;
+use PhpParser\NodeFinder;
 use ReflectionClass;
 
 final class StableClass
 {
-    /** A boot observation is insufficient for conditional or evaluated declarations. */
+    /** A boot observation is insufficient for conditional, ambiguous or evaluated declarations. */
     public static function supports(ReflectionClass $class): bool
     {
         if ($class->isInternal()) {
@@ -21,6 +22,12 @@ final class StableClass
         }
         $found = false;
         $nodes = Syntax::file($file);
+        $name = strtolower($class->getName());
+        $sites = (new NodeFinder)->find($nodes, static fn (Node $node) => $node instanceof Node\Stmt\ClassLike
+            && isset($node->namespacedName) && strtolower($node->namespacedName->toString()) === $name);
+        if (count($sites) !== 1) {
+            return false;
+        }
         foreach (self::declarations($nodes) as $declaration) {
             if (isset($declaration->namespacedName) && $declaration->namespacedName->toString() === $class->getName()
                 && $declaration->getStartLine() <= $class->getStartLine() && $declaration->name->getStartLine() >= $class->getStartLine()) {

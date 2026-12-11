@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 50;
+    public const FORMAT = 51;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -195,6 +195,13 @@ final class Compiler
             $generated += $pipelineFiles['files'];
             $diagnostics = [...$diagnostics, ...$pipeline->diagnostics];
         }
+        if (in_array('events', $config->passes, true)) {
+            $events = new EventCompiler;
+            $eventFiles = $events->compile($config->root, $stockHelpers);
+            $frameworkOverlays['map'] += $eventFiles['map'];
+            $generated += $eventFiles['files'];
+            $diagnostics = [...$diagnostics, ...$events->diagnostics];
+        }
         if ($helperDefinitions !== []) {
             $generated['HelperGuards.php'] = HelperPass::generate($helperDefinitions);
         }
@@ -294,7 +301,7 @@ final class Compiler
             'Illuminate\\Database\\Eloquent\\Model', 'Illuminate\\Database\\Eloquent\\Concerns\\HasAttributes',
             'Illuminate\\Database\\DatabaseManager', 'Illuminate\\Cache\\CacheManager',
             'Illuminate\\Routing\\ControllerDispatcher', 'Illuminate\\Routing\\ResolvesRouteDependencies',
-            'Illuminate\\Support\\Facades\\Facade', 'Illuminate\\Pipeline\\Pipeline', 'Illuminate\\Routing\\Pipeline', 'Spatie\\LaravelData\\Data',
+            'Illuminate\\Support\\Facades\\Facade', 'Illuminate\\Pipeline\\Pipeline', 'Illuminate\\Routing\\Pipeline', 'Illuminate\\Events\\Dispatcher', 'Spatie\\LaravelData\\Data',
             'Spatie\\LaravelData\\Concerns\\TransformableData', 'Spatie\\LaravelData\\Concerns\\ContextableData',
             'Spatie\\LaravelData\\Concerns\\AppendableData', 'Spatie\\LaravelData\\Resolvers\\TransformedDataResolver'] as $class) {
             if (class_exists($class) || trait_exists($class)) {

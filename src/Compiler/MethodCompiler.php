@@ -20,6 +20,9 @@ final class MethodCompiler
         $policy = new \ReflectionMethod('Illuminate\\Container\\BoundMethod', 'addDependencyForCallParameter');
         $policySource = implode('', array_slice(file($policy->getFileName()), $policy->getStartLine() - 1, $policy->getEndLine() - $policy->getStartLine() + 1));
         $optionalClassDefaults = preg_match('/isDefaultValueAvailable\\(\\)\\s*&&\\s*!\\s*\\$container->bound\\(/', $policySource) === 1;
+        $callPolicy = new \ReflectionMethod('Illuminate\\Container\\Container', 'call');
+        $callSource = implode('', array_slice(file($callPolicy->getFileName()), $callPolicy->getStartLine() - 1, $callPolicy->getEndLine() - $callPolicy->getStartLine() + 1));
+        $cleanupOnFailure = str_contains($callSource, 'finally');
         foreach (array_unique($classes) as $class) {
             try {
                 $reflection = new ReflectionClass($class);
@@ -90,11 +93,14 @@ final class MethodCompiler
                     '                $class = \\'.$class.'::class;'."\n".
                     '                $pushed = ! in_array($class, $this->buildStack, true);'."\n".
                     '                if ($pushed) { $this->buildStack[] = $class; }'."\n".
+                    ($cleanupOnFailure ? '' : '                $completed = false;'."\n").
                     '                try {'."\n".
                     '                    $remaining = $parameters; $arguments = [];'."\n".
                     implode("\n", $instructions)."\n".
-                    '                    return $callback[0]->'.$method->getName().'(...array_values(array_merge($arguments, array_values($remaining))));'."\n                }\n".
-                    '                finally { if ($pushed) { array_pop($this->buildStack); } }';
+                    '                    '.($cleanupOnFailure ? 'return ' : '$result = ').'$callback[0]->'.$method->getName().'(...array_values(array_merge($arguments, array_values($remaining))));'."\n".
+                    ($cleanupOnFailure ? '' : '                    $completed = true; return $result;'."\n").
+                    '                }'."\n".
+                    '                finally { if ($pushed'.($cleanupOnFailure ? '' : ' && $completed').') { array_pop($this->buildStack); } }';
                 $this->diagnostics[] = new Diagnostic('methods', 'compiled', $key,
                     'Method parameters compiled with named/type overrides, defaults and dynamic bindings; method bindings retain fallback.');
             }

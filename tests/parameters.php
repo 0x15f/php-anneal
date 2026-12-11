@@ -105,6 +105,19 @@ final class VariadicActions
         return [$value, $other];
     }
 }
+final class FailureConsumer
+{
+    public function fail(): never
+    {
+        throw new RuntimeException('Expected method failure');
+    }
+
+    public function success(FirstPort $port): string
+    {
+        return $port::class;
+    }
+}
+
 final class ReferenceParameters
 {
     public int $value;
@@ -143,7 +156,7 @@ mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
 try {
-    $manifest = (new Compiler)->run(new Configuration($root, classes: [RequiredParameters::class, ParameterEffect::class, VariadicActions::class, VariadicNumbers::class, VariadicPorts::class, VariadicIntersections::class, BothPorts::class, ReferenceParameters::class], passes: ['container', 'methods']));
+    $manifest = (new Compiler)->run(new Configuration($root, classes: [RequiredParameters::class, ParameterEffect::class, VariadicActions::class, VariadicNumbers::class, VariadicPorts::class, VariadicIntersections::class, BothPorts::class, ReferenceParameters::class, FailureConsumer::class], passes: ['container', 'methods']));
     parameterCheck(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'compiled' && $d->symbol === RequiredParameters::class)) === 1, 'Required primitive/union/intersection constructor compiles');
     parameterCheck(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'compiled' && $d->symbol === RequiredParameters::class.'::action')) === 1, 'Required non-class method parameters compile');
     foreach (['numbers', 'ports', 'unions', 'values'] as $method) {
@@ -263,6 +276,16 @@ try {
         parameterCheck($instance->other === 5 && $shared === 5, 'Constructor retained reference does not alias independent arguments or contextual input');
     }
     parameterCheck($referenceResults[0] === $referenceResults[1] && $referenceResults[0] === [9, 5, 5], 'Constructor reference lifetime and aliasing parity');
+    $failureContexts = [];
+    foreach ([new Container, new Anneal\Generated\Container] as $container) {
+        $container->when(FailureConsumer::class)->needs(FirstPort::class)->give(BothPorts::class);
+        $failure = parameterOutcome(fn () => $container->call([new FailureConsumer, 'fail']));
+        $after = parameterOutcome(fn () => $container->make(FirstPort::class)::class);
+        $success = $container->call([new FailureConsumer, 'success']);
+        $afterSuccess = parameterOutcome(fn () => $container->make(FirstPort::class)::class);
+        $failureContexts[] = [$failure, $after, $success, $afterSuccess];
+    }
+    parameterCheck($failureContexts[0] === $failureContexts[1], 'Failed and subsequent successful calls retain installed framework build-stack cleanup policy');
     echo "PASS: $checks parameter-policy checks.\n";
 } finally {
     Filesystem::remove($root);

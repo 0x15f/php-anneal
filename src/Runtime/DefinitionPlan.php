@@ -105,6 +105,17 @@ final class DefinitionPlan
         if ($entry === null) {
             return false;
         }
+        if ($entry['internal'] ?? false) {
+            $parent = $class->getParentClass();
+            $interfaces = $class->getInterfaceNames();
+            sort($interfaces);
+
+            return $class->isInternal() && $class->isInterface() === $entry['interface']
+                && $class->isTrait() === $entry['trait'] && $class->isEnum() === $entry['enum']
+                && $class->isInstantiable() === $entry['instantiable']
+                && ($parent === false ? null : $parent->getName()) === $entry['parent']
+                && $interfaces === $entry['interfaces'];
+        }
         $file = isset($entry['project'])
             ? (self::$sources[$entry['project']] ?? self::$root.'/'.$entry['project']) : $entry['external'];
         $file = self::$framework[$file] ?? $file;

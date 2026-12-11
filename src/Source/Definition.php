@@ -11,7 +11,13 @@ final class Definition
     public static function of(ReflectionClass $class, ?string $root): array
     {
         if ($class->isInternal()) {
-            return [];
+            $interfaces = $class->getInterfaceNames();
+            sort($interfaces);
+            $parent = $class->getParentClass();
+
+            return [$class->getName() => ['internal' => true, 'interface' => $class->isInterface(),
+                'trait' => $class->isTrait(), 'enum' => $class->isEnum(), 'instantiable' => $class->isInstantiable(),
+                'parent' => $parent === false ? null : $parent->getName(), 'interfaces' => $interfaces]];
         }
         $file = $class->getFileName();
         $parent = $class->getParentClass();

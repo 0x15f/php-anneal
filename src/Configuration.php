@@ -37,7 +37,7 @@ final readonly class Configuration
             }
         }
         foreach ($passes as $pass) {
-            if (! in_array($pass, ['container', 'methods', 'controllers', 'facades', 'managers', 'eloquent', 'models', 'serializers', 'macros', 'raw', 'helpers', 'pipelines', 'events', 'jobs', 'validators', 'routes', 'resolution', 'graphs'], true)) {
+            if (! in_array($pass, ['container', 'methods', 'controllers', 'facades', 'managers', 'eloquent', 'models', 'serializers', 'macros', 'raw', 'helpers', 'pipelines', 'events', 'jobs', 'validators', 'routes', 'resolution', 'graphs', 'config'], true)) {
                 throw new InvalidArgumentException('Unknown compiler pass: '.$pass);
             }
         }

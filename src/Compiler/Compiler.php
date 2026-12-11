@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 57;
+    public const FORMAT = 58;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -51,6 +51,13 @@ final class Compiler
         $metadata = $application === null ? ['classes' => [], 'registrations' => []] : ApplicationMetadata::capture($application);
         $classes = array_values(array_unique([...array_keys($index->classes), ...$config->classes, ...$metadata['classes']]));
         sort($classes);
+        // Observe configuration literals before facade/helper rewrites replace their calls.
+        $configurationFiles = ['files' => [], 'map' => []];
+        if (in_array('config', $config->passes, true)) {
+            $configuration = new ConfigCompiler;
+            $configurationFiles = $configuration->compile($index->nodes, $config->root, $stockHelpers);
+            $diagnostics = [...$diagnostics, ...$configuration->diagnostics];
+        }
         $dependencyGraph = array_intersect(['resolution', 'graphs'], $config->passes) !== []
             ? (new DependencyGraph)->plan($classes, $metadata['registrations'], $config->root) : null;
         if (in_array('container', $config->passes, true)) {
@@ -211,10 +218,12 @@ final class Compiler
             $generated['source/'.$path] = $printer->prettyPrintFile($nodes)."\n";
         }
         $scoped = in_array('data.scope', $config->intrinsics, true);
-        $frameworkOverlays = ['map' => [], 'files' => []];
+        $frameworkOverlays = ['map' => $configurationFiles['map'], 'files' => []];
+        $generated += $configurationFiles['files'];
         if ($scoped) {
-            $frameworkOverlays = ScopedSerializer::generate($serializerPlans, $config->root, $stockHelpers);
-            $generated += $frameworkOverlays['files'];
+            $serializerFiles = ScopedSerializer::generate($serializerPlans, $config->root, $stockHelpers);
+            $frameworkOverlays['map'] += $serializerFiles['map'];
+            $generated += $serializerFiles['files'];
         } else {
             $generated += NativeSerializerPass::generate($serializerPlans, $config->root);
         }
@@ -381,6 +390,7 @@ final class Compiler
             ($serializers && $scopedSerializers ? 'require_once __DIR__.\'/SerializerPlans.php\';'."\n" : '').
             (isset($frameworkOverlays['Illuminate\\Pipeline\\Pipeline']) ? 'require_once __DIR__.\'/PipelinePlans.php\';'."\n" : '').
             (isset($frameworkOverlays['Illuminate\\Bus\\Dispatcher']) ? 'require_once __DIR__.\'/BusPlans.php\';'."\n" : '').
+            (isset($frameworkOverlays['Illuminate\\Config\\Repository']) ? 'require_once __DIR__.\'/ConfigPlans.php\';'."\n" : '').
             ($serializers && ! $scopedSerializers ? 'require_once __DIR__.\'/SerializerPlans.php\'; require_once __DIR__.\'/SerializerTransform.php\'; require_once __DIR__.\'/SerializerExecute.php\'; require_once __DIR__.\'/SerializerFields.php\';'."\n" : '').
             ($helpers ? 'require_once __DIR__.\'/HelperGuards.php\';'."\n" : '').
             'require_once __DIR__.\'/Facades.php\';'."\n".

@@ -34,6 +34,8 @@ try {
     Filesystem::write($root.'/app/Metric.php', <<<'PHP'
 <?php
 namespace ModelFixture;
+function array_key_exists(...$arguments) { throw new \RuntimeException('Application namespace array_key_exists intercepted generated internals.'); }
+function in_array(...$arguments) { throw new \RuntimeException('Application namespace in_array intercepted generated internals.'); }
 class Metric extends \Illuminate\Database\Eloquent\Model
 {
     protected $casts = ['hits' => 'integer', 'enabled' => 'boolean', 'label' => 'string', 'score' => 'float', 'payload' => 'array', 'tags' => 'json', 'metadata' => 'object', 'records' => 'collection'];

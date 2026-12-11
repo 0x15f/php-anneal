@@ -33,6 +33,9 @@ try {
     Filesystem::write($root.'/app/Score.php', <<<'PHP'
 <?php
 namespace SerializerFixture;
+function config(...$arguments) { throw new \RuntimeException('Application namespace config intercepted generated internals.'); }
+function get_object_vars(...$arguments) { throw new \RuntimeException('Application namespace get_object_vars intercepted generated internals.'); }
+function array_key_exists(...$arguments) { throw new \RuntimeException('Application namespace array_key_exists intercepted generated internals.'); }
 class Score extends \Spatie\LaravelData\Data
 {
     public function __construct(public int $id, public string $displayName, public ?float $score = null) {}

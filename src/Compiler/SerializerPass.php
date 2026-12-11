@@ -88,18 +88,18 @@ final class SerializerPass extends NodeVisitorAbstract
             }
             $method = 'public function toArray(): array {'."\n".
                 '        if (static::class !== self::class || $this->_additional !== []'."\n".
-                '            || config(\'data.name_mapping_strategy.output\') !== null || config(\'data.max_transformation_depth\') !== null'.
-                ($arrays ? ' || config(\'data.features.cast_and_transform_iterables\')' : '').') {'."\n".
+                '            || \\config(\'data.name_mapping_strategy.output\') !== null || \\config(\'data.max_transformation_depth\') !== null'.
+                ($arrays ? ' || \\config(\'data.features.cast_and_transform_iterables\')' : '').') {'."\n".
                 '            return parent::toArray();'."\n        }\n".
                 '        $context = $this->getDataContext();'."\n".
                 '        if ($context::class !== \\Spatie\\LaravelData\\Support\\Transformation\\DataContext::class'."\n".
                 '            || $context->includePartials !== null || $context->excludePartials !== null'."\n".
                 '            || $context->onlyPartials !== null || $context->exceptPartials !== null) { return parent::toArray(); }'."\n".
-                '        $transformers = config(\'data.transformers\', []);'."\n".
+                '        $transformers = \\config(\'data.transformers\', []);'."\n".
                 '        foreach ([\'int\', \'integer\', \'string\', \'bool\', \'boolean\', \'float\', \'double\', \'null\', \'mixed\', \'array\'] as $type) {'."\n".
                 '            if (isset($transformers[$type])) { return parent::toArray(); }'."\n        }\n".
-                '        $values = get_object_vars($this);'."\n".
-                '        foreach ('.var_export($fields, true).' as $field) { if (! array_key_exists($field, $values)) { return parent::toArray(); } }'."\n".
+                '        $values = \\get_object_vars($this);'."\n".
+                '        foreach ('.var_export($fields, true).' as $field) { if (! \\array_key_exists($field, $values)) { return parent::toArray(); } }'."\n".
                 '        return ['.implode(', ', $entries).'];'."\n    }";
             Metadata::useClass($reflection);
             $node->stmts[] = GeneratedSyntax::method($method);

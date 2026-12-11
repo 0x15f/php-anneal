@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Qualify injected model/DTO internal helpers so application namespace functions cannot intercept generated lookups or serializer configuration.
+
 - Compile typed model relation lookup while retaining native precedence, relation/lazy-loading helpers and caches; verify custom-classifier and namespace-helper fallback.
 
 - Benchmark traditional/Attribute accessor reads and warmed cached-accessor fallback, documenting gains and guard overhead.

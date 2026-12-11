@@ -90,11 +90,11 @@ final class ModelPass extends NodeVisitorAbstract
                 'string' => '(string) $value',
                 default => '$this->castAttribute('.$literal.', $value)',
             };
-            $body[] = '        if ($key === '.$literal.' && array_key_exists('.$literal.', $this->attributes)'
+            $body[] = '        if ($key === '.$literal.' && \\array_key_exists('.$literal.', $this->attributes)'
                 .' && ($this->getCasts()['.$literal.'] ?? null) === '.var_export($cast, true)
                 .($native ? '' : ' && $this->getCastType('.$literal.') === '.var_export($cast, true)).') {'."\n".
                 '            $value = $this->attributes['.$literal.'];'."\n".
-                ($native ? '' : '            if ($value === null && ! in_array('.var_export($cast, true).', static::$primitiveCastTypes, true)) { return parent::getAttribute($key); }'."\n").
+                ($native ? '' : '            if ($value === null && ! \\in_array('.var_export($cast, true).', static::$primitiveCastTypes, true)) { return parent::getAttribute($key); }'."\n").
                 '            return '.($native ? '' : '$value === null ? null : ').$expression.';'."\n        }";
             $this->diagnostics[] = new Diagnostic('models', 'compiled', $class.'::$'.$key,
                 $native ? 'Cast lookup compiled; Laravel retains custom/enum/encryption/null policies, caster resolution and caching.' : 'Native cast specialized with exact-class, cast-registry and cached-cast fallback.', $this->file, $node->getStartLine());

@@ -18,14 +18,17 @@ use SerializerBenchmarkNative\Nested;
 use SerializerBenchmarkNative\Payload;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\LaravelDataServiceProvider;
+use Spatie\LaravelData\Resolvers\TransformedDataResolver;
 use Spatie\LaravelData\Support\DataConfig;
 use Spatie\LaravelData\Support\DataProperty;
 use Spatie\LaravelData\Support\Transformation\TransformationContext;
 use Spatie\LaravelData\Transformers\Transformer;
 
 $measuring = ($argv[1] ?? '') === 'measure';
-$nativePlan = $measuring ? ($argv[3] ?? '') === 'data.native' : in_array('--native', $argv, true);
-$contract = $nativePlan ? 'data.native' : 'data.plain';
+$scope = $measuring ? ($argv[3] ?? '') === 'data.scope' : in_array('--scope', $argv, true);
+$nativePlan = $scope || ($measuring ? ($argv[3] ?? '') === 'data.native' : in_array('--native', $argv, true));
+$baseline = $measuring && ($argv[4] ?? '') === 'baseline';
+$contract = $scope ? 'data.scope' : ($nativePlan ? 'data.native' : 'data.plain');
 $root = $measuring ? $argv[2] : sys_get_temp_dir().'/anneal-serializer-benchmark-'.bin2hex(random_bytes(6));
 if (! $measuring) {
     mkdir($root, 0700);
@@ -49,17 +52,22 @@ SOURCE;
         foreach (['opcache.enable_cli', 'opcache.jit', 'opcache.jit_buffer_size'] as $option) {
             $command = [...$command, '-d', $option.'='.ini_get($option)];
         }
-        $process = proc_open([...$command, '-d', 'opcache.file_update_protection=0', __FILE__, 'measure', $root, $contract], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
-        $output = stream_get_contents($pipes[1]);
-        $error = stream_get_contents($pipes[2]);
-        fclose($pipes[1]);
-        fclose($pipes[2]);
-        if (proc_close($process) !== 0) {
-            throw new RuntimeException('Serializer benchmark child failed: '.$error);
+        foreach ($scope ? ['baseline', 'compiled'] : ['compiled'] as $mode) {
+            $process = proc_open([...$command, '-d', 'opcache.file_update_protection=0', __FILE__, 'measure', $root, $contract, $mode], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            $output = stream_get_contents($pipes[1]);
+            $error = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            if (proc_close($process) !== 0) {
+                throw new RuntimeException('Serializer benchmark child failed: '.$error);
+            }
+            echo $output;
         }
-        echo $output;
     } else {
-        require $root.'/.anneal/autoload.php';
+        require $root.'/vendor/autoload.php';
+        if (! $baseline) {
+            require $root.'/.anneal/autoload.php';
+        }
         require $root.'/Native.php';
         $app = new Application($root);
         $app->instance('env', 'testing');
@@ -68,7 +76,7 @@ SOURCE;
         $app->register(LaravelDataServiceProvider::class);
         $app->boot();
         $score = new Score(1, 'Example', 0.5);
-        if ((new ReflectionMethod($score, $nativePlan ? 'transform' : 'toArray'))->getFileName() !== $root.'/.anneal/source/app/Types.php') {
+        if (! $baseline && ($scope ? (new ReflectionClass(TransformedDataResolver::class))->getFileName() !== $root.'/.anneal/framework/TransformedDataResolver.php' : (new ReflectionMethod($score, $nativePlan ? 'transform' : 'toArray'))->getFileName() !== $root.'/.anneal/source/app/Types.php')) {
             throw new RuntimeException('Serializer benchmark did not load the generated method.');
         }
         $native = new SerializerBenchmarkNative\Score(1, 'Example', 0.5);
@@ -79,12 +87,15 @@ SOURCE;
             $cases['nested native'] = [new Nested(new Child('child'), 'label'), 'toArray'];
             $cases['nested compiled'] = [new SerializerBenchmarkCompiled\Nested(new SerializerBenchmarkCompiled\Child('child'), 'label'), 'toArray'];
         }
+        if ($scope) {
+            $cases = array_filter($cases, static fn (string $name) => str_ends_with($name, $baseline ? 'native' : 'compiled'), ARRAY_FILTER_USE_KEY);
+        }
         foreach ($cases as $call) {
             for ($i = 0; $i < 512; $i++) {
                 $call();
             }
         }
-        if ($nativePlan ? SerializerPlans::$definition !== true : ! SerializerPolicy::accepts(SerializerPolicy::config(), $score::class, ['id', 'name', 'score'], get_object_vars($score))) {
+        if (! $baseline && ($scope ? ! method_exists(TransformedDataResolver::class, '__anneal_fields_'.substr(hash('sha256', $score::class), 0, 20)) : ($nativePlan ? SerializerPlans::$definition !== true : ! SerializerPolicy::accepts(SerializerPolicy::config(), $score::class, ['id', 'name', 'score'], get_object_vars($score))))) {
             throw new RuntimeException('Serializer benchmark fast path was not activated.');
         }
         $samples = [];
@@ -107,6 +118,9 @@ SOURCE;
                     }
                 }
             }
+            if ($scope) {
+                $cases = array_filter($cases, static fn (string $name) => str_ends_with($name, $baseline ? 'native' : 'compiled'), ARRAY_FILTER_USE_KEY);
+            }
             $expected = [];
             foreach ($cases as $name => $call) {
                 $expected[$name] = $call();
@@ -126,7 +140,7 @@ SOURCE;
         }
         $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
         echo 'PHP '.PHP_VERSION.'; OPcache '.(($status['opcache_enabled'] ?? false) ? 'on' : 'off').'; JIT '.(($status['jit']['on'] ?? false) ? 'on' : 'off')."\n";
-        echo $contract."; warm DTO serialization, 9 alternating rounds x 20,000 calls. Startup excluded; no I/O.\n";
+        echo $contract."; warm DTO serialization, 9 rounds x 20,000 calls. Startup excluded; no I/O.\n";
         foreach ($samples as $name => $values) {
             sort($values);
             printf("%-28s %8.1f ns/op\n", $name, $values[4]);

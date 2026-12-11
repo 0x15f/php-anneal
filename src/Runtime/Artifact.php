@@ -50,7 +50,8 @@ final class Artifact
                 }
                 $file = isset($source['project']) ? Filesystem::within($root, $source['project']) : ($source['external'] ?? false);
             }
-            if ($file === false || ! is_file($file) || hash_file('sha256', $file) !== $expected) {
+            $file = self::originalFrameworkFile($class, $file, $manifest, $root, $directory);
+            if ($file === false || $file === null || ! is_file($file) || hash_file('sha256', $file) !== $expected) {
                 throw new RuntimeException('Build is stale: framework implementation changed.');
             }
         }
@@ -77,7 +78,7 @@ final class Artifact
         }
         $externalHashes = [];
         foreach ($manifest['provenance']['external'] as $class => $expected) {
-            $file = self::externalFile($class);
+            $file = self::originalFrameworkFile($class, self::externalFile($class), $manifest, $root, $directory);
             if ($file === null) {
                 throw new RuntimeException('Build metadata dependency cannot be located.');
             }
@@ -101,6 +102,16 @@ final class Artifact
         }
 
         return $manifest;
+    }
+
+    private static function originalFrameworkFile(string $class, string|false|null $file, array $manifest, string $root, string $directory): string|false|null
+    {
+        $overlay = $manifest['framework_overlays'][$class] ?? null;
+        if ($overlay !== null && $file === $directory.'/'.$overlay['file']) {
+            return isset($overlay['original']['project']) ? Filesystem::within($root, $overlay['original']['project']) : $overlay['original']['external'];
+        }
+
+        return $file;
     }
 
     private static function checkHeader(array $manifest, string $root): void

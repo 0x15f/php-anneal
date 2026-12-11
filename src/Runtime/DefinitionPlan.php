@@ -22,6 +22,13 @@ final class DefinitionPlan
 
     private static array $compilerTraits = [];
 
+    private static array $framework = [];
+
+    public static function framework(string $original, string $loaded): void
+    {
+        self::$framework[$original] = $loaded;
+    }
+
     /** Load only pure, artifact-owned traits before any consuming application class. */
     public static function compilerTraits(array $map, string $directory): void
     {
@@ -100,6 +107,7 @@ final class DefinitionPlan
         }
         $file = isset($entry['project'])
             ? (self::$sources[$entry['project']] ?? self::$root.'/'.$entry['project']) : $entry['external'];
+        $file = self::$framework[$file] ?? $file;
         $parent = $class->getParentClass();
         $traits = array_keys(array_filter($class->getTraits(), static fn (ReflectionClass $trait): bool => ! self::ownsTrait($trait)));
         sort($traits);

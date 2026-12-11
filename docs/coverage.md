@@ -46,11 +46,12 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Opted-in application-owned, capture-free Macroable recipes, including lazy generators with send/throw/return/finally parity, materialized with current-registration identity guards.
 - Stock canonical/imported app/resolve helper inlining with pure literal arguments, current-container access, signature/body proofs, function-identity guards and metadata fingerprints. Dynamic arguments, reference-sensitive uses, first-class callables and unqualified namespace resolution caches retain native syntax.
 - Experimental data.native plans compile the installed transformation protocol and nested/annotated DTO field loops while retaining native value/context helpers. Tests cover child mutation, dates/enums, documented arrays, mapping/partials/depth, schema drift, custom pipelines, normal/exceptional destructor order and exception receiver lifetime. Scope binding currently makes this path slower in the isolated benchmark.
+- Experimental data.scope emits owned public SDK resolver declarations with direct private field methods and no receiver binding. Cold trait loading order, dependency substitution fallback, already-loaded target rejection and post-load artifact verification are tested. It remains slower than native in the isolated benchmark.
 - Explicit stock raw-expression intrinsic.
 - Diagnostic inventory for helper calls, instance calls, properties, macros, serializers and magic definitions.
 - Synchronous resolution profiling with separate boot/workload phases and nested, singleton-hit and failure accounting.
 - Concurrent build/clean exclusion, terminated-owner recovery and single-winner publication/cleanup tests with verified artifacts and stable lock inode.
-- Optional verification/activation against pinned framework source files without declaring cold framework classes; loaded substitutions and changed inputs still reject. This enables a later native-scope framework overlay backend.
+- Optional verification/activation against pinned framework source files without declaring cold framework classes; loaded substitutions and changed inputs still reject. Native-scope serializer overlays use this path before installing their owned class map.
 - Locked, staged artifact publication; source, framework, Composer and artifact fingerprints.
 - Explicit immutable-release activation with deployment-time verification and a small runtime compatibility header.
 
@@ -61,7 +62,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 3. Expand local receiver analysis with unloaded external-ancestor, unknown-consumer and dynamic property/method-return analysis, and use them for managers, model calls and helper specialization.
 4. Expand capture-free Macroable recipes into additional lexical forms and framework-owned macro call sites without snapshotting bound objects/resources. Retain registration identity guards and lexical scope.
 5. Deepen custom model cast/accessor resolution and expand untyped/dynamic relation dispatch only with equivalent missing-attribute, lazy-loading and mutation behavior.
-6. Optimize the experimental nested/annotated DTO backend beyond scope-bound closures, deepen serializer specialization, and add validators with transformer/context/authorization parity.
+6. Optimize live metadata checks in the experimental native-scope nested/annotated DTO backend, deepen serializer specialization, and add validators with transformer/context/authorization parity.
 7. Specialize routes, middleware pipelines, event listeners, jobs and framework helper calls without losing ordering, hooks or request/job scope.
 8. Optimize Eloquent body specialization beyond its current guarded control without freezing mutable runtime behavior. Expand resolution profiling into dispatch attribution and budgeted pass selection; source inventory and instrumented timings are not end-to-end performance evidence.
 9. Run a full Laravel 12/13, PHP 8.3–8.5, OPcache/JIT, HTTP/queue/long-running-worker compatibility matrix and adversarial mutation tests.

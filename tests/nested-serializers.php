@@ -24,6 +24,7 @@ function nativeSerializerChild(string $script, string $mode, bool $ignoreArgumen
     return [proc_close($process), $output, $error];
 }
 
+$scope = in_array('--scope', $argv, true);
 $root = sys_get_temp_dir().'/anneal-native-data-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
@@ -78,30 +79,34 @@ class Contextual extends \Spatie\LaravelData\Data {
 }
 SOURCE);
     Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if (str_starts_with($class, \'NativeDataFixture\\\\\')) { require_once __DIR__.\'/../app/Types.php\'; } });');
-    $config = new Configuration($root, passes: ['serializers'], intrinsics: ['data.native']);
+    $config = new Configuration($root, passes: ['serializers'], intrinsics: [$scope ? 'data.scope' : 'data.native']);
     Project::load($config, false);
     $manifest = (new Compiler)->run($config);
-    try {
-        new Configuration($root, intrinsics: ['data.plain', 'data.native']);
-        throw new RuntimeException('Ambiguous Data contracts were accepted.');
-    } catch (InvalidArgumentException $error) {
-        if (! str_contains($error->getMessage(), 'Choose one Data')) {
-            throw $error;
+    foreach ([['data.plain', 'data.native'], ['data.plain', 'data.scope'], ['data.native', 'data.scope']] as $contracts) {
+        try {
+            new Configuration($root, intrinsics: $contracts);
+            throw new RuntimeException('Ambiguous Data contracts were accepted.');
+        } catch (InvalidArgumentException $error) {
+            if (! str_contains($error->getMessage(), 'Choose one Data')) {
+                throw $error;
+            }
         }
     }
 
     $compiled = array_filter($manifest['diagnostics'], static fn ($diagnostic) => $diagnostic->pass === 'serializers' && $diagnostic->status === 'compiled');
-    if (count($compiled) !== 6) {
+    if (count($compiled) !== ($scope ? 8 : 6)) {
         throw new RuntimeException('Native Data plans did not compile: '.json_encode($manifest['diagnostics']));
     }
     if (isset($GLOBALS['events']) || isset($GLOBALS['attributeConstructors'])) {
         throw new RuntimeException('Compiler executed Data callbacks.');
     }
     Filesystem::write($root.'/vendor-helper.php', '<?php namespace Spatie\\LaravelData\\Resolvers; function array_key_exists($key, $array) { return \\array_key_exists($key, $array); }');
+    Filesystem::write($root.'/scope.php', '<?php return '.var_export($scope, true).';');
     Filesystem::write($root.'/run.php', <<<'SOURCE'
 <?php
 require __DIR__.'/vendor/autoload.php';
 $compiled = $argv[1] === 'compiled';
+$scope = require __DIR__.'/scope.php';
 if ($compiled) { require __DIR__.'/.anneal/autoload.php'; }
 $app = new \Illuminate\Foundation\Application(__DIR__);
 $app->instance('env', 'testing');
@@ -133,7 +138,11 @@ $app['config']->set('data.throw_when_max_transformation_depth_reached', true);
 $warm = new NativeDataFixture\Envelope($child, 'warm');
 for ($i = 0; $i < 512; $i++) { $warm->toArray(); }
 if ($compiled) {
-    if ((new ReflectionMethod($warm, 'transform'))->getFileName() !== __DIR__.'/.anneal/source/app/Types.php'
+    if ($scope) {
+        if ((new ReflectionMethod($warm, 'transform'))->getDeclaringClass()->getName() !== \Spatie\LaravelData\Data::class) { throw new RuntimeException('Scope backend changed DTO method ownership.'); }
+        if ((new ReflectionClass(\Spatie\LaravelData\Resolvers\TransformedDataResolver::class))->getFileName() !== __DIR__.'/.anneal/framework/TransformedDataResolver.php') { throw new RuntimeException('Scoped resolver was not activated.'); }
+        \Anneal\Runtime\Artifact::verify(__DIR__.'/.anneal');
+    } elseif ((new ReflectionMethod($warm, 'transform'))->getFileName() !== __DIR__.'/.anneal/source/app/Types.php'
         || \Anneal\Generated\SerializerPlans::$definition !== true) { throw new RuntimeException('Native serializer path was not activated.'); }
     $metadata = $app->make(\Spatie\LaravelData\Support\DataConfig::class)->getDataClass($warm::class);
     if (\Anneal\Runtime\SerializerFields::snapshot($metadata, ['child', 'later', 'nullable', 'children', 'status', 'created'], \Anneal\Generated\SerializerPlans::SHAPES) === null) { throw new RuntimeException('Unrolled metadata plan did not activate.'); }
@@ -194,13 +203,54 @@ if ($compiled) {
     }
 }
 
+$encoded = json_encode($results, JSON_THROW_ON_ERROR);
 if ($compiled) {
+    if ($scope) { $container->reset(); $app->bind(\Spatie\LaravelData\Resolvers\TransformedDataResolver::class, fn ($app) => new \Spatie\LaravelData\Resolvers\TransformedDataResolver($app->make(\Spatie\LaravelData\Support\DataConfig::class), new \Spatie\LaravelData\Resolvers\VisibleDataFieldsResolver)); }
     require __DIR__.'/vendor-helper.php';
     try { $warm->toArray(); throw new RuntimeException('Unsupported vendor helper mutation was accepted.'); }
     catch (LogicException $contractError) { if ($contractError->getMessage() !== 'The data.native contract requires stock vendor helper namespaces.') { throw $contractError; } }
 }
-echo json_encode($results, JSON_THROW_ON_ERROR);
+echo $encoded;
 SOURCE);
+    if ($scope) {
+        Filesystem::write($root.'/overlay.php', <<<'SOURCE'
+<?php
+require __DIR__.'/vendor/autoload.php';
+$mode = $argv[1];
+$target = \Spatie\LaravelData\Resolvers\TransformedDataResolver::class;
+$trait = 'Spatie\\LaravelData\\Resolvers\\Concerns\\ChecksTransformationDepth';
+if ($mode === 'loaded') { class_exists($target); }
+$seen = [];
+spl_autoload_register(static function ($class) use ($trait, $mode, &$seen) {
+    if ($class !== $trait) { return; }
+    $seen[] = in_array(__DIR__.'/.anneal/framework/TransformedDataResolver.php', get_included_files(), true);
+    if ($mode === 'substituted') { eval('namespace Spatie\\LaravelData\\Resolvers\\Concerns; trait ChecksTransformationDepth { public function syntheticMarker() {} }'); }
+}, true, true);
+try { require __DIR__.'/.anneal/autoload.php'; }
+catch (RuntimeException $error) {
+    if ($mode !== 'loaded' || $error->getMessage() !== 'Framework overlays must activate before their target classes are loaded.') { throw $error; }
+    echo 'loaded'; exit;
+}
+if ($mode === 'loaded') { throw new RuntimeException('Already loaded SDK target was accepted.'); }
+if (class_exists($target, false) || trait_exists($trait, false)) { throw new RuntimeException('Overlay activation eagerly loaded SDK declarations.'); }
+class_exists($target);
+$reflection = new ReflectionClass($target);
+$generated = $reflection->getFileName() === __DIR__.'/.anneal/framework/TransformedDataResolver.php';
+if ($seen !== [true] || $generated !== ($mode === 'stock')) { throw new RuntimeException('Trait loading order or substituted-trait fallback changed.'); }
+if ($mode === 'stock') { \Anneal\Runtime\Artifact::verify(__DIR__.'/.anneal'); }
+else {
+    if (! $reflection->hasMethod('syntheticMarker')) { throw new RuntimeException('Original SDK did not retain substituted trait.'); }
+    if (\Anneal\Runtime\DefinitionPlan::accepts($trait, [$trait => ['external' => 'missing', 'parent' => null, 'traits' => [], 'interfaces' => [], 'instantiable' => false]])) { throw new RuntimeException('Substituted trait was trusted.'); }
+}
+echo $mode;
+SOURCE);
+        foreach (['stock', 'substituted', 'loaded'] as $mode) {
+            [$code, $output, $error] = nativeSerializerChild($root.'/overlay.php', $mode, false);
+            if ($code !== 0 || $output !== $mode || $error !== '') {
+                throw new RuntimeException('Framework overlay loading failed: '.$mode.' '.$output.$error);
+            }
+        }
+    }
     foreach ([false, true] as $ignoreArguments) {
         [$nativeCode, $native, $nativeError] = nativeSerializerChild($root.'/run.php', 'native', $ignoreArguments);
         [$compiledCode, $result, $compiledError] = nativeSerializerChild($root.'/run.php', 'compiled', $ignoreArguments);

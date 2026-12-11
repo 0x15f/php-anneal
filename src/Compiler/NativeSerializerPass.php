@@ -21,7 +21,7 @@ final class NativeSerializerPass extends NodeVisitorAbstract
 
     public array $plans = [];
 
-    public function __construct(private readonly string $file) {}
+    public function __construct(private readonly string $file, private readonly bool $scope = false) {}
 
     public function leaveNode(Node $node): ?Node
     {
@@ -31,7 +31,7 @@ final class NativeSerializerPass extends NodeVisitorAbstract
         $class = $node->namespacedName->toString();
         try {
             $reflection = new ReflectionClass($class);
-            if (! StableClass::supports($reflection) || $reflection->getMethod('transform')->getDeclaringClass()->getName() !== 'Spatie\\LaravelData\\Data') {
+            if (! StableClass::supports($reflection) || (! $this->scope && $reflection->getMethod('transform')->getDeclaringClass()->getName() !== 'Spatie\\LaravelData\\Data')) {
                 throw new \LogicException('Conditional declarations or custom transform methods retain native serialization.');
             }
             SerializerFields::assertHelpers();
@@ -43,18 +43,21 @@ final class NativeSerializerPass extends NodeVisitorAbstract
             }
             $key = substr(hash('sha256', $class), 0, 20);
             $recipe = NativeSerializerRecipe::make($fields, $key);
-            $parameter = $recipe['root']['node']->params[0]->var->name;
-            $wrapper = clone $recipe['root']['node'];
-            $wrapper->stmts = GeneratedSyntax::method('public function transform() { if (static::class !== self::class) { return parent::transform($'.$parameter.'); } return (\\Closure::bind(\\Anneal\\Generated\\SerializerPlans::$transform_'.$key.', $this, \\Spatie\\LaravelData\\Data::class))($'.$parameter.'); }')->stmts;
-            $node->stmts[] = $wrapper;
-            $node->setAttribute('annealStructural', true);
+            if (! $this->scope) {
+                $parameter = $recipe['root']['node']->params[0]->var->name;
+                $wrapper = clone $recipe['root']['node'];
+                $wrapper->stmts = GeneratedSyntax::method('public function transform() { if (static::class !== self::class) { return parent::transform($'.$parameter.'); } return (\\Closure::bind(\\Anneal\\Generated\\SerializerPlans::$transform_'.$key.', $this, \\Spatie\\LaravelData\\Data::class))($'.$parameter.'); }')->stmts;
+                $node->stmts[] = $wrapper;
+                $node->setAttribute('annealStructural', true);
+            }
+            $recipe['class'] = $class;
             $this->plans[$key] = $recipe;
             Metadata::useClass($reflection);
             Metadata::useClass(new ReflectionClass('Spatie\\LaravelData\\Support\\DataClass'));
             Metadata::useClass(new ReflectionClass('Spatie\\LaravelData\\Support\\DataProperty'));
             Metadata::useClass(new ReflectionClass('Illuminate\\Support\\Collection'));
             $this->diagnostics[] = new Diagnostic('serializers', 'compiled', $class,
-                'Native context protocol and field loop compiled; nested values, attributes, partials, depth, wrapping and live transformers use native helpers.', $this->file, $node->getStartLine());
+                'Native field loop specialized; nested values, attributes, partials, depth, wrapping and live transformers use native helpers.', $this->file, $node->getStartLine());
 
             return $node;
         } catch (\LogicException|\ReflectionException $error) {

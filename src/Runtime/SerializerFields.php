@@ -6,19 +6,31 @@ namespace Anneal\Runtime;
 
 use Illuminate\Support\Collection;
 use Spatie\LaravelData\Support\DataClass;
-use Spatie\LaravelData\Support\DataProperty;
 
 final class SerializerFields
 {
     public static function snapshot(DataClass $metadata, array $fields, array $definitions): ?array
     {
-        if ($metadata::class !== DataClass::class) {
-            return null;
-        }
+        return self::accepts($definitions) ? self::capture($metadata, $fields) : null;
+    }
+
+    /** PHP class declarations are immutable; generated plans may cache only this proof. */
+    public static function accepts(array $definitions): bool
+    {
         foreach ($definitions as $class => $expected) {
             if (! class_exists($class, false) || ! DefinitionPlan::accepts($class, $expected)) {
-                return null;
+                return false;
             }
+        }
+
+        return true;
+    }
+
+    /** Requires an accepted Collection/DataClass definition; inspect live field order each time. */
+    public static function capture(DataClass $metadata, array $fields): ?array
+    {
+        if ($metadata::class !== DataClass::class) {
+            return null;
         }
         if ($metadata->properties::class !== Collection::class) {
             return null;
@@ -27,11 +39,8 @@ final class SerializerFields
         if (array_keys($properties) !== $fields) {
             return null;
         }
-        foreach ($properties as $name => $property) {
-            if (\get_debug_type($property) !== DataProperty::class || $property->name !== $name) {
-                return null;
-            }
-        }
+        // The unrolled body consumes the same live property objects as the native iterator.
+        // Their classes and names need no extra constraints or preliminary reads.
 
         return $properties;
     }
@@ -39,10 +48,10 @@ final class SerializerFields
     /** The opt-in contract excludes adding functions inside vendor helper namespaces. */
     public static function assertHelpers(): void
     {
-        foreach (['Spatie\\LaravelData\\Concerns\\config', 'Spatie\\LaravelData\\Resolvers\\array_key_exists', 'Spatie\\LaravelData\\Resolvers\\array_merge'] as $name) {
-            if (function_exists($name)) {
-                throw new \LogicException('The data.native contract requires stock vendor helper namespaces.');
-            }
+        if (function_exists('Spatie\\LaravelData\\Concerns\\config')
+            || function_exists('Spatie\\LaravelData\\Resolvers\\array_key_exists')
+            || function_exists('Spatie\\LaravelData\\Resolvers\\array_merge')) {
+            throw new \LogicException('The data.native contract requires stock vendor helper namespaces.');
         }
     }
 }

@@ -76,10 +76,10 @@ final class NativeSerializerPass extends NodeVisitorAbstract
         $printer = new Standard;
         $php = "<?php\nnamespace Anneal\\Generated;\nfinal class SerializerPlans {\npublic static ?bool \$definition = null;\npublic const DEFINITION = ".var_export(Definition::of(new ReflectionClass(NativeSerializerRecipe::RESOLVER), $root), true).";\n";
         $shapes = [];
-        foreach (['Illuminate\\Support\\Collection', 'Spatie\\LaravelData\\Support\\DataClass', 'Spatie\\LaravelData\\Support\\DataProperty'] as $class) {
+        foreach (['Illuminate\\Support\\Collection', 'Spatie\\LaravelData\\Support\\DataClass'] as $class) {
             $shapes[$class] = Definition::of(new ReflectionClass($class), $root);
         }
-        $php .= 'public const SHAPES = '.var_export($shapes, true).";\n";
+        $php .= 'public static ?bool $shapes = null; public const SHAPES = '.var_export($shapes, true).";\n";
         foreach ($plans as $key => $_) {
             $php .= 'public static \\Closure $transform_'.$key.'; public static \\Closure $execute_'.$key.'; public static \\Closure $fields_'.$key.";\n";
         }

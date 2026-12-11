@@ -141,13 +141,13 @@ final class ScopedSerializer
             }
         }
         $shapes = [];
-        foreach (['Illuminate\\Support\\Collection', 'Spatie\\LaravelData\\Support\\DataClass', 'Spatie\\LaravelData\\Support\\DataProperty'] as $class) {
+        foreach (['Illuminate\\Support\\Collection', 'Spatie\\LaravelData\\Support\\DataClass'] as $class) {
             $shapes[$class] = Definition::of(new ReflectionClass($class), $root);
         }
         $path = 'framework/TransformedDataResolver.php';
 
         return ['files' => [$path => (new Standard)->prettyPrintFile($nodes)."\n",
-            'SerializerPlans.php' => "<?php\nnamespace Anneal\\Generated;\nfinal class SerializerPlans { public const SHAPES = ".var_export($shapes, true)."; }\n"],
+            'SerializerPlans.php' => "<?php\nnamespace Anneal\\Generated;\nfinal class SerializerPlans { public static ?bool \$shapes = null; public const SHAPES = ".var_export($shapes, true)."; }\n"],
             'map' => [NativeSerializerRecipe::RESOLVER => ['file' => $path, 'original' => $original]]];
     }
 }

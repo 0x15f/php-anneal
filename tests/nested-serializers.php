@@ -148,6 +148,21 @@ if ($compiled) {
     if (\Anneal\Runtime\SerializerFields::snapshot($metadata, ['child', 'later', 'nullable', 'children', 'status', 'created'], \Anneal\Generated\SerializerPlans::SHAPES) === null) { throw new RuntimeException('Unrolled metadata plan did not activate.'); }
 }
 $results[] = $warm->toArray();
+// Field order determines unrolling. Property identity and names remain live native inputs.
+$metadata = $app->make(\Spatie\LaravelData\Support\DataConfig::class)->getDataClass($warm::class);
+$originalProperty = $metadata->properties->get('later');
+foreach (['later', 'nullable'] as $propertyName) {
+    $arguments = [];
+    foreach ((new ReflectionClass($originalProperty))->getConstructor()->getParameters() as $parameter) {
+        $arguments[$parameter->getName()] = $parameter->getName() === 'name' ? $propertyName : $originalProperty->{$parameter->getName()};
+    }
+    $replacement = new class(...$arguments) extends \Spatie\LaravelData\Support\DataProperty {};
+    $metadata->properties->put('later', $replacement);
+    if ($compiled && (\Anneal\Generated\SerializerPlans::$shapes !== true || \Anneal\Runtime\SerializerFields::capture($metadata, ['child', 'later', 'nullable', 'children', 'status', 'created']) === null)) { throw new RuntimeException('Live property objects unnecessarily disabled unrolling.'); }
+    $results[] = $warm->toArray();
+}
+$metadata->properties->put('later', $originalProperty);
+unset($replacement, $arguments, $originalProperty);
 if ((bool) ini_get('opcache.enable_cli') && ini_get('opcache.jit_buffer_size') !== '0' && ! (opcache_get_status(false)['jit']['on'] ?? false)) { throw new RuntimeException('Requested JIT is not active.'); }
 $released = new NativeDataFixture\Child('released');
 $released->toArray(); $weakData = WeakReference::create($released); unset($released); gc_collect_cycles();

@@ -92,11 +92,17 @@ final class NativeSerializerRecipe
                 }
                 $blocks[] = new Node\Stmt\Do_(new Node\Expr\ConstFetch(new Node\Name('false')), $statements);
             }
-            $check = new Node\Expr\Assign(new Node\Expr\Variable($snapshot), new Node\Expr\StaticCall(
-                new Node\Name\FullyQualified('Anneal\\Runtime\\SerializerFields'), 'snapshot', [new Node\Arg($loop->expr->var),
-                    new Node\Arg(new Node\Expr\Array_(array_map(static fn (string $field) => new Node\ArrayItem(new Node\Scalar\String_($field)), $fields))),
-                    new Node\Arg(new Node\Expr\ClassConstFetch(new Node\Name\FullyQualified('Anneal\\Generated\\SerializerPlans'), 'SHAPES'))],
-            ));
+            $proof = new Node\Expr\AssignOp\Coalesce(
+                new Node\Expr\StaticPropertyFetch(new Node\Name\FullyQualified('Anneal\\Generated\\SerializerPlans'), 'shapes'),
+                new Node\Expr\StaticCall(new Node\Name\FullyQualified('Anneal\\Runtime\\SerializerFields'), 'accepts', [
+                    new Node\Arg(new Node\Expr\ClassConstFetch(new Node\Name\FullyQualified('Anneal\\Generated\\SerializerPlans'), 'SHAPES'))]),
+            );
+            $capture = new Node\Expr\StaticCall(new Node\Name\FullyQualified('Anneal\\Runtime\\SerializerFields'), 'capture', [
+                new Node\Arg($loop->expr->var),
+                new Node\Arg(new Node\Expr\Array_(array_map(static fn (string $field) => new Node\ArrayItem(new Node\Scalar\String_($field)), $fields))),
+            ]);
+            $check = new Node\Expr\Assign(new Node\Expr\Variable($snapshot),
+                new Node\Expr\Ternary($proof, $capture, new Node\Expr\ConstFetch(new Node\Name('null'))));
             $choice = new Node\Stmt\If_(new Node\Expr\BinaryOp\NotIdentical($check, new Node\Expr\ConstFetch(new Node\Name('null'))),
                 ['stmts' => $blocks, 'else' => new Node\Stmt\Else_([$loop])]);
             // Release the iterator snapshot before field-frame locals and execute's append/wrap callbacks.

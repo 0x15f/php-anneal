@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Infer trait member receiver candidates through nested composition, aliases, precedence and consumer self context without invoking trait code.
+
 - Join for/foreach/while/do exit candidates, retaining zero-iteration entry types and intermediate assignments before early breaks.
 
 - Join receiver candidates through try/catch/finally, including intermediate assignments before possible exception edges.

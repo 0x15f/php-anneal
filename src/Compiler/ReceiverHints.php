@@ -25,6 +25,16 @@ final class ReceiverHints extends NodeVisitorAbstract
 
     private array $memberHints = [];
 
+    private array $traitUses = [];
+
+    private array $traitAliases = [];
+
+    private array $traitPrecedence = [];
+
+    private array $isTrait = [];
+
+    private array $classNames = [];
+
     private array $branches = [];
 
     public function __construct(array $files)
@@ -36,6 +46,24 @@ final class ReceiverHints extends NodeVisitorAbstract
                     continue;
                 }
                 $name = $class->namespacedName->toString();
+                $key = strtolower($name);
+                $this->classNames[$key] = $name;
+                $this->isTrait[$key] = $class instanceof Node\Stmt\Trait_;
+                foreach ($class->getTraitUses() as $use) {
+                    foreach ($use->traits as $trait) {
+                        $this->traitUses[$key][] = strtolower($trait->toString());
+                    }
+                    foreach ($use->adaptations as $adaptation) {
+                        if ($adaptation instanceof Node\Stmt\TraitUseAdaptation\Alias && $adaptation->newName !== null) {
+                            $this->traitAliases[$key][strtolower($adaptation->newName->toString())] = [
+                                'trait' => $adaptation->trait === null ? null : strtolower($adaptation->trait->toString()),
+                                'method' => strtolower($adaptation->method->toString()),
+                            ];
+                        } elseif ($adaptation instanceof Node\Stmt\TraitUseAdaptation\Precedence && $adaptation->trait !== null) {
+                            $this->traitPrecedence[$key][strtolower($adaptation->method->toString())] = strtolower($adaptation->trait->toString());
+                        }
+                    }
+                }
                 $parents = $class instanceof Node\Stmt\Class_ && $class->extends !== null ? [$class->extends] : [];
                 if ($class instanceof Node\Stmt\Interface_) {
                     $parents = $class->extends;
@@ -209,25 +237,52 @@ final class ReceiverHints extends NodeVisitorAbstract
         return $types;
     }
 
-    private function memberTypes(string $class, string $kind, string $member, array $seen = []): array
+    private function memberTypes(string $class, string $kind, string $member): array
     {
-        $key = $class.'::'.$kind.'::'.$member;
-        if (isset($this->memberHints[$key])) {
+        return $this->lookupMember($class, $kind, $member) ?? [];
+    }
+
+    private function lookupMember(string $class, string $kind, string $member, array $seen = [], ?string $consumer = null): ?array
+    {
+        $consumer ??= $this->classNames[$class] ?? $class;
+        $key = $class.'::'.$kind.'::'.$member.'@'.$consumer;
+        if (array_key_exists($key, $this->memberHints)) {
             return $this->memberHints[$key];
         }
         if (isset($seen[$class])) {
-            return [];
+            return null;
         }
         $seen[$class] = true;
         if (array_key_exists($member, $this->members[$class][$kind] ?? [])) {
-            return $this->memberHints[$key] = $this->members[$class][$kind][$member];
+            $types = $this->members[$class][$kind][$member];
+            if ($this->isTrait[$class] ?? false) {
+                $types = array_map(static fn ($type) => strtolower($type) === $class ? $consumer : $type, $types);
+            }
+
+            return $this->memberHints[$key] = $types;
         }
-        $types = [];
+        $alias = $kind === 'method' ? ($this->traitAliases[$class][$member] ?? null) : null;
+        $traitMember = $alias['method'] ?? $member;
+        $preferred = $alias['trait'] ?? ($kind === 'method' ? ($this->traitPrecedence[$class][$traitMember] ?? null) : null);
+        $traits = $preferred === null ? ($this->traitUses[$class] ?? []) : [$preferred];
+        $types = null;
+        foreach ($traits as $trait) {
+            $found = $this->lookupMember($trait, $kind, $traitMember, $seen, $consumer);
+            if ($found !== null) {
+                $types = [...($types ?? []), ...$found];
+            }
+        }
+        if ($types !== null) {
+            return $this->memberHints[$key] = array_values(array_unique($types));
+        }
         foreach ($this->ancestors[$class] ?? [] as $parent) {
-            $types = [...$types, ...$this->memberTypes($parent, $kind, $member, $seen)];
+            $found = $this->lookupMember($parent, $kind, $member, $seen);
+            if ($found !== null) {
+                $types = [...($types ?? []), ...$found];
+            }
         }
 
-        return $this->memberHints[$key] = array_values(array_unique($types));
+        return $this->memberHints[$key] = $types === null ? null : array_values(array_unique($types));
     }
 
     private static function types(?Node $type, ?string $class = null): array

@@ -77,6 +77,36 @@ class ChildHolder extends Holder {}
 function interfaceMethodAlias(ChildHolderContract $holder): int { $counter = $holder->get(); $number = 3; return $counter->add($number); }
 function inheritedPropertyAlias(ChildHolder $holder): int { $counter = $holder->counter; $number = 3; return $counter->add($number); }
 function inheritedMethodAlias(ChildHolder $holder): int { $counter = $holder->get(); $number = 3; return $counter->add($number); }
+trait HolderMembers {
+    public Counter|OtherCounter $traitCounter;
+    public function provided(): Counter|OtherCounter { return $this->traitCounter; }
+    public function fluent(): self { return $this; }
+}
+trait NestedHolderMembers { use HolderMembers; }
+trait AlternateHolderMembers { public function provided(): OtherCounter { return new OtherCounter; } }
+class TraitHolder {
+    use NestedHolderMembers, AlternateHolderMembers {
+        NestedHolderMembers::provided insteadof AlternateHolderMembers;
+        AlternateHolderMembers::provided as alternate;
+        NestedHolderMembers::provided as renamed;
+    }
+    public Counter|OtherCounter $ownCounter;
+    public function __construct(Counter|OtherCounter $counter) { $this->traitCounter = $this->ownCounter = $counter; }
+}
+class ChildTraitHolder extends TraitHolder { public function provided(): Counter { return new Counter(20); } }
+class OtherTraitHolder {
+    use NestedHolderMembers { provided as renamed; }
+    public OtherCounter $ownCounter;
+    public function __construct() { $this->traitCounter = $this->ownCounter = new OtherCounter; }
+}
+function traitPropertyAlias(TraitHolder $holder): int { $counter = $holder->traitCounter; $number = 3; return $counter->add($number); }
+function traitMethodAlias(TraitHolder $holder): int { $counter = $holder->provided(); $number = 3; return $counter->add($number); }
+function traitRenamedAlias(TraitHolder $holder): int { $counter = $holder->renamed(); $number = 3; return $counter->add($number); }
+function traitAlternateAlias(TraitHolder $holder): int { $counter = $holder->alternate(); return $counter->add(3); }
+function traitSelfAlias(TraitHolder $holder): int { $alias = $holder->fluent(); $counter = $alias->ownCounter; $number = 3; return $counter->add($number); }
+function otherTraitSelfAlias(OtherTraitHolder $holder): int { $alias = $holder->fluent(); $counter = $alias->ownCounter; return $counter->add(3); }
+function traitUnqualifiedAlias(OtherTraitHolder $holder): int { $counter = $holder->renamed(); return $counter->add(3); }
+function traitOverrideAlias(ChildTraitHolder $holder): int { $counter = $holder->provided(); return $counter->add(3); }
 class ReferenceCounter extends Counter {
     public function add(int &$number): int { $number += 100; return $number; }
 }
@@ -223,7 +253,7 @@ PHP);
     Project::load($config, false);
     (new Compiler)->run($config);
     $nodes = (new ParserFactory)->createForNewestSupportedVersion()->parse(file_get_contents($root.'/.anneal/source/app/Types.php'));
-    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias', 'branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias', 'forAlias', 'foreachAlias', 'whileAlias', 'doAlias'] as $function) {
+    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias', 'branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias', 'forAlias', 'foreachAlias', 'whileAlias', 'doAlias', 'traitPropertyAlias', 'traitMethodAlias', 'traitRenamedAlias', 'traitAlternateAlias', 'traitSelfAlias', 'otherTraitSelfAlias', 'traitOverrideAlias', 'traitUnqualifiedAlias'] as $function) {
         if (! receiverHasPath($nodes, $function, 'Anneal\Generated\MacroDispatch')) {
             throw new RuntimeException('Missing compiled macro receiver path: '.$function);
         }
@@ -243,6 +273,13 @@ PHP);
         if ($finder->findFirst($fallthrough->stmts, static fn ($node) => $node instanceof Node\Expr\ClassConstFetch
             && $node->class instanceof Node\Name && $node->class->toString() === $candidate) === null) {
             throw new RuntimeException('Switch fallthrough lost a receiver candidate: '.$candidate);
+        }
+    }
+    foreach (['traitOverrideAlias' => 'ReceiverFixture\\OtherCounter', 'otherTraitSelfAlias' => 'ReceiverFixture\\Counter'] as $function => $unexpected) {
+        $body = $finder->findFirst($nodes, static fn ($node) => $node instanceof Node\Stmt\Function_ && $node->name->toString() === $function);
+        if ($finder->findFirst($body->stmts, static fn ($node) => $node instanceof Node\Expr\ClassConstFetch
+            && $node->class instanceof Node\Name && $node->class->toString() === $unexpected) !== null) {
+            throw new RuntimeException('Trait precedence or consumer-specific cache leaked candidates: '.$function);
         }
     }
     foreach (['queryAlias', 'queryFactoryAlias', 'queryNew', 'queryReference'] as $function) {
@@ -334,6 +371,10 @@ if ([ReceiverFixture\exceptionAlias(0), ReceiverFixture\exceptionAlias(1), Recei
 try { ReceiverFixture\finallyAlias(); throw new RuntimeException('Expected propagated exception.'); }
 catch (\RuntimeException $error) { if ($error->getMessage() !== 'unhandled' || $GLOBALS['finallyResult'] !== 14) { throw new RuntimeException('Finally lost an intermediate receiver or exception.'); } }
 if ([ReceiverFixture\forAlias(0), ReceiverFixture\forAlias(2), ReceiverFixture\foreachAlias([]), ReceiverFixture\foreachAlias([1, 2]), ReceiverFixture\whileAlias(0), ReceiverFixture\whileAlias(2), ReceiverFixture\doAlias(0), ReceiverFixture\doAlias(2)] !== [8, 14, 8, 14, 8, 14, 14, 14]) { throw new RuntimeException('Loop-exit joins changed zero/repeated iterations or early breaks.'); }
+$trait = new ReceiverFixture\TraitHolder(new ReceiverFixture\Counter(7));
+if ([ReceiverFixture\traitPropertyAlias($trait), ReceiverFixture\traitMethodAlias($trait), ReceiverFixture\traitRenamedAlias($trait), ReceiverFixture\traitAlternateAlias($trait), ReceiverFixture\traitSelfAlias($trait), ReceiverFixture\otherTraitSelfAlias(new ReceiverFixture\OtherTraitHolder), ReceiverFixture\traitOverrideAlias(new ReceiverFixture\ChildTraitHolder(new ReceiverFixture\OtherCounter)), ReceiverFixture\traitUnqualifiedAlias(new ReceiverFixture\OtherTraitHolder)] !== [10, 10, 10, 14, 10, 14, 23, 14]) { throw new RuntimeException('Trait members, aliases, precedence or self context changed dispatch.'); }
+$trait->traitCounter = $trait->ownCounter = new ReceiverFixture\ReferenceCounter;
+if ([ReceiverFixture\traitPropertyAlias($trait), ReceiverFixture\traitMethodAlias($trait), ReceiverFixture\traitRenamedAlias($trait), ReceiverFixture\traitSelfAlias($trait)] !== [103, 103, 103, 103]) { throw new RuntimeException('Trait receiver candidates bypassed reference-taking subclass fallback.'); }
 restore_error_handler();
 $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
 echo json_encode([$results, $warnings, ['cache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false]], JSON_THROW_ON_ERROR);

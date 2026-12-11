@@ -42,6 +42,15 @@ final class ConditionalExpressionDefault
         return $value;
     }
 }
+final class ArrayExpressionDefault
+{
+    public function __construct(public array $values = ['key' => 'before', ...\ANNEAL_DEFAULT_ITEMS, 'tail'], public int $selected = \ANNEAL_DEFAULT_ITEMS['nested'][1]) {}
+
+    public function action(array $values = [...\ANNEAL_DEFAULT_ITEMS, 'tail']): array
+    {
+        return $values;
+    }
+}
 final class DefaultObject
 {
     public static int $constructed = 0;
@@ -84,15 +93,24 @@ function expectDefault(bool $ok, string $message): void
 }
 try {
     (new Compiler)->run(new Configuration($root, classes: [Defaults::class, OptionalPort::class, Leaf::class, OtherLeaf::class,
-        ConditionalExpressionDefault::class, LiveDefault::class, ObjectDefault::class, PrivateDefault::class, ConditionalDefault::class], passes: ['container', 'methods', 'controllers']));
+        ArrayExpressionDefault::class, ConditionalExpressionDefault::class, LiveDefault::class, ObjectDefault::class, PrivateDefault::class, ConditionalDefault::class], passes: ['container', 'methods', 'controllers']));
     expectDefault(DefaultObject::$constructed === 0, 'Compilation does not execute object default initializers');
     expectDefault(! str_contains(file_get_contents($root.'/.anneal/BuildsServices.php'), 'case \\ConditionalDefault::class'), 'Observed conditional declarations do not become fixed constructor recipes');
     expectDefault(str_contains(file_get_contents($root.'/.anneal/BuildsServices.php'), 'case \\ConditionalExpressionDefault::class'), 'Conditional expressions have generated constructor plans');
+    expectDefault(str_contains(file_get_contents($root.'/.anneal/BuildsServices.php'), 'case \\ArrayExpressionDefault::class'), 'Array expressions have generated constructor plans');
+    define('ANNEAL_DEFAULT_ITEMS', ['key' => 'replacement', 8 => 'numeric', 'nested' => [1, 7]]);
     define('ANNEAL_DEFAULT_BRANCH', true);
     define('ANNEAL_DEFAULT_TEXT', '');
     define('ANNEAL_LIVE_DEFAULT', 'defined-after-compilation');
     require $root.'/.anneal/autoload.php';
     foreach ([new Container, new Anneal\Generated\Container] as $container) {
+        $array = $container->make(ArrayExpressionDefault::class);
+        $expected = ['key' => 'replacement', 0 => 'numeric', 'nested' => [1, 7], 1 => 'tail'];
+        expectDefault($array->values === $expected && $array->selected === 7, 'Array spread preserves key replacement, numeric reindexing and nested constant lookup');
+        expectDefault($container->call([$array, 'action']) === $expected, 'Array spread method defaults retain runtime evaluation');
+        $arrayRoute = (new Route(['GET'], '/', []))->bind(Request::create('/'));
+        $arrayDispatcher = $container instanceof Anneal\Generated\Container ? new ControllerDispatcher($container) : new Illuminate\Routing\ControllerDispatcher($container);
+        expectDefault($arrayDispatcher->dispatch($arrayRoute, $array, 'action') === $expected, 'Array spread controller defaults retain runtime evaluation');
         $conditional = $container->make(ConditionalExpressionDefault::class);
         expectDefault($conditional->value === 'selected' && $conditional->short === 'empty', 'Conditional defaults evaluate constants defined after compilation');
         expectDefault($container->call([$conditional, 'action']) === 'selected', 'Conditional method defaults retain runtime evaluation');

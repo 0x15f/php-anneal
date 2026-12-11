@@ -78,13 +78,16 @@ final class DefaultExpression
         if ($node instanceof Node\Expr\Array_) {
             $items = [];
             foreach ($node->items as $item) {
-                if ($item->byRef || $item->unpack) {
+                if ($item->byRef) {
                     throw new LogicException('Complex array defaults retain runtime construction.');
                 }
-                $items[] = new Node\ArrayItem(self::resolve($item->value, $parameter), $item->key === null ? null : self::resolve($item->key, $parameter));
+                $items[] = new Node\ArrayItem(self::resolve($item->value, $parameter), $item->key === null ? null : self::resolve($item->key, $parameter), unpack: $item->unpack);
             }
 
             return new Node\Expr\Array_($items, ['kind' => Node\Expr\Array_::KIND_SHORT]);
+        }
+        if ($node instanceof Node\Expr\ArrayDimFetch && $node->dim !== null) {
+            return new Node\Expr\ArrayDimFetch(self::resolve($node->var, $parameter), self::resolve($node->dim, $parameter));
         }
         if ($node instanceof Node\Expr\UnaryMinus || $node instanceof Node\Expr\UnaryPlus
             || $node instanceof Node\Expr\BooleanNot || $node instanceof Node\Expr\BitwiseNot) {

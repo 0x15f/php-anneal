@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compile array-spread and constant-array lookup injection defaults without freezing constant values or key policies.
+
 - Exercise competing compiler/clean processes, terminated lock-owner recovery and stable lock inode across repeated publications.
 
 - Compile plain-array Data properties with live iterable-policy guards and native fallback for documented element metadata and partials.

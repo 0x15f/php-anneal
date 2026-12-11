@@ -30,7 +30,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Nested if/elseif/else and switch/fallthrough candidate joins retain exact-class dispatch guards and original-call fallback.
 - Source-declared/promoted/inherited property and method-return receiver hints for local aliases, without evaluating members during compilation.
 - Guarded Eloquent forwarding for receiver candidates, including local aliases, native factories and lexical macro/scope/subclass fallback.
-- Supported native scalar/float/JSON/object/collection model casts with live decoder/helper behavior with custom-pipeline, cast-registry, cache and subclass fallback.
+- Supported native scalar/float/JSON/object/collection/date/timestamp model casts with live decoder/date helpers, timezone and format behavior with custom-pipeline, cast-registry, cache and subclass fallback.
 - Optional plain scalar/array Spatie Data serializers with explicit contract and partial/additional/mapping/depth/subclass fallback.
 - Opted-in application-owned, capture-free Macroable recipes, including lazy generators with send/throw/return/finally parity, materialized with current-registration identity guards.
 - Explicit stock raw-expression intrinsic.

@@ -42,6 +42,16 @@ class CustomDecoderMetric extends Metric
     public function fromJson($value, $asObject = false) { return $asObject ? (object) ['custom' => $value] : ['custom' => $value]; }
     public function fromFloat($value) { return 123.0; }
 }
+class DateMetric extends Metric
+{
+    protected $dateFormat = 'Y-m-d H:i:s';
+    protected $casts = ['day' => 'date', 'instant' => 'datetime', 'frozen_day' => 'immutable_date', 'frozen_instant' => 'immutable_datetime', 'epoch' => 'timestamp'];
+}
+class DateHelperMetric extends DateMetric
+{
+    public int $calls = 0;
+    protected function asDateTime($value) { $this->calls++; return parent::asDateTime($value)->addDay(); }
+}
 class DerivedMetric extends Metric
 {
     public function getHitsAttribute($value) { return 100; }
@@ -58,6 +68,11 @@ PHP);
     foreach (['score', 'payload', 'tags', 'metadata', 'records'] as $field) {
         if (count(array_filter($compiled, fn ($d) => $d->symbol === 'ModelFixture\\Metric::$'.$field)) !== 1) {
             throw new RuntimeException('Missing generated native cast: '.$field);
+        }
+    }
+    foreach (['day', 'instant', 'frozen_day', 'frozen_instant', 'epoch'] as $field) {
+        if (count(array_filter($compiled, fn ($d) => $d->symbol === 'ModelFixture\\DateMetric::$'.$field)) !== 1) {
+            throw new RuntimeException('Missing generated date cast: '.$field);
         }
     }
     Filesystem::write($root.'/run.php', <<<'PHP'
@@ -102,6 +117,29 @@ $results[] = [$m->payload, $m->metadata, $m->records->all()];
 try { $m->payload; } catch (RuntimeException $error) { $results[] = $error->getMessage(); }
 \Illuminate\Database\Eloquent\Casts\Json::decodeUsing(null);
 $results[] = $m->payload;
+foreach ([ModelFixture\DateMetric::class, ModelFixture\DateHelperMetric::class] as $class) {
+    $m = new $class;
+    foreach (['UTC', 'America/New_York'] as $timezone) {
+        date_default_timezone_set($timezone);
+        foreach (['2024-05-06 12:34:56', 1700000000, null] as $raw) {
+            $m->setRawAttributes(array_fill_keys(['day', 'instant', 'frozen_day', 'frozen_instant', 'epoch'], $raw));
+            $row = [];
+            foreach (['day', 'instant', 'frozen_day', 'frozen_instant', 'epoch'] as $field) {
+                $value = $m->$field;
+                $row[$field] = $value instanceof DateTimeInterface ? [$value::class, $value->format('Y-m-d H:i:sP')] : $value;
+                if ($raw !== null && str_starts_with($field, 'frozen_') && ! $value instanceof DateTimeImmutable) { throw new RuntimeException('Immutable cast did not return an immutable date.'); }
+            }
+            $results[] = $row;
+        }
+    }
+    $m->setDateFormat('d/m/Y H:i:s');
+    $m->setRawAttributes(['instant' => '06/05/2024 12:34:56']);
+    $results[] = $m->instant->format('Y-m-d H:i:sP');
+    $m->mergeCasts(['instant' => 'string']);
+    $results[] = $m->instant;
+    if ($m instanceof ModelFixture\DateHelperMetric) { $results[] = $m->calls; }
+}
+date_default_timezone_set('UTC');
 echo json_encode($results, JSON_THROW_ON_ERROR);
 PHP);
     [$a, $original, $error] = child([PHP_BINARY, $root.'/run.php']);
@@ -112,7 +150,7 @@ PHP);
     if ($b !== 0 || $original !== $generated) {
         throw new RuntimeException('Compiled model parity failed: '.$error);
     }
-    echo "PASS: scalar/float/JSON/object/collection casts, live custom decoders, decoder failures, registry changes and null/missing/subclass parity.\n";
+    echo "PASS: scalar/float/JSON/object/collection/date casts, live timezones/date formats and date-helper overrides, live custom decoders, decoder failures, registry changes and null/missing/subclass parity.\n";
 } finally {
     Filesystem::remove($root);
 }

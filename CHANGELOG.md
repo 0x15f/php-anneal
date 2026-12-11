@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compile native date/datetime/immutable/timestamp model casts through live date helpers, preserving runtime timezone, format and helper overrides.
+
 - Infer receiver candidates from match results and null-coalescing expressions without changing strict/lazy evaluation or native errors.
 
 - Join switch receiver candidates across matched/unmatched cases, breaks and fallthrough while retaining exact-class dispatch guards.

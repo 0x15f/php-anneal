@@ -66,7 +66,7 @@ final class ModelPass extends NodeVisitorAbstract
         $casts = $reflection->getDefaultProperties()['casts'] ?? [];
         $body = [];
         foreach ($casts as $key => $cast) {
-            if (! is_string($key) || ! is_string($cast) || ! in_array($cast, ['int', 'integer', 'bool', 'boolean', 'string', 'real', 'float', 'double', 'array', 'json', 'object', 'collection'], true)) {
+            if (! is_string($key) || ! is_string($cast) || ! in_array($cast, ['int', 'integer', 'bool', 'boolean', 'string', 'real', 'float', 'double', 'array', 'json', 'object', 'collection', 'date', 'datetime', 'immutable_date', 'immutable_datetime', 'timestamp'], true)) {
                 continue;
             }
             $studly = Str::studly($key);
@@ -81,6 +81,11 @@ final class ModelPass extends NodeVisitorAbstract
                 'array', 'json' => '$this->fromJson($value)',
                 'object' => '$this->fromJson($value, true)',
                 'collection' => 'new \\Illuminate\\Support\\Collection($this->fromJson($value))',
+                'date' => '$this->asDate($value)',
+                'datetime' => '$this->asDateTime($value)',
+                'immutable_date' => '$this->asDate($value)->toImmutable()',
+                'immutable_datetime' => '$this->asDateTime($value)->toImmutable()',
+                'timestamp' => '$this->asTimestamp($value)',
                 default => '(string) $value',
             };
             $body[] = '        if ($key === '.$literal.' && array_key_exists('.$literal.', $this->attributes)'

@@ -54,7 +54,7 @@ final class ValidatorCompiler
                         return false;
                     }
                     foreach ($argument->value->items as $item) {
-                        if ($item === null || $item->key !== null || $item->unpack || $item->byRef || ! $item->value instanceof Node\Expr\Variable || ! is_string($item->value->name)) {
+                        if ($item->key !== null || $item->unpack || $item->byRef || ! $item->value instanceof Node\Expr\Variable || ! is_string($item->value->name)) {
                             return false;
                         }
                     }

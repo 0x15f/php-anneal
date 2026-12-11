@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Anneal\Compiler;
 
 use Anneal\Diagnostic;
+use Anneal\Source\Definition;
 use PhpParser\Node;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\CloningVisitor;
@@ -46,10 +47,21 @@ final class MacroPass extends NodeVisitorAbstract
             return $node;
         }
         if ($node instanceof Node\Expr\StaticCall && ($recipe = $node->getAttribute('annealMacro')) !== null) {
-            return new Node\Expr\StaticCall(new Node\Name\FullyQualified('Anneal\\Runtime\\MacroRegistry'), 'register', [
+            if ($node->getAttribute('annealReferenceSensitive', false)) {
+                $this->diagnostics[] = new Diagnostic('macros', 'fallback', $recipe['class'].'::macro',
+                    'Reference-sensitive registration retains its original static call syntax.', $this->file, $node->getStartLine());
+
+                return null;
+            }
+            $call = new Node\Expr\StaticCall(new Node\Name\FullyQualified('Anneal\\Runtime\\MacroRegistry'), 'register', [
                 new Node\Arg(new Node\Expr\ClassConstFetch(new Node\Name\FullyQualified($recipe['class']), 'class')),
                 new Node\Arg(new Node\Scalar\String_($recipe['name'])), $node->args[1], new Node\Arg(new Node\Scalar\String_($recipe['id'])),
             ], $node->getAttributes());
+
+            return new Node\Expr\Ternary(
+                GuardedCall::definition($recipe['class'], 'Anneal\\Generated\\MacroDispatch', self::definitionKey($recipe['class']), false),
+                $call, $node, $node->getAttributes(),
+            );
         }
         if (! $node instanceof Node\Expr\MethodCall || ! $node->var instanceof Node\Expr\Variable
             || ! is_string($node->var->name) || ! $node->name instanceof Node\Identifier || $node->isFirstClassCallable()
@@ -74,8 +86,8 @@ final class MacroPass extends NodeVisitorAbstract
         $paths = [];
         foreach ($classes as $class) {
             $this->diagnostics[] = new Diagnostic('macros', 'compiled', $class.'::'.$name,
-                'Receiver candidate uses compiled macro body with exact-class and current-registration guards.', $this->file, $node->getStartLine());
-            $paths[] = ['class' => $class, 'call' => new Node\Expr\StaticCall(new Node\Name\FullyQualified('Anneal\\Generated\\MacroDispatch'),
+                'Receiver candidate uses compiled macro body with exact-class, definition-identity and current-registration guards.', $this->file, $node->getStartLine());
+            $paths[] = ['class' => $class, 'guard' => GuardedCall::definition($class, 'Anneal\\Generated\\MacroDispatch', self::definitionKey($class)), 'call' => new Node\Expr\StaticCall(new Node\Name\FullyQualified('Anneal\\Generated\\MacroDispatch'),
                 'call_'.self::key($class, $name), [new Node\Arg($node->var), new Node\Arg($arguments)], $node->getAttributes())];
         }
 
@@ -87,11 +99,18 @@ final class MacroPass extends NodeVisitorAbstract
         return substr(hash('sha256', $class.'::'.$name), 0, 20);
     }
 
-    public static function generate(array $classes): string
+    private static function definitionKey(string $class): string
+    {
+        return 'DEFINITION_'.substr(hash('sha256', $class), 0, 20);
+    }
+
+    public static function generate(array $classes, ?string $root = null): string
     {
         ksort($classes);
         $php = "<?php\n\nnamespace Anneal\\Generated;\n\nfinal class MacroDispatch\n{\n";
         foreach ($classes as $class => $methods) {
+            $php .= '    public static ?bool $'.strtolower(self::definitionKey($class))." = null;\n";
+            $php .= '    public const '.self::definitionKey($class).' = '.var_export(Definition::of(new \ReflectionClass($class), $root), true).";\n";
             ksort($methods);
             foreach ($methods as $name => $recipes) {
                 $key = self::key($class, $name);

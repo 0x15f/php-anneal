@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Anneal\Compiler;
 
 use Anneal\Diagnostic;
+use Anneal\Source\Definition;
 use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
 use PhpParser\PrettyPrinter\Standard;
@@ -57,19 +58,23 @@ final class EloquentPass extends NodeVisitorAbstract
         $name = 'call_'.substr(hash('sha256', $method), 0, 16);
         $this->methods[$name] = $recipe;
         $this->diagnostics[] = new Diagnostic('eloquent', 'compiled', $method,
-            'Installed dispatch body specialized for this method; subclasses retain their original lexical call.', $this->file, $node->getStartLine());
+            'Installed dispatch body specialized for this method; subclasses and substituted definitions retain their original lexical call.', $this->file, $node->getStartLine());
 
-        return GuardedCall::wrap($node, [['class' => $eloquent, 'call' => new Node\Expr\FuncCall(
+        return GuardedCall::wrap($node, [['class' => $eloquent, 'guard' => GuardedCall::definition($eloquent, 'Anneal\\Generated\\EloquentDispatch', 'DEFINITION'), 'call' => new Node\Expr\FuncCall(
             new Node\Expr\StaticPropertyFetch(new Node\Name\FullyQualified('Anneal\\Generated\\EloquentDispatch'), $name),
             [new Node\Arg($node->var), new Node\Arg($arguments)], $node->getAttributes(),
         )]]);
     }
 
-    public static function generate(array $methods): string
+    public static function generate(array $methods, ?string $root = null): string
     {
         ksort($methods);
         $strict = $methods !== [] && reset($methods)['strict'];
         $php = "<?php\n\n".($strict ? "declare(strict_types=1);\n\n" : '')."namespace Anneal\\Generated;\n\nfinal class EloquentDispatch\n{\n";
+        if ($methods !== []) {
+            $php .= "    public static ?bool \$definition = null;\n";
+            $php .= '    public const DEFINITION = '.var_export(Definition::of(new \ReflectionClass('Illuminate\\Database\\Eloquent\\Builder'), $root), true).";\n";
+        }
         foreach ($methods as $name => $_) {
             $php .= '    public static \\Closure $'.$name.';'."\n";
         }

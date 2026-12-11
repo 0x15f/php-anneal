@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Guard Eloquent/macro dispatch and macro registration against substituted definitions before argument evaluation; preserve lexical calls, references and cold registration autoload.
+
 - Guard injected methods before source loading; unresolved or substituted parents, traits and interfaces use original files without early dependency autoload.
 - Add a PHP CLI for application inspection, compilation, verification and coverage diagnostics.
 - Generate constructor, method injection, controller, facade, manager and typed Eloquent specializations with documented runtime fallbacks.

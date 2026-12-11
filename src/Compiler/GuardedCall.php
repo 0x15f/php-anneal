@@ -11,6 +11,27 @@ use PhpParser\NodeVisitor\CloningVisitor;
 /** Keep fallback scope, argument evaluation and reference binding at the original call site. */
 final class GuardedCall
 {
+    public static function definition(string $class, string $owner, string $constant, bool $autoload = true): Node\Expr
+    {
+        $guard = new Node\Expr\AssignOp\Coalesce(
+            new Node\Expr\StaticPropertyFetch(new Node\Name\FullyQualified($owner), strtolower($constant)),
+            new Node\Expr\StaticCall(new Node\Name\FullyQualified('Anneal\\Runtime\\DefinitionPlan'), 'accepts', [
+                new Node\Arg(new Node\Expr\ClassConstFetch(new Node\Name\FullyQualified($class), 'class')),
+                new Node\Arg(new Node\Expr\ClassConstFetch(new Node\Name\FullyQualified($owner), $constant)),
+            ]),
+        );
+        if (! $autoload) {
+            return new Node\Expr\BinaryOp\BooleanAnd(
+                new Node\Expr\FuncCall(new Node\Name\FullyQualified('class_exists'), [
+                    new Node\Arg(new Node\Expr\ClassConstFetch(new Node\Name\FullyQualified($class), 'class')),
+                    new Node\Arg(new Node\Expr\ConstFetch(new Node\Name('false'))),
+                ]), $guard,
+            );
+        }
+
+        return $guard;
+    }
+
     public static function wrap(Node\Expr\MethodCall $original, array $paths): Node\Expr
     {
         if (! $original->var instanceof Node\Expr\Variable || ! is_string($original->var->name)) {
@@ -33,6 +54,9 @@ final class GuardedCall
                     new Node\Expr\ClassConstFetch(new Node\Name\FullyQualified($path['class']), 'class'),
                 ),
             );
+            if (isset($path['guard'])) {
+                $condition = new Node\Expr\BinaryOp\BooleanAnd($condition, $path['guard']);
+            }
             $expression = new Node\Expr\Ternary($condition, $path['call'], $expression, $original->getAttributes());
         }
 

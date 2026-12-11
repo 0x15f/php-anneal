@@ -66,7 +66,7 @@ final class ReceiverHints extends NodeVisitorAbstract
         if ($node instanceof Node\Expr\Variable && is_string($node->name)) {
             $node->setAttribute('annealReceivers', $this->scopes[array_key_last($this->scopes)]['types'][$node->name] ?? []);
         }
-        if ($node instanceof Node\Expr\MethodCall) {
+        if ($node instanceof Node\Expr\MethodCall || $node instanceof Node\Expr\StaticCall) {
             $parent = $this->parents[array_key_last($this->parents)] ?? null;
             $sensitive = $parent instanceof Node\Arg || $parent instanceof Node\Expr\AssignRef
                 || ($parent instanceof Node\ArrayItem && $parent->byRef)

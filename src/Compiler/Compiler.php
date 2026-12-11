@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 9;
+    public const FORMAT = 10;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -165,8 +165,8 @@ final class Compiler
             $generated['source/'.$path] = $printer->prettyPrintFile($nodes)."\n";
         }
         $generated['Facades.php'] = FacadePass::generate($proxies, in_array('managers', $config->passes, true));
-        $generated['EloquentDispatch.php'] = EloquentPass::generate($eloquentMethods);
-        $generated['MacroDispatch.php'] = MacroPass::generate($macros->recipes);
+        $generated['EloquentDispatch.php'] = EloquentPass::generate($eloquentMethods, $config->root);
+        $generated['MacroDispatch.php'] = MacroPass::generate($macros->recipes, $config->root);
         foreach ($index->symbols as $class => $location) {
             if ($overlay && (class_exists($class, false) || interface_exists($class, false) || trait_exists($class, false))) {
                 $owner = (new \ReflectionClass($class))->getFileName();

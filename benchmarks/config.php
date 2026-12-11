@@ -3,9 +3,10 @@
 declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
+require __DIR__.'/support/FacadeProxy.php';
 
+use Anneal\Benchmarks\FacadeProxy;
 use Anneal\Compiler\Compiler;
-use Anneal\Compiler\FacadePass;
 use Anneal\Configuration;
 use Anneal\Support\Filesystem;
 use Illuminate\Support\Facades\DB;
@@ -21,7 +22,7 @@ try {
             throw new RuntimeException('The installed configuration protocol is unsupported by this benchmark.');
         }
     }
-    Filesystem::write($root.'/proxy.php', FacadePass::generate(['ConfigManagerBench' => ['class' => DB::class, 'methods' => ['raw' => true]]], true));
+    Filesystem::write($root.'/proxy.php', FacadeProxy::generate(['ConfigManagerBench' => ['class' => DB::class, 'methods' => ['raw' => true]]], true));
     Filesystem::write($root.'/run.php', '<?php require '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).';'.<<<'SOURCE'
 $mode = $argv[1]; $smoke = $argv[2] === 'smoke';
 if ($mode !== 'native') { require __DIR__.'/.'.$mode.'/autoload.php'; }

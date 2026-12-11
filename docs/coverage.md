@@ -23,7 +23,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Reference-returning method/controller targets preserve value-returning wrapper semantics and existing nested/object identity.
 - Opaque method-level annotations remain on original methods during generated injection; engine attributes and explicit reflection remain available.
 - Real HTTP and serialized sync-queue parity tests, including validation/authorization, middleware/events, failure hooks, method rebinding and consecutive scope reset.
-- Concrete facade proxies preserving dynamic root behavior.
+- Literal facade targets in the native SDK magic frame, preserving dynamic roots and access scope; preloaded base facades retain native dispatch.
 - Guarded stock database/cache manager forwarding.
 - Wide receiver dispatch uses match for four or more distinct classes with stable guards; small/duplicate/unproven sites retain ordered chains.
 - Definition-aware Eloquent/macro dispatch and macro registration, with original reference binding, lexical visibility, return values and cold autoload fallback.

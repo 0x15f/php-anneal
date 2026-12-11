@@ -6,8 +6,9 @@ declare(strict_types=1);
 ini_set('opcache.file_update_protection', '0');
 
 require dirname(__DIR__).'/vendor/autoload.php';
+require __DIR__.'/support/FacadeProxy.php';
 
-use Anneal\Compiler\FacadePass;
+use Anneal\Benchmarks\FacadeProxy;
 use Anneal\Support\Filesystem;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
@@ -20,9 +21,9 @@ $root = sys_get_temp_dir().'/anneal-dispatch-bench-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
     $proxy = ['DBBench' => ['class' => DB::class, 'methods' => ['raw' => true]]];
-    Filesystem::write($root.'/proxy.php', FacadePass::generate($proxy));
+    Filesystem::write($root.'/proxy.php', FacadeProxy::generate($proxy));
     $proxy = ['ManagerBench' => ['class' => DB::class, 'methods' => ['raw' => true]]];
-    Filesystem::write($root.'/manager.php', FacadePass::generate($proxy, true));
+    Filesystem::write($root.'/manager.php', FacadeProxy::generate($proxy, true));
     require $root.'/proxy.php';
     require $root.'/manager.php';
     $app = new Container;

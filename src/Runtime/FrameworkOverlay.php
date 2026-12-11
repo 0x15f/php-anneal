@@ -12,17 +12,22 @@ final class FrameworkOverlay
 {
     public static function install(array $map, string $directory): void
     {
+        $active = [];
         foreach ($map as $class => $entry) {
             if (class_exists($class, false) || interface_exists($class, false) || trait_exists($class, false)) {
+                if ($entry['allow_loaded'] ?? false) {
+                    continue;
+                }
                 throw new RuntimeException('Framework overlays must activate before their target classes are loaded.');
             }
             $original = self::source($entry['original']);
             $generated = Filesystem::within($directory, $entry['file']);
             DefinitionPlan::framework($original, $generated);
+            $active[$class] = $entry;
         }
-        spl_autoload_register(static function (string $class) use ($map, $directory): void {
-            if (isset($map[$class])) {
-                require $directory.'/'.$map[$class]['file'];
+        spl_autoload_register(static function (string $class) use ($active, $directory): void {
+            if (isset($active[$class])) {
+                require $directory.'/'.$active[$class]['file'];
             }
         }, true, true);
     }

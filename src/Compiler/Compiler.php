@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 58;
+    public const FORMAT = 59;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -265,7 +265,12 @@ final class Compiler
         if ($helperDefinitions !== []) {
             $generated['HelperGuards.php'] = HelperPass::generate($helperDefinitions);
         }
-        $generated['Facades.php'] = FacadePass::generate($proxies, in_array('managers', $config->passes, true));
+        $facades = new FacadeCompiler;
+        $facadeFiles = $facades->compile($proxies, $config->root, in_array('managers', $config->passes, true), $stockHelpers);
+        $frameworkOverlays['map'] += $facadeFiles['map'];
+        $generated += $facadeFiles['files'];
+        $diagnostics = [...$diagnostics, ...$facades->diagnostics];
+        $generated['Facades.php'] = "<?php\nnamespace Anneal\\Generated\\Facades;\n// Source facade calls retain their original PHP call site.\n";
         $generated['EloquentDispatch.php'] = EloquentPass::generate($eloquentMethods, $config->root);
         $generated['MacroDispatch.php'] = MacroPass::generate($macros->recipes, $config->root);
         $bodies = MacroPass::bodies($macros->recipes);
@@ -391,6 +396,7 @@ final class Compiler
             (isset($frameworkOverlays['Illuminate\\Pipeline\\Pipeline']) ? 'require_once __DIR__.\'/PipelinePlans.php\';'."\n" : '').
             (isset($frameworkOverlays['Illuminate\\Bus\\Dispatcher']) ? 'require_once __DIR__.\'/BusPlans.php\';'."\n" : '').
             (isset($frameworkOverlays['Illuminate\\Config\\Repository']) ? 'require_once __DIR__.\'/ConfigPlans.php\';'."\n" : '').
+            (isset($frameworkOverlays['Illuminate\\Support\\Facades\\Facade']) ? 'require_once __DIR__.\'/FacadePlans.php\';'."\n" : '').
             ($serializers && ! $scopedSerializers ? 'require_once __DIR__.\'/SerializerPlans.php\'; require_once __DIR__.\'/SerializerTransform.php\'; require_once __DIR__.\'/SerializerExecute.php\'; require_once __DIR__.\'/SerializerFields.php\';'."\n" : '').
             ($helpers ? 'require_once __DIR__.\'/HelperGuards.php\';'."\n" : '').
             'require_once __DIR__.\'/Facades.php\';'."\n".

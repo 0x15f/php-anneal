@@ -10,7 +10,7 @@ use Anneal\Source\StableClass;
 use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
 
-/** Generate explicit methods without freezing mutable facade roots. */
+/** Observe literal calls; runtime lowering stays inside the native SDK facade frame. */
 final class FacadePass extends NodeVisitorAbstract
 {
     public array $diagnostics = [];
@@ -54,41 +54,8 @@ final class FacadePass extends NodeVisitorAbstract
         $this->proxies[$proxy]['class'] = $class;
         $this->proxies[$proxy]['methods'][$method] = true;
         $this->diagnostics[] = new Diagnostic('facades', 'compiled', $class.'::'.$method,
-            'Concrete proxy replaces static magic; root, manager and argument semantics remain dynamic.', $this->file, $node->getStartLine());
+            'Literal target selected in the native facade frame when early SDK activation is available; source calls remain unchanged.', $this->file, $node->getStartLine());
 
-        return new Node\Expr\StaticCall(new Node\Name\FullyQualified('Anneal\\Generated\\Facades\\'.$proxy),
-            'call_'.substr(hash('sha256', $method), 0, 16), $node->args, $node->getAttributes());
-    }
-
-    public static function generate(array $proxies, bool $managers = false): string
-    {
-        ksort($proxies);
-        $php = "<?php\n\nnamespace Anneal\\Generated\\Facades;\n\n";
-        foreach ($proxies as $name => $proxy) {
-            $methods = array_keys($proxy['methods']);
-            sort($methods);
-            $php .= 'final class '.$name."\n{\n";
-            foreach ($methods as $method) {
-                // Evaluate arguments before resolving the root, exactly as the
-                // original static call does. Variadics preserve named arguments.
-                $php .= '    public static function call_'.substr(hash('sha256', $method), 0, 16).'(...$args)'."\n    {\n".
-                    '        $root = \\'.$proxy['class'].'::getFacadeRoot();'."\n".
-                    '        if (! $root) { throw new \\RuntimeException(\'A facade root has not been set.\'); }'."\n";
-                if ($managers) {
-                    if (! method_exists('Illuminate\\Database\\DatabaseManager', $method)) {
-                        $php .= '        if ($root::class === \\Illuminate\\Database\\DatabaseManager::class && ! $root::hasMacro('.var_export($method, true).')) {'."\n".
-                            '            return $root->connection()->'.$method.'(...$args);'."\n        }\n";
-                    }
-                    if (! method_exists('Illuminate\\Cache\\CacheManager', $method)) {
-                        $php .= '        if ($root::class === \\Illuminate\\Cache\\CacheManager::class) {'."\n".
-                            '            return $root->store()->'.$method.'(...$args);'."\n        }\n";
-                    }
-                }
-                $php .= '        return $root->'.$method.'(...$args);'."\n    }\n";
-            }
-            $php .= "}\n\n";
-        }
-
-        return $php;
+        return null;
     }
 }

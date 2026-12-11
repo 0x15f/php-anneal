@@ -38,7 +38,7 @@ class FactoryTrace
     {
         $stack = (new ReflectionProperty(Container::class, 'buildStack'))->getValue(self::$container);
         $with = (new ReflectionProperty(Container::class, 'with'))->getValue(self::$container);
-        self::$events[] = [$name, array_map(static fn ($entry) => is_int($entry) ? 'binding' : $entry, $stack), $with];
+        self::$events[] = [$name, array_map(static fn ($entry) => is_int($entry) || (is_string($entry) && strlen($entry) === 32 && ctype_xdigit($entry)) ? 'binding' : $entry, $stack), $with];
         if ($name === 'leaf' && self::$nativeCalls === []) {
             self::$nativeCalls = array_values(array_filter(debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS), static fn ($frame) => in_array($frame['function'], ['make', 'resolve', 'build'], true)));
         }

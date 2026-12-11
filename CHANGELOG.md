@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compile class-at-method/default-method and invokable callbacks while preserving factory context, method-binding policies, current target resolution and single-resolution fallback.
+
 - Compile inherited instance/static methods with declaring-class injection context and receiver-specific method bindings; deduplicate method definition metadata per class.
 
 - Compile public static array/string container callbacks with Laravel method-binding distinctions, live attributes, cold-autoload order and version-specific exception cleanup.

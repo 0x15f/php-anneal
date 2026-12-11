@@ -97,10 +97,10 @@ final class MethodCompiler
                     $definitions[$class] = $definition;
                 }
                 $cases[$key] = '            case '.var_export($key, true).':'."\n".
-                    ($method->isStatic() ? '' : '                if (! is_object($callback[0])) { return parent::call($annealOriginalCallback, $parameters, $defaultMethod); }'."\n").
-                    '                if (! \\Anneal\\Runtime\\DefinitionPlan::accepts($annealClass, \\Anneal\\Generated\\MethodDefinitions::TYPES[$annealClass])) { return parent::call($annealOriginalCallback, $parameters, $defaultMethod); }'."\n".
+                    ($method->isStatic() ? '' : '                if (! is_object($callback[0])) { return $this->__annealCallFallback($annealOriginalCallback, $callback, $parameters, $defaultMethod, $annealMode === 1); }'."\n").
+                    '                if (! \\Anneal\\Runtime\\DefinitionPlan::accepts($annealClass, \\Anneal\\Generated\\MethodDefinitions::TYPES[$annealClass])) { return $this->__annealCallFallback($annealOriginalCallback, $callback, $parameters, $defaultMethod, $annealMode === 1); }'."\n".
                     '                $class = \\'.$method->getDeclaringClass()->getName().'::class;'."\n".
-                    '                $pushed = ! in_array($class, $this->buildStack, true);'."\n".
+                    '                $pushed = $annealMode !== 1 && ! in_array($class, $this->buildStack, true);'."\n".
                     '                if ($pushed) { $this->buildStack[] = $class; }'."\n".
                     ($cleanupOnFailure ? '' : '                $completed = false;'."\n").
                     '                try {'."\n".
@@ -122,16 +122,34 @@ final class MethodCompiler
         return "<?php\n\nnamespace Anneal\\Generated;\n\nfinal class MethodDefinitions\n{\n".
             '    public const TYPES = '.var_export($definitions, true).";\n}\n\ntrait CallsServices\n{\n".
             '    public function call($callback, array $parameters = [], $defaultMethod = null)'."\n    {\n".
-            '        $annealOriginalCallback = $callback; $annealStringCallback = false;'."\n".
-            '        if (is_string($callback) && substr_count($callback, \'::\') === 1) {'."\n".
-            '            $callback = explode(\'::\', $callback); $annealStringCallback = true;'."\n        }\n".
+            '        $annealOriginalCallback = $callback; $annealMode = 0;'."\n".
+            '        // Modes: original/array=0, resolved factory=1, invokable object=2, static string=3.'."\n".
+            '        if (! is_array($callback)) {'."\n".
+            '            if (is_object($callback) && $defaultMethod === null && ! $callback instanceof \\Closure) {'."\n".
+            '                $callback = [$callback, \'__invoke\']; $annealMode = 2;'."\n".
+            '            } elseif (is_string($callback) && ! str_contains($callback, \'::\')'."\n".
+            '                && (substr_count($callback, \'@\') === 1 || ($defaultMethod && ! str_contains($callback, \'@\'))'."\n".
+            '                    || (! $defaultMethod && isset(MethodDefinitions::TYPES[$callback]) && class_exists($callback, false) && method_exists($callback, \'__invoke\')))) {'."\n".
+            '                $annealDefault = $defaultMethod;'."\n".
+            '                if (! $annealDefault && method_exists($callback, \'__invoke\')) { $annealDefault = \'__invoke\'; }'."\n".
+            '                $annealSegments = explode(\'@\', $callback);'."\n".
+            '                $annealMethod = count($annealSegments) === 2 ? $annealSegments[1] : $annealDefault;'."\n".
+            '                $callback = [$this->make($annealSegments[0]), $annealMethod];'."\n".
+            '                $annealMode = 1; $defaultMethod = null;'."\n            }\n".
+
+            '            if (is_string($callback) && substr_count($callback, \'::\') === 1) {'."\n".
+            '                $callback = explode(\'::\', $callback); $annealMode = 3;'."\n            }\n".
+            '        }'."\n".
             '        if (! is_array($callback) || count($callback) !== 2 || ! isset($callback[0], $callback[1])'."\n".
             '            || (! is_object($callback[0]) && ! is_string($callback[0])) || ! is_string($callback[1]) || $defaultMethod !== null) {'."\n".
-            '            return parent::call($annealOriginalCallback, $parameters, $defaultMethod);'."\n        }\n".
+            '            return $this->__annealCallFallback($annealOriginalCallback, $callback, $parameters, $defaultMethod, $annealMode === 1);'."\n        }\n".
             '        $annealClass = is_object($callback[0]) ? $callback[0]::class : $callback[0];'."\n".
-            '        if (! $annealStringCallback && $this->hasMethodBinding($annealClass.\'@\'.$callback[1])) {'."\n".
-            '            return parent::call($annealOriginalCallback, $parameters, $defaultMethod);'."\n        }\n".
+            '        if ($annealMode < 2 && $this->hasMethodBinding($annealClass.\'@\'.$callback[1])) {'."\n".
+            '            return $this->__annealCallFallback($annealOriginalCallback, $callback, $parameters, $defaultMethod, $annealMode === 1);'."\n        }\n".
             '        switch ($annealClass.\'::\'.$callback[1]) {'."\n".implode("\n", $cases)."\n        }\n".
-            '        return parent::call($annealOriginalCallback, $parameters, $defaultMethod);'."\n    }\n}\n";
+            '        return $this->__annealCallFallback($annealOriginalCallback, $callback, $parameters, $defaultMethod, $annealMode === 1);'."\n    }\n".
+            '    private function __annealCallFallback($original, $callback, array $parameters, $defaultMethod, bool $factory)'."\n    {\n".
+            '        return $factory ? \\Illuminate\\Container\\BoundMethod::call($this, $callback, $parameters)'."\n".
+            '            : parent::call($original, $parameters, $defaultMethod);'."\n    }\n}\n";
     }
 }

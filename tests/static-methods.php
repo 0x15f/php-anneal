@@ -145,7 +145,7 @@ try {
         [StaticWork::class.'::HANDLE', [], null, false],
         [StaticWork::class.'::handle', [], '', false],
         [StaticWork::class.'::handle', [], 'handle', false],
-        [StaticWork::class.'@handle', [], null, false],
+        [StaticWork::class.'@handle', [], null, true],
     ];
     foreach ($cases as [$callback, $parameters, $default, $fast]) {
         $results = [];

@@ -128,7 +128,7 @@ try {
         [InheritedChild::class.'::factory', [], true],
         [[new InheritedChild, 'attributed'], [], true],
         [[new InheritedChild, '__invoke'], [], true],
-        [new InheritedChild, [], false],
+        [new InheritedChild, [], true],
         [[new InheritedChild, 'referenceReturn'], [], false],
         [[new InheritedChild, 'hidden'], [], false],
     ];

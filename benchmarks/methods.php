@@ -21,6 +21,11 @@ class MethodWorkload
         return $limit;
     }
 
+    public function __invoke(Leaf $leaf, int $limit = 2): int
+    {
+        return $limit;
+    }
+
     public function handle(Leaf $leaf, int $limit = 2): int
     {
         return $limit;
@@ -46,6 +51,7 @@ try {
     foreach (['Laravel' => $normal, 'Anneal' => $compiled] as $name => $container) {
         $container->instance(Leaf::class, $leaf);
         foreach (['object' => [$target, 'handle'], 'static array' => [MethodWorkload::class, 'staticHandle'], 'static string' => MethodWorkload::class.'::staticHandle',
+            'class factory' => MethodWorkload::class.'@handle', 'invokable factory' => MethodWorkload::class, 'invokable object' => $target,
             'inherited object' => [$inherited, 'handle'], 'inherited static array' => [InheritedMethodWorkload::class, 'staticHandle'],
             'inherited static string' => InheritedMethodWorkload::class.'::staticHandle'] as $shape => $callback) {
             foreach (['default' => [], 'named override' => ['limit' => 9]] as $kind => $parameters) {

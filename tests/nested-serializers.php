@@ -9,13 +9,13 @@ use Anneal\Configuration;
 use Anneal\Project;
 use Anneal\Support\Filesystem;
 
-function nativeSerializerChild(string $script, string $mode): array
+function nativeSerializerChild(string $script, string $mode, bool $ignoreArguments): array
 {
     $command = [PHP_BINARY];
     foreach (['opcache.enable_cli', 'opcache.jit', 'opcache.jit_buffer_size'] as $option) {
         $command = [...$command, '-d', $option.'='.ini_get($option)];
     }
-    $process = proc_open([...$command, '-d', 'opcache.file_update_protection=0', $script, $mode], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    $process = proc_open([...$command, '-d', 'zend.exception_ignore_args='.($ignoreArguments ? '1' : '0'), '-d', 'opcache.file_update_protection=0', $script, $mode], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     $output = stream_get_contents($pipes[1]);
     $error = stream_get_contents($pipes[2]);
     fclose($pipes[1]);
@@ -156,7 +156,7 @@ $failure->toArray();
 $GLOBALS['lifecycle'] = []; $GLOBALS['dropMetadata'] = true; $GLOBALS['throwField'] = true; $GLOBALS['lifetimeClass'] = $failure::class;
 $GLOBALS['contextClones'] = 0; $traceContext = new NativeDataFixture\TracedContext;
 try { $failure->transform($traceContext); throw new LogicException('Expected field failure.'); }
-catch (RuntimeException $fieldError) { if ($fieldError->getMessage() !== 'field-failure' || $GLOBALS['lifecycle'] !== ['destroy', 'ctx-2']) { throw new RuntimeException('Exceptional field cleanup order changed: '.json_encode($GLOBALS['lifecycle'])); } }
+catch (RuntimeException $fieldError) { if ($fieldError->getMessage() !== 'field-failure' || $GLOBALS['lifecycle'] !== ((bool) ini_get('zend.exception_ignore_args') ? ['ctx-3', 'destroy', 'ctx-1', 'ctx-2'] : ['destroy', 'ctx-2'])) { throw new RuntimeException('Exceptional field cleanup order changed: '.json_encode($GLOBALS['lifecycle'])); } }
 $results[] = $GLOBALS['lifecycle']; $GLOBALS['throwField'] = false;
 
 $container = \Spatie\LaravelData\Support\DataContainer::get();
@@ -201,12 +201,14 @@ if ($compiled) {
 }
 echo json_encode($results, JSON_THROW_ON_ERROR);
 SOURCE);
-    [$nativeCode, $native, $nativeError] = nativeSerializerChild($root.'/run.php', 'native');
-    [$compiledCode, $result, $compiledError] = nativeSerializerChild($root.'/run.php', 'compiled');
-    if ($nativeCode !== 0 || $compiledCode !== 0 || $native !== $result || $nativeError !== '' || $compiledError !== '') {
-        throw new RuntimeException('Native Data parity failed: '.$nativeError.$compiledError.' native='.$native.' compiled='.$result);
+    foreach ([false, true] as $ignoreArguments) {
+        [$nativeCode, $native, $nativeError] = nativeSerializerChild($root.'/run.php', 'native', $ignoreArguments);
+        [$compiledCode, $result, $compiledError] = nativeSerializerChild($root.'/run.php', 'compiled', $ignoreArguments);
+        if ($nativeCode !== 0 || $compiledCode !== 0 || $native !== $result || $nativeError !== '' || $compiledError !== '') {
+            throw new RuntimeException('Native Data parity failed: '.$nativeError.$compiledError.' native='.$native.' compiled='.$result);
+        }
     }
-    echo "PASS: nested DTO field plans, child mutation/context, documented arrays, enums/dates, mapping, partials, depth, all/factories and weak native source mode.\n";
+    echo "PASS: nested DTO field plans, child mutation/context, documented arrays, enums/dates, mapping, partials, depth, all/factories weak native source mode and both exception-argument settings.\n";
 } finally {
     Filesystem::remove($root);
 }

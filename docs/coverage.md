@@ -32,7 +32,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 5. Expand native scalar model casts into custom casts/accessors and relation dispatch only with equivalent missing-attribute, lazy-loading and mutation behavior.
 6. Expand the plain scalar DTO integration into nested/array/enum/date serializers and validators with transformer/context/authorization parity.
 7. Specialize routes, middleware pipelines, event listeners, jobs and framework helper calls without losing ordering, hooks or request/job scope.
-8. Replace Eloquent guard overhead with a measured specialization of the installed framework dispatch body; the current fluent-forwarding control regresses. Expand resolution profiling into dispatch attribution and budgeted pass selection; source inventory and instrumented timings are not end-to-end performance evidence.
+8. Optimize Eloquent body specialization beyond its current near-parity control without freezing mutable runtime behavior. Expand resolution profiling into dispatch attribution and budgeted pass selection; source inventory and instrumented timings are not end-to-end performance evidence.
 9. Run a full Laravel 12/13, PHP 8.3–8.5, OPcache/JIT, HTTP/queue/long-running-worker compatibility matrix and adversarial mutation tests.
 10. Expand concurrent build testing, deployment integration, privacy/release checks and package publication.
 

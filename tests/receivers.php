@@ -14,6 +14,10 @@ use PhpParser\ParserFactory;
 
 function receiverChild(array $command): array
 {
+    if (ini_get('opcache.enable_cli')) {
+        $command = [$command[0], '-d', 'opcache.enable_cli=1', '-d', 'opcache.file_update_protection=0',
+            '-d', 'opcache.jit='.ini_get('opcache.jit'), '-d', 'opcache.jit_buffer_size='.ini_get('opcache.jit_buffer_size'), ...array_slice($command, 1)];
+    }
     $pipes = [];
     $process = proc_open($command, [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     $output = stream_get_contents($pipes[1]);
@@ -32,8 +36,9 @@ function receiverHasPath(array $nodes, string $function, string $helper): bool
             continue;
         }
 
-        return $finder->findFirst($candidate->stmts, static fn ($node) => $node instanceof Node\Expr\StaticCall
-            && $node->class instanceof Node\Name && $node->class->toString() === $helper) !== null;
+        return $finder->findFirst($candidate->stmts, static fn ($node) => ($node instanceof Node\Expr\StaticCall && $node->class instanceof Node\Name && $node->class->toString() === $helper)
+            || ($node instanceof Node\Expr\FuncCall && $node->name instanceof Node\Expr\StaticPropertyFetch
+                && $node->name->class instanceof Node\Name && $node->name->class->toString() === $helper)) !== null;
     }
 
     throw new RuntimeException('Receiver fixture function is missing.');
@@ -62,6 +67,9 @@ class ReferenceCounter extends Counter {
 }
 class ReferenceBuilder extends Builder {
     public function selectRaw(&$expression, array $bindings = []) { $expression = 'reference'; return $this; }
+}
+class ThrowingQuery extends \Illuminate\Database\Query\Builder {
+    public function limit($value) { throw new \BadMethodCallException('Call to undefined method '.static::class.'::limit()'); }
 }
 class LexicalCalls {
     private function selectRaw(string &$value): string { $value = 'query-mutated'; return 'private-query'; }
@@ -95,6 +103,11 @@ function queryNew(Builder $query): string {
     $local = new Builder($query->getQuery()); $local->setModel($query->getModel());
     $local->selectRaw('3 AS n'); return $local->toSql();
 }
+function queryException(Builder $query): array {
+    try { $query->limit(1); return ['unexpected']; }
+    catch (\BadMethodCallException $error) { return [$error::class, $error->getMessage()]; }
+}
+function queryLimit(Builder $query) { return $query->limit(1); }
 function queryReference(Builder $query): string { $value = 'before'; $query->selectRaw($value); return $value; }
 function sink(&$value): string { $value = 'replaced'; return 'called'; }
 function argumentPosition(Builder $query): string { return sink($query->selectRaw('4 AS n')); }
@@ -121,9 +134,28 @@ PHP);
             throw new RuntimeException('Reference-sensitive call syntax was replaced: '.$function);
         }
     }
+    Filesystem::write($root.'/helpers.php', <<<'PHP'
+<?php
+namespace Illuminate\Database\Eloquent;
+function strtolower(&$value): string {
+    $GLOBALS['helperCalls']['lower']++;
+    if ($GLOBALS['rewriteMethod'] ?? false) { $value = 'toSql'; }
+    return \strtolower($value);
+}
+function in_array($needle, $haystack, $strict = false): bool {
+    $GLOBALS['helperCalls']['membership']++;
+    return \in_array($needle, $haystack, $strict);
+}
+function array_unshift(array &$values, ...$items): int {
+    $GLOBALS['helperCalls']['prepend']++;
+    return \array_unshift($values, ...$items);
+}
+PHP);
     Filesystem::write($root.'/run.php', <<<'PHP'
 <?php
 require __DIR__.'/vendor/autoload.php';
+$GLOBALS['helperCalls'] = ['lower' => 0, 'membership' => 0, 'prepend' => 0];
+require __DIR__.'/helpers.php';
 if (($argv[1] ?? '') === 'compiled') { require __DIR__.'/.anneal/autoload.php'; }
 function builder(string $type = \Illuminate\Database\Eloquent\Builder::class) {
     return (new $type((new \Illuminate\Database\Connection(null))->query()))->setModel(new ReceiverFixture\PlainModel);
@@ -147,8 +179,26 @@ $results[] = ReceiverFixture\argumentPosition(builder());
 $results[] = ReceiverFixture\directReference(builder());
 $ref =& ReceiverFixture\referenceReturn(builder());
 $results[] = $ref->toSql();
+$GLOBALS['helperCalls'] = ['lower' => 0, 'membership' => 0, 'prepend' => 0];
+$GLOBALS['rewriteMethod'] = true;
+$results[] = ReceiverFixture\queryLimit(builder());
+$GLOBALS['rewriteMethod'] = false;
+$local = builder();
+$local->macro('limit', function ($builder, $limit) { return 'macro-'.$limit; });
+$results[] = ReceiverFixture\queryLimit($local);
+$results[] = $GLOBALS['helperCalls'];
+$throwing = new ReceiverFixture\ThrowingQuery(new \Illuminate\Database\Connection(null));
+$results[] = ReceiverFixture\queryException((new \Illuminate\Database\Eloquent\Builder($throwing))->setModel(new ReceiverFixture\PlainModel));
+$hot = builder();
+for ($iteration = 0; $iteration < 512; $iteration++) { ReceiverFixture\queryLimit($hot); }
+$GLOBALS['rewriteMethod'] = true;
+$results[] = ReceiverFixture\queryLimit($hot);
+$GLOBALS['rewriteMethod'] = false;
+$hot->macro('limit', function ($builder, $limit) { return 'after-hot-'.$limit; });
+$results[] = ReceiverFixture\queryLimit($hot);
 restore_error_handler();
-echo json_encode([$results, $warnings], JSON_THROW_ON_ERROR);
+$status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
+echo json_encode([$results, $warnings, ['cache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false]], JSON_THROW_ON_ERROR);
 PHP);
     [$code, $original, $error] = receiverChild([PHP_BINARY, $root.'/run.php']);
     if ($code !== 0) {
@@ -158,10 +208,17 @@ PHP);
     if ($code !== 0 || $original !== $compiled) {
         throw new RuntimeException('Receiver scope/reference parity differs: '.$error.' original='.$original.' compiled='.$compiled);
     }
-    [$values, $warnings] = json_decode($original, true, flags: JSON_THROW_ON_ERROR);
+    [$values, $warnings, $runtime] = json_decode($original, true, flags: JSON_THROW_ON_ERROR);
     if (array_slice($values, 0, 6) !== [8, 14, 10, [8, 9], [103, 103], [30, 30]]
+        || array_slice($values, 18) !== ['select * from "items" limit 1', 'after-hot-1']
+        || $values[17] !== [BadMethodCallException::class, 'Call to undefined method Illuminate\\Database\\Eloquent\\Builder::limit()']
+        || $values[14] !== 'select * from "items"' || $values[15] !== 'macro-1' || $values[16] !== ['lower' => 1, 'membership' => 1, 'prepend' => 1]
         || $values[9] !== 'reference' || $values[10] !== ['private-query', 'query-mutated'] || count($warnings) !== 3) {
         throw new RuntimeException('Receiver control did not exercise reference/scope behavior.');
+    }
+    $parent = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
+    if ((($parent['opcache_enabled'] ?? false) && ! $runtime['cache']) || (($parent['jit']['on'] ?? false) && ! $runtime['jit'])) {
+        throw new RuntimeException('Child receiver checks did not retain the requested OPcache/JIT runtime.');
     }
     echo "PASS: local/new/factory/closure receiver hints, union candidates, lexical fallbacks, subclass references and reference-sensitive syntax.\n";
 } finally {

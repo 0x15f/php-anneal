@@ -7,8 +7,9 @@ namespace Anneal\Compiler;
 use Anneal\Diagnostic;
 use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
+use PhpParser\PrettyPrinter\Standard;
 
-/** Specialize typed Eloquent parameters, retaining mutable macro/scope guards. */
+/** Specialize receiver candidates with the installed framework dispatch body. */
 final class EloquentPass extends NodeVisitorAbstract
 {
     public array $diagnostics = [];
@@ -46,14 +47,20 @@ final class EloquentPass extends NodeVisitorAbstract
         if (! $reflection->isPublic() || $reflection->isStatic() || $reflection->returnsReference()) {
             return null;
         }
-        $passthru = (new \ReflectionClass($eloquent))->getDefaultProperties()['passthru'];
-        $name = 'call_'.substr(hash('sha256', $method), 0, 16);
-        $this->methods[$name] = ['method' => $method, 'passthru' => in_array(strtolower($method), $passthru, true)];
-        $this->diagnostics[] = new Diagnostic('eloquent', 'compiled', $method,
-            'Stock builder fast path with subclass, macro and named-scope fallback.', $this->file, $node->getStartLine());
+        try {
+            $recipe = EloquentRecipe::make($method);
+        } catch (\LogicException|\ReflectionException $error) {
+            $this->diagnostics[] = new Diagnostic('eloquent', 'fallback', $method, $error->getMessage(), $this->file, $node->getStartLine());
 
-        return GuardedCall::wrap($node, [['class' => $eloquent, 'call' => new Node\Expr\StaticCall(
-            new Node\Name\FullyQualified('Anneal\\Generated\\EloquentDispatch'), $name,
+            return null;
+        }
+        $name = 'call_'.substr(hash('sha256', $method), 0, 16);
+        $this->methods[$name] = $recipe;
+        $this->diagnostics[] = new Diagnostic('eloquent', 'compiled', $method,
+            'Installed dispatch body specialized for this method; subclasses retain their original lexical call.', $this->file, $node->getStartLine());
+
+        return GuardedCall::wrap($node, [['class' => $eloquent, 'call' => new Node\Expr\FuncCall(
+            new Node\Expr\StaticPropertyFetch(new Node\Name\FullyQualified('Anneal\\Generated\\EloquentDispatch'), $name),
             [new Node\Arg($node->var), new Node\Arg($arguments)], $node->getAttributes(),
         )]]);
     }
@@ -61,42 +68,19 @@ final class EloquentPass extends NodeVisitorAbstract
     public static function generate(array $methods): string
     {
         ksort($methods);
-        $php = "<?php\n\nnamespace Anneal\\Generated;\n\nfinal class EloquentDispatch\n{\n";
-        $table = class_exists('Illuminate\\Database\\Eloquent\\Builder')
-            ? (new \ReflectionClass('Illuminate\\Database\\Eloquent\\Builder'))->getDefaultProperties()['passthru'] : [];
-        $php .= '    private static ?\\Closure $state = null;'."\n".
-            '    private static array $scopeTypes = [];'."\n".
-            '    private static function stockState($builder): bool'."\n    {\n".
-            '        self::$state ??= \\Closure::bind(static fn ($builder) => is_array($builder->localMacros)'."\n".
-            '            && is_array(\\Illuminate\\Database\\Eloquent\\Builder::$macros) && $builder->passthru === '.var_export($table, true).','."\n".
-            '            null, \\Illuminate\\Database\\Eloquent\\Builder::class);'."\n".
-            '        return self::$state !== null && (self::$state)($builder);'."\n    }\n".
-            '    private static function stockScopeCheck($model): bool'."\n    {\n".
-            '        if (! $model instanceof \\Illuminate\\Database\\Eloquent\\Model) { return false; }'."\n".
-            '        $class = $model::class;'."\n".
-            '        if (! array_key_exists($class, self::$scopeTypes)) {'."\n".
-            '            if (count(self::$scopeTypes) >= 256) { array_shift(self::$scopeTypes); }'."\n".
-            '            self::$scopeTypes[$class] = (new \\ReflectionMethod($class, \'hasNamedScope\'))->getDeclaringClass()->getName() === \\Illuminate\\Database\\Eloquent\\Model::class;'."\n        }\n".
-            '        return self::$scopeTypes[$class];'."\n    }\n";
-        foreach ($methods as $name => $entry) {
-            $method = $entry['method'];
-            $literal = var_export($method, true);
-            $php .= '    public static function '.$name.'($builder, array $args)'."\n    {\n".
-                '        if (! is_object($builder) || $builder::class !== \\Illuminate\\Database\\Eloquent\\Builder::class'."\n".
-                '            || ! self::stockState($builder) || ! self::stockScopeCheck($builder->getModel())'."\n".
-                '            || $builder->hasMacro('.$literal.') || $builder::hasGlobalMacro('.$literal.') || $builder->hasNamedScope('.$literal.')) {'."\n".
-                '            return $builder->'.$method.'(...$args);'."\n        }\n";
-            if ($entry['passthru']) {
-                $php .= '        return $builder->toBase()->'.$method.'(...$args);'."\n";
-            } else {
-                $php .= '        $query = $builder->getQuery();'."\n".
-                    '        if (! is_object($query) || $query::class !== \\Illuminate\\Database\\Query\\Builder::class) { return $builder->'.$method.'(...$args); }'."\n".
-                    '        $query->'.$method.'(...$args);'."\n".
-                    '        return $builder;'."\n";
-            }
-            $php .= "    }\n";
+        $strict = $methods !== [] && reset($methods)['strict'];
+        $php = "<?php\n\n".($strict ? "declare(strict_types=1);\n\n" : '')."namespace Anneal\\Generated;\n\nfinal class EloquentDispatch\n{\n";
+        foreach ($methods as $name => $_) {
+            $php .= '    public static \\Closure $'.$name.';'."\n";
+        }
+        $php .= "}\n";
+        $printer = new Standard;
+        foreach ($methods as $name => $recipe) {
+            $php .= "\nnamespace ".$recipe['namespace'].";\n\n";
+            $php .= '\\Anneal\\Generated\\EloquentDispatch::$'.$name.' = \\Closure::bind('.
+                $printer->prettyPrintExpr($recipe['closure']).', null, \\Illuminate\\Database\\Eloquent\\Builder::class);'."\n";
         }
 
-        return $php."}\n";
+        return $php;
     }
 }

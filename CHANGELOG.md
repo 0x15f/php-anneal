@@ -12,3 +12,4 @@
 - Add opt-in immutable release activation, full deployment verification and a synthetic startup-cost benchmark.
 - Track local, factory and closure receiver candidates; preserve lexical fallback calls, subclass references and reference-sensitive expression syntax.
 - Add an Eloquent dispatch benchmark and make generated benchmark PHP immediately eligible for OPcache.
+- Specialize the installed Eloquent dispatch body in its original helper namespace and class scope, retaining mutable branches and forwarding exceptions without separate scope/registry metadata guards.

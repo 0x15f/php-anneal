@@ -21,7 +21,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 5;
+    public const FORMAT = 6;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {

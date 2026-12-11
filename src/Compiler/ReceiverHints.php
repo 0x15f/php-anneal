@@ -67,13 +67,15 @@ final class ReceiverHints extends NodeVisitorAbstract
 
     public function enterNode(Node $node): null
     {
-        if ($node instanceof Node\Stmt\If_) {
+        if ($node instanceof Node\Stmt\If_ || $node instanceof Node\Stmt\Switch_) {
             $this->branches[] = ['scope' => array_key_last($this->scopes), 'entry' => $this->scopes[array_key_last($this->scopes)]['types'], 'exits' => []];
-        } elseif ($node instanceof Node\Stmt\ElseIf_ || $node instanceof Node\Stmt\Else_) {
+        } elseif ($node instanceof Node\Stmt\ElseIf_ || $node instanceof Node\Stmt\Else_ || $node instanceof Node\Stmt\Case_) {
             $branch = array_key_last($this->branches);
             if ($branch !== null && $this->branches[$branch]['scope'] === array_key_last($this->scopes)) {
                 $this->branches[$branch]['exits'][] = $this->scopes[array_key_last($this->scopes)]['types'];
-                $this->scopes[array_key_last($this->scopes)]['types'] = $this->branches[$branch]['entry'];
+                $this->scopes[array_key_last($this->scopes)]['types'] = $node instanceof Node\Stmt\Case_
+                    ? self::join([$this->branches[$branch]['entry'], $this->scopes[array_key_last($this->scopes)]['types']])
+                    : $this->branches[$branch]['entry'];
             }
         }
         if ($node instanceof Node\Stmt\ClassLike) {
@@ -124,17 +126,11 @@ final class ReceiverHints extends NodeVisitorAbstract
 
     public function leaveNode(Node $node): null
     {
-        if ($node instanceof Node\Stmt\If_) {
+        if ($node instanceof Node\Stmt\If_ || $node instanceof Node\Stmt\Switch_) {
             $branch = array_pop($this->branches);
-            $types = [];
-            // Include entry candidates even for exhaustive branches: these are hints,
-            // not reachability proofs, and every generated path checks the receiver.
-            foreach ([$branch['entry'], ...$branch['exits'], $this->scopes[$branch['scope']]['types']] as $exit) {
-                foreach ($exit as $variable => $candidates) {
-                    $types[$variable] = array_values(array_unique([...($types[$variable] ?? []), ...$candidates]));
-                }
-            }
-            $this->scopes[$branch['scope']]['types'] = $types;
+            // Entry candidates cover unmatched cases and branches without an else.
+            // Exact-class guards make conservative fallthrough candidates safe.
+            $this->scopes[$branch['scope']]['types'] = self::join([$branch['entry'], ...$branch['exits'], $this->scopes[$branch['scope']]['types']]);
         }
         if ($node instanceof Node\Expr\New_ && $node->class instanceof Node\Name && ! $node->class->isSpecialClassName()) {
             $node->setAttribute('annealReceivers', [$node->class->toString()]);
@@ -177,6 +173,18 @@ final class ReceiverHints extends NodeVisitorAbstract
         array_pop($this->parents);
 
         return null;
+    }
+
+    private static function join(array $exits): array
+    {
+        $types = [];
+        foreach ($exits as $exit) {
+            foreach ($exit as $variable => $candidates) {
+                $types[$variable] = array_values(array_unique([...($types[$variable] ?? []), ...$candidates]));
+            }
+        }
+
+        return $types;
     }
 
     private function memberTypes(string $class, string $kind, string $member, array $seen = []): array

@@ -116,6 +116,21 @@ function nestedBranchAlias(bool $outer, bool $inner): int {
     if ($outer) { if ($inner) { $counter = new OtherCounter; } }
     return $counter->add(3);
 }
+function switchAlias(int $branch): array {
+    $counter = new Counter;
+    switch ($branch) {
+        case 1: $counter = new OtherCounter; break;
+        case 2: $counter = new OtherCounter;
+        case 3: $inside = $counter->add(4); break;
+        default: $counter = new Counter(30);
+    }
+    return [$inside ?? null, $counter->add(3)];
+}
+function unmatchedSwitchAlias(int $branch): int {
+    $counter = new Counter;
+    switch ($branch) { case 1: $counter = new OtherCounter; break; }
+    return $counter->add(3);
+}
 function localNew(): int { $counter = new Counter(7); $alias = $counter; return $alias->add(3); }
 function closureAliases(Counter $counter): array {
     $arrow = fn () => $counter->add(3);
@@ -146,19 +161,26 @@ PHP);
     Project::load($config, false);
     (new Compiler)->run($config);
     $nodes = (new ParserFactory)->createForNewestSupportedVersion()->parse(file_get_contents($root.'/.anneal/source/app/Types.php'));
-    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias', 'branchAlias', 'nestedBranchAlias'] as $function) {
+    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias', 'branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias'] as $function) {
         if (! receiverHasPath($nodes, $function, 'Anneal\Generated\MacroDispatch')) {
             throw new RuntimeException('Missing compiled macro receiver path: '.$function);
         }
     }
     $finder = new NodeFinder;
-    foreach (['branchAlias', 'nestedBranchAlias'] as $function) {
+    foreach (['branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias'] as $function) {
         $body = $finder->findFirst($nodes, static fn ($node) => $node instanceof Node\Stmt\Function_ && $node->name->toString() === $function);
         foreach (['ReceiverFixture\\Counter', 'ReceiverFixture\\OtherCounter'] as $candidate) {
             if ($finder->findFirst($body->stmts, static fn ($node) => $node instanceof Node\Expr\ClassConstFetch
                 && $node->class instanceof Node\Name && $node->class->toString() === $candidate) === null) {
                 throw new RuntimeException('Branch join lost a generated receiver candidate: '.$function.' '.$candidate);
             }
+        }
+    }
+    $fallthrough = $finder->findFirst($nodes, static fn ($node) => $node instanceof Node\Stmt\Case_ && $node->cond instanceof Node\Scalar\Int_ && $node->cond->value === 3);
+    foreach (['ReceiverFixture\\Counter', 'ReceiverFixture\\OtherCounter'] as $candidate) {
+        if ($finder->findFirst($fallthrough->stmts, static fn ($node) => $node instanceof Node\Expr\ClassConstFetch
+            && $node->class instanceof Node\Name && $node->class->toString() === $candidate) === null) {
+            throw new RuntimeException('Switch fallthrough lost a receiver candidate: '.$candidate);
         }
     }
     foreach (['queryAlias', 'queryFactoryAlias', 'queryNew', 'queryReference'] as $function) {
@@ -243,6 +265,7 @@ if ($memberResults !== [14, 8, 14, 1, 103, 103, 2]) { throw new RuntimeException
 $child = new ReceiverFixture\ChildHolder(new ReceiverFixture\OtherCounter);
 if ([ReceiverFixture\inheritedPropertyAlias($child), ReceiverFixture\inheritedMethodAlias($child), ReceiverFixture\interfaceMethodAlias($child), $child->reads] !== [14, 14, 14, 2]) { throw new RuntimeException('Inherited member dispatch changed evaluation.'); }
 if ([ReceiverFixture\branchAlias(0), ReceiverFixture\branchAlias(1), ReceiverFixture\branchAlias(2), ReceiverFixture\nestedBranchAlias(false, true), ReceiverFixture\nestedBranchAlias(true, false), ReceiverFixture\nestedBranchAlias(true, true)] !== [33, 14, 23, 8, 8, 14]) { throw new RuntimeException('Branch candidate join changed dispatch.'); }
+if ([ReceiverFixture\switchAlias(0), ReceiverFixture\switchAlias(1), ReceiverFixture\switchAlias(2), ReceiverFixture\switchAlias(3), ReceiverFixture\unmatchedSwitchAlias(0), ReceiverFixture\unmatchedSwitchAlias(1)] !== [[null, 33], [null, 14], [15, 14], [9, 8], 8, 14]) { throw new RuntimeException('Switch candidate joins changed fallthrough or unmatched-case behavior.'); }
 restore_error_handler();
 $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
 echo json_encode([$results, $warnings, ['cache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false]], JSON_THROW_ON_ERROR);

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Join switch receiver candidates across matched/unmatched cases, breaks and fallthrough while retaining exact-class dispatch guards.
+
 - Compile array-spread and constant-array lookup injection defaults without freezing constant values or key policies.
 
 - Exercise competing compiler/clean processes, terminated lock-owner recovery and stable lock inode across repeated publications.

@@ -77,17 +77,36 @@ final class EloquentPass extends NodeVisitorAbstract
     {
         ksort($methods);
         $php = "<?php\n\nnamespace Anneal\\Generated;\n\nfinal class EloquentDispatch\n{\n";
+        $table = class_exists('Illuminate\\Database\\Eloquent\\Builder')
+            ? (new \ReflectionClass('Illuminate\\Database\\Eloquent\\Builder'))->getDefaultProperties()['passthru'] : [];
+        $php .= '    private static ?\\Closure $state = null;'."\n".
+            '    private static array $scopeTypes = [];'."\n".
+            '    private static function stockState($builder): bool'."\n    {\n".
+            '        self::$state ??= \\Closure::bind(static fn ($builder) => is_array($builder->localMacros)'."\n".
+            '            && is_array(\\Illuminate\\Database\\Eloquent\\Builder::$macros) && $builder->passthru === '.var_export($table, true).','."\n".
+            '            null, \\Illuminate\\Database\\Eloquent\\Builder::class);'."\n".
+            '        return self::$state !== null && (self::$state)($builder);'."\n    }\n".
+            '    private static function stockScopeCheck($model): bool'."\n    {\n".
+            '        if (! $model instanceof \\Illuminate\\Database\\Eloquent\\Model) { return false; }'."\n".
+            '        $class = $model::class;'."\n".
+            '        if (! array_key_exists($class, self::$scopeTypes)) {'."\n".
+            '            if (count(self::$scopeTypes) >= 256) { array_shift(self::$scopeTypes); }'."\n".
+            '            self::$scopeTypes[$class] = (new \\ReflectionMethod($class, \'hasNamedScope\'))->getDeclaringClass()->getName() === \\Illuminate\\Database\\Eloquent\\Model::class;'."\n        }\n".
+            '        return self::$scopeTypes[$class];'."\n    }\n";
         foreach ($methods as $name => $entry) {
             $method = $entry['method'];
             $literal = var_export($method, true);
             $php .= '    public static function '.$name.'($builder, array $args)'."\n    {\n".
                 '        if (! is_object($builder) || $builder::class !== \\Illuminate\\Database\\Eloquent\\Builder::class'."\n".
+                '            || ! self::stockState($builder) || ! self::stockScopeCheck($builder->getModel())'."\n".
                 '            || $builder->hasMacro('.$literal.') || $builder::hasGlobalMacro('.$literal.') || $builder->hasNamedScope('.$literal.')) {'."\n".
                 '            return $builder->'.$method.'(...$args);'."\n        }\n";
             if ($entry['passthru']) {
                 $php .= '        return $builder->toBase()->'.$method.'(...$args);'."\n";
             } else {
-                $php .= '        $builder->getQuery()->'.$method.'(...$args);'."\n".
+                $php .= '        $query = $builder->getQuery();'."\n".
+                    '        if (! is_object($query) || $query::class !== \\Illuminate\\Database\\Query\\Builder::class) { return $builder->'.$method.'(...$args); }'."\n".
+                    '        $query->'.$method.'(...$args);'."\n".
                     '        return $builder;'."\n";
             }
             $php .= "    }\n";

@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Anneal\Compiler;
 
 use Anneal\Diagnostic;
+use Anneal\Source\Metadata;
+use Anneal\Source\StableClass;
 use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
 use ReflectionClass;
@@ -33,6 +35,9 @@ final class SerializerPass extends NodeVisitorAbstract
                 throw new \LogicException('Requires the explicit data.plain stock-serialization contract.');
             }
             $reflection = new ReflectionClass($class);
+            if (! StableClass::supports($reflection)) {
+                throw new \LogicException('Conditional declarations or ancestors retain the original serializer.');
+            }
             if (! $reflection->hasProperty('_additional')) {
                 throw new \LogicException('Installed Data context layout is not supported.');
             }
@@ -87,12 +92,13 @@ final class SerializerPass extends NodeVisitorAbstract
                 '        $values = get_object_vars($this);'."\n".
                 '        foreach ('.var_export($fields, true).' as $field) { if (! array_key_exists($field, $values)) { return parent::toArray(); } }'."\n".
                 '        return ['.implode(', ', $entries).'];'."\n    }";
+            Metadata::useClass($reflection);
             $node->stmts[] = GeneratedSyntax::method($method);
             $this->diagnostics[] = new Diagnostic('serializers', 'compiled', $class,
                 'Plain scalar toArray compiled; partials, additional data, mapping/depth and subclass cases retain fallback.', $this->file, $node->getStartLine());
 
             return $node;
-        } catch (\LogicException $error) {
+        } catch (\LogicException|\ReflectionException $error) {
             $this->diagnostics[] = new Diagnostic('serializers', 'fallback', $class, $error->getMessage(), $this->file, $node->getStartLine());
 
             return null;

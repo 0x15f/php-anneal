@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Anneal\Console;
 
+use Anneal\BuildContext;
 use Anneal\Compiler\Compiler;
 use Anneal\Configuration;
 use Anneal\Profiling\Container;
@@ -18,6 +19,7 @@ final class Application
 {
     public function run(array $argv): int
     {
+        $context = false;
         try {
             $command = $argv[1] ?? 'help';
             $options = $this->options(array_slice($argv, 2));
@@ -35,6 +37,8 @@ final class Application
 
                 return 0;
             }
+            BuildContext::enter($command === 'profile' ? 'profile' : 'compile');
+            $context = true;
             $root = realpath($options['project'] ?? getcwd()) ?: throw new RuntimeException('Project does not exist.');
             $file = $options['config'] ?? 'anneal.php';
             if (str_contains($file, '/') || str_contains($file, '\\') || $file === '') {
@@ -116,6 +120,10 @@ final class Application
             fwrite(STDERR, 'Anneal: '.$error->getMessage()."\n");
 
             return 1;
+        } finally {
+            if ($context) {
+                BuildContext::leave();
+            }
         }
     }
 

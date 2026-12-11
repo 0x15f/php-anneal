@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Anneal\Compiler;
 
 use Anneal\Diagnostic;
+use Anneal\Source\Metadata;
+use Anneal\Source\StableClass;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
 use PhpParser\PrettyPrinter\Standard;
@@ -42,6 +44,9 @@ final class MacroCompiler
                         throw new \LogicException('Macro requires a non-static, capture-free closure with an ordinary method name.');
                     }
                     $reflection = new \ReflectionClass($class);
+                    if (! StableClass::supports($reflection)) {
+                        throw new \LogicException('Conditional macro classes or ancestors retain dynamic dispatch.');
+                    }
                     $trait = new \ReflectionClass('Illuminate\\Support\\Traits\\Macroable');
                     foreach (['__call', 'macro', 'hasMacro'] as $method) {
                         if ($reflection->getMethod($method)->getFileName() !== $trait->getFileName()) {
@@ -82,6 +87,7 @@ final class MacroCompiler
                         throw new \LogicException('Relative closure signature types require the original scope.');
                     }
                     $id = substr(hash('sha256', $class.'::'.$name.'@'.$file.':'.$call->getStartLine().$printer->prettyPrintExpr($closure)), 0, 24);
+                    Metadata::useClass($reflection);
                     $this->recipes[$class][$name][$id] = ['closure' => $closure, 'file' => $file, 'line' => $call->getStartLine()];
                     $call->setAttribute('annealMacro', ['class' => $class, 'name' => $name, 'id' => $id]);
                     $this->diagnostics[] = new Diagnostic('macros', 'compiled', $class.'::'.$name,

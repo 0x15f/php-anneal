@@ -8,6 +8,7 @@ use Anneal\Configuration;
 use Anneal\Diagnostic;
 use Anneal\Source\ApplicationMetadata;
 use Anneal\Source\Index;
+use Anneal\Source\Metadata;
 use Anneal\Support\BuildStore;
 use Anneal\Support\Filesystem;
 use PhpParser\Node;
@@ -22,6 +23,7 @@ final class Compiler
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
+        Metadata::reset();
         $files = Filesystem::files($config->root, $config->sources, $config->output);
         $index = new Index($files);
         $diagnostics = [];
@@ -55,6 +57,11 @@ final class Compiler
         $proxies = [];
         $eloquentMethods = [];
         $overlay = true;
+        foreach ($index->conditional as $declaration) {
+            $overlay = false;
+            $diagnostics[] = new Diagnostic('source-overlay', 'fallback', $declaration['symbol'],
+                'Conditional or nested declarations retain their original source loading.', $declaration['file'], $declaration['line']);
+        }
         $finder = new NodeFinder;
         foreach ($index->nodes as $path => $nodes) {
             $unsafe = $finder->findFirst($nodes, static fn (Node $node) => $node instanceof Node\Expr\Include_ || $node instanceof Node\Expr\Eval_
@@ -141,6 +148,13 @@ final class Compiler
         $generated['.gitignore'] = "*\n";
         usort($diagnostics, static fn (Diagnostic $a, Diagnostic $b) => [$a->file, $a->line, $a->pass, $a->symbol] <=> [$b->file, $b->line, $b->pass, $b->symbol]);
         $inputs = array_map(static fn ($source) => hash('sha256', $source), $files);
+        $provenance = Metadata::provenance($config->root, $inputs);
+        foreach ([$config->configFile, ...($application === null ? [] : [$config->bootstrap ?? 'bootstrap/app.php'])] as $file) {
+            if ($file !== null && is_file($config->root.'/'.$file)) {
+                $provenance['files'][$file] = hash_file('sha256', $config->root.'/'.$file);
+            }
+        }
+        ksort($provenance['files']);
         $hashes = array_map(static fn ($source) => hash('sha256', $source), $generated);
         ksort($hashes);
         $manifest = [
@@ -148,6 +162,7 @@ final class Compiler
             'php' => PHP_VERSION,
             'location' => hash('sha256', $config->root),
             'framework' => $this->framework(),
+            'provenance' => $provenance,
             'project_depth' => count(array_filter(explode('/', trim($config->output, '/')))),
             'composer' => is_file($config->root.'/composer.json') ? hash_file('sha256', $config->root.'/composer.json') : null,
             'lock' => is_file($config->root.'/composer.lock') ? hash_file('sha256', $config->root.'/composer.lock') : null,

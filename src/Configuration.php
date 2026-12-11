@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Anneal;
 
+use Anneal\Support\Filesystem;
 use InvalidArgumentException;
 
 final readonly class Configuration
@@ -18,9 +19,10 @@ final readonly class Configuration
         public array $passes = ['container', 'facades'],
         public ?string $bootstrap = null,
         public array $intrinsics = [],
+        public ?string $configFile = null,
     ) {
         $this->root = realpath($root) ?: throw new InvalidArgumentException('Project directory does not exist.');
-        foreach ([$output, ...$sources, ...($bootstrap === null ? [] : [$bootstrap])] as $path) {
+        foreach ([$output, ...$sources, ...($bootstrap === null ? [] : [$bootstrap]), ...($configFile === null ? [] : [$configFile])] as $path) {
             if (! is_string($path) || $path === '' || str_starts_with($path, '/')
                 || preg_match('~(^|[/\\\\])\.\.([/\\\\]|$)~', $path) || str_contains($path, "\0")) {
                 throw new InvalidArgumentException('Paths must be non-empty project-relative paths without parent traversal.');
@@ -49,7 +51,7 @@ final readonly class Configuration
     public static function load(string $root, string $file = 'anneal.php'): self
     {
         $root = realpath($root) ?: throw new InvalidArgumentException('Project directory does not exist.');
-        $path = $root.'/'.$file;
+        $path = Filesystem::within($root, $file);
         if (! is_file($path)) {
             return new self($root);
         }
@@ -62,6 +64,6 @@ final readonly class Configuration
             throw new InvalidArgumentException('Unknown configuration options.');
         }
 
-        return new self(...['root' => $root, ...$options]);
+        return new self(...['root' => $root, ...$options, 'configFile' => $file]);
     }
 }

@@ -16,6 +16,8 @@ Boot observations are not proof that other execution paths cannot exist. Generat
 
 Constructor specialization occurs inside build(), preserving Laravel's consumer build stack. Generated closure bindings alone can change contextual behavior, so they are not the general strategy. Parameter overrides trigger the original build path.
 
+Default expressions are parsed rather than obtained through ReflectionParameter::getDefaultValue(): reflecting `new` defaults can execute constructors, and freezing constant values can capture build-time configuration. Supported constant/literal expressions remain runtime expressions. Private constants, object initializers and unsupported lexical defaults retain the original path. Conditional/evaluated declarations and conditional ancestors are not treated as fixed recipes from one boot observation.
+
 Facade proxies accept variadic arguments and resolve their root inside the method, after arguments have been evaluated. Moving root resolution into the receiver expression would change behavior when evaluating an argument swaps the facade. Arguments are unpacked from the proxy's local array, retaining the original magic-call reference boundary.
 
 Eloquent adapters evaluate the receiver and arguments in source order. They use an exact stock-class check plus macro and named-scope guards; passthrough methods call toBase(), while fluent forwarding calls getQuery() and returns the Eloquent builder. Those two query accessors are not interchangeable.
@@ -33,3 +35,9 @@ No daemon, telemetry endpoint, external compilation service or remote artifact u
 Generated application classes must be selected before the application is constructed. Anneal does not copy an already-booted container into a replacement. Source overlays must load before original application classes. A custom Application or controller dispatcher requires explicit integration; automatically replacing it could discard user behavior.
 
 Default semantics favor dynamic fallback. A future frozen-production mode can eliminate more guards only under explicit, testable immutability contracts. It must never quietly promote scoped/request dependencies to process-wide singletons.
+
+Metadata provenance includes source files used by accepted recipes, including parents and traits outside configured source directories. Configuration and booted bootstrap files are also fingerprinted. External dependencies are located through Composer without loading original overlay classes. Changing those files invalidates activation.
+
+Parameter defaults are compiled from syntax rather than evaluated through reflection. Supported constant expressions remain runtime expressions; object initializers and inaccessible class constants use Laravel fallback. Conditional or runtime-created class declarations cannot become unconditional construction recipes.
+
+`Anneal\Laravel\Bootstrap` selects the generated application during normal execution, the stock application while compiling, and an instrumented application while profiling. Selection happens before construction, so stale builds do not prevent rebuilding.

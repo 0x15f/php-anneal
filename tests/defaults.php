@@ -26,6 +26,37 @@ final class OptionalPort
 {
     public function __construct(public ?Port $port = null) {}
 }
+final class LiveDefault
+{
+    public function __construct(public string $value = \ANNEAL_LIVE_DEFAULT, public int $expression = 3 * 7) {}
+}
+final class DefaultObject
+{
+    public static int $constructed = 0;
+
+    public function __construct()
+    {
+        self::$constructed++;
+    }
+}
+final class ObjectDefault
+{
+    public function __construct(public DefaultObject $object = new DefaultObject) {}
+
+    public function action(DefaultObject $object = new DefaultObject): void {}
+}
+final class PrivateDefault
+{
+    private const VALUE = 'declaration-scope';
+
+    public function __construct(public string $value = self::VALUE) {}
+}
+if (true) {
+    final class ConditionalDefault
+    {
+        public function __construct(public Port $port) {}
+    }
+}
 $root = sys_get_temp_dir().'/anneal-defaults-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
@@ -40,9 +71,16 @@ function expectDefault(bool $ok, string $message): void
     }
 }
 try {
-    (new Compiler)->run(new Configuration($root, classes: [Defaults::class, OptionalPort::class, Leaf::class, OtherLeaf::class]));
+    (new Compiler)->run(new Configuration($root, classes: [Defaults::class, OptionalPort::class, Leaf::class, OtherLeaf::class,
+        LiveDefault::class, ObjectDefault::class, PrivateDefault::class, ConditionalDefault::class], passes: ['container', 'controllers']));
+    expectDefault(DefaultObject::$constructed === 0, 'Compilation does not execute object default initializers');
+    expectDefault(! str_contains(file_get_contents($root.'/.anneal/BuildsServices.php'), 'case \\ConditionalDefault::class'), 'Observed conditional declarations do not become fixed constructor recipes');
+    define('ANNEAL_LIVE_DEFAULT', 'defined-after-compilation');
     require $root.'/.anneal/autoload.php';
     foreach ([new Container, new Anneal\Generated\Container] as $container) {
+        $live = $container->make(LiveDefault::class);
+        expectDefault($live->value === 'defined-after-compilation' && $live->expression === 21, 'Constant/default expressions remain runtime expressions');
+        expectDefault($container->make(PrivateDefault::class)->value === 'declaration-scope', 'Private constant scope retains fallback');
         $defaults = $container->make(Defaults::class);
         expectDefault($defaults->name === 'default' && $defaults->options === ['a' => [1, false]] && $defaults->choice === Choice::First, 'Literal/array/enum defaults');
         $container->when(Defaults::class)->needs('$name')->give(static fn () => null);

@@ -38,6 +38,17 @@ class CustomBuilder extends Builder
         return $this;
     }
 }
+class ObservingScopeModel extends ScopedModel
+{
+    public int $checks = 0;
+
+    public function hasNamedScope($scope)
+    {
+        $this->checks++;
+
+        return parent::hasNamedScope($scope);
+    }
+}
 
 $root = sys_get_temp_dir().'/anneal-dispatch-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
@@ -88,6 +99,14 @@ PHP);
     $scoped = query(new ScopedModel);
     DispatchFixture\select($scoped);
     expectDispatch(str_contains($scoped->toSql(), '5 AS scoped'), 'Named scope fallback');
+    $observer = new ObservingScopeModel;
+    DispatchFixture\select(query($observer));
+    expectDispatch($observer->checks === 1, 'Custom scope checks are not invoked twice by fallback');
+    $mutated = query();
+    (Closure::bind(function () {
+        $this->passthru[] = 'selectraw';
+    }, $mutated, Builder::class))();
+    expectDispatch(DispatchFixture\select($mutated) instanceof Illuminate\Database\Query\Builder, 'Mutated forwarding tables retain original dispatch');
     $custom = query(type: CustomBuilder::class);
     DispatchFixture\select($custom);
     expectDispatch(str_contains($custom->toSql(), '7 AS subclass'), 'Subclass override fallback');

@@ -14,6 +14,11 @@ final class Project
 {
     public static function load(Configuration $config, bool $boot): mixed
     {
+        return BuildContext::run(static fn () => self::loadInContext($config, $boot));
+    }
+
+    private static function loadInContext(Configuration $config, bool $boot): mixed
+    {
         $autoload = Filesystem::within($config->root, 'vendor/autoload.php');
         if (is_file($autoload)) {
             require_once $autoload;

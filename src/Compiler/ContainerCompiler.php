@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Anneal\Compiler;
 
 use Anneal\Diagnostic;
+use Anneal\Source\Metadata;
+use Anneal\Source\StableClass;
 use ReflectionClass;
 use ReflectionNamedType;
 
@@ -40,7 +42,7 @@ final class ContainerCompiler
                         || $parameter->isVariadic() || $parameter->isPassedByReference() || $parameter->getAttributes() !== []) {
                         throw new \LogicException('Constructor requires runtime parameter policies.');
                     }
-                    $default = $parameter->isDefaultValueAvailable() ? $this->literal($parameter->getDefaultValue()) : null;
+                    $default = $parameter->isDefaultValueAvailable() ? DefaultExpression::for($parameter) : null;
                     if ($type === null || $type->isBuiltin()) {
                         if ($default === null && ! ($type?->allowsNull() ?? false)) {
                             throw new \LogicException('Required primitive parameters retain Laravel reflection and error behavior.');
@@ -70,6 +72,7 @@ final class ContainerCompiler
                     // source classes are recursively compiled by a future pass.
                 }
                 $class = $reflection->getName();
+                Metadata::useClass($reflection);
                 $cases[$class] = '            case \\'.$class.'::class:'."\n".
                     '                $this->buildStack[] = $concrete;'."\n".
                     '                try { $arguments = ['.implode(', ', $arguments).']; }'."\n".
@@ -96,6 +99,12 @@ final class ContainerCompiler
         if (! $class->isInstantiable() || $class->isAnonymous() || $class->isInternal()) {
             return 'Class is not a supported instantiable user class.';
         }
+        if ($class->getFileName() === false || ! is_file($class->getFileName())) {
+            return 'Dynamically evaluated declarations retain their original construction.';
+        }
+        if (! StableClass::supports($class)) {
+            return 'Conditional declarations or ancestors retain runtime construction.';
+        }
         if ($class->getAttributes() !== [] || ($class->getConstructor()?->getAttributes() ?? []) !== []) {
             return 'Class or constructor attributes require runtime handling.';
         }
@@ -104,25 +113,5 @@ final class ContainerCompiler
         }
 
         return null;
-    }
-
-    private function literal(mixed $value): string
-    {
-        if ($value instanceof \UnitEnum) {
-            return '\\'.$value::class.'::'.$value->name;
-        }
-        if (is_object($value) || is_resource($value)) {
-            throw new \LogicException('Object/resource defaults retain runtime construction.');
-        }
-        if (is_array($value)) {
-            $entries = [];
-            foreach ($value as $key => $entry) {
-                $entries[] = var_export($key, true).' => '.$this->literal($entry);
-            }
-
-            return '['.implode(', ', $entries).']';
-        }
-
-        return var_export($value, true);
     }
 }

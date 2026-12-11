@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Anneal\Runtime;
 
 use Anneal\Support\Filesystem;
+use Composer\Autoload\ClassLoader;
 use RuntimeException;
 
 final class Artifact
@@ -45,6 +46,23 @@ final class Artifact
                 throw new RuntimeException('Build is stale: source changed: '.$path);
             }
         }
+        foreach ($manifest['provenance']['files'] as $path => $expected) {
+            $source = Filesystem::within($root, $path);
+            if (! is_file($source) || hash_file('sha256', $source) !== $expected) {
+                throw new RuntimeException('Build is stale: metadata input changed: '.$path);
+            }
+        }
+        $externalHashes = [];
+        foreach ($manifest['provenance']['external'] as $class => $expected) {
+            $file = self::externalFile($class);
+            if ($file === null) {
+                throw new RuntimeException('Build metadata dependency cannot be located.');
+            }
+            $externalHashes[$file] ??= hash_file('sha256', $file);
+            if ($externalHashes[$file] !== $expected) {
+                throw new RuntimeException('Build is stale: metadata dependency changed.');
+            }
+        }
         $lock = is_file($root.'/composer.lock') ? hash_file('sha256', $root.'/composer.lock') : null;
         if ($manifest['lock'] !== $lock) {
             throw new RuntimeException('Build is stale: Composer lock changed.');
@@ -60,5 +78,25 @@ final class Artifact
         }
 
         return $manifest;
+    }
+
+    private static function externalFile(string $class): ?string
+    {
+        // Avoid autoloading original application classes before the overlay.
+        if (class_exists($class, false) || interface_exists($class, false) || trait_exists($class, false)) {
+            $file = (new \ReflectionClass($class))->getFileName();
+
+            return $file !== false && is_file($file) ? $file : null;
+        }
+        if (class_exists(ClassLoader::class, false)) {
+            foreach (ClassLoader::getRegisteredLoaders() as $loader) {
+                $file = $loader->findFile($class);
+                if ($file !== false && is_file($file)) {
+                    return $file;
+                }
+            }
+        }
+
+        return null;
     }
 }

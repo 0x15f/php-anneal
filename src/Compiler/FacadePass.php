@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Anneal\Compiler;
 
 use Anneal\Diagnostic;
+use Anneal\Source\Metadata;
+use Anneal\Source\StableClass;
 use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
 
@@ -28,6 +30,12 @@ final class FacadePass extends NodeVisitorAbstract
         if (! is_subclass_of($class, 'Illuminate\\Support\\Facades\\Facade')) {
             return null;
         }
+        if (! StableClass::supports(new \ReflectionClass($class))) {
+            $this->diagnostics[] = new Diagnostic('facades', 'fallback', $class.'::'.$method,
+                'Conditional facade declarations or ancestors retain their original dispatch.', $this->file, $node->getStartLine());
+
+            return null;
+        }
         if (method_exists($class, $method)) {
             $this->diagnostics[] = new Diagnostic('facades', 'unchanged', $class.'::'.$method,
                 'Declared facade methods retain their original implementation.', $this->file, $node->getStartLine());
@@ -42,6 +50,7 @@ final class FacadePass extends NodeVisitorAbstract
             return null;
         }
         $proxy = 'F'.substr(hash('sha256', $class), 0, 20);
+        Metadata::useClass(new \ReflectionClass($class));
         $this->proxies[$proxy]['class'] = $class;
         $this->proxies[$proxy]['methods'][$method] = true;
         $this->diagnostics[] = new Diagnostic('facades', 'compiled', $class.'::'.$method,

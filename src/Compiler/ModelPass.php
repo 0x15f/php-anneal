@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Anneal\Compiler;
 
 use Anneal\Diagnostic;
+use Anneal\Source\Metadata;
+use Anneal\Source\StableClass;
 use Illuminate\Support\Str;
 use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
@@ -28,6 +30,12 @@ final class ModelPass extends NodeVisitorAbstract
             return null;
         }
         $reflection = new ReflectionClass($class);
+        if (! StableClass::supports($reflection)) {
+            $this->diagnostics[] = new Diagnostic('models', 'fallback', $class,
+                'Conditional declarations or ancestors retain the original attribute pipeline.', $this->file, $node->getStartLine());
+
+            return null;
+        }
         foreach (['attributes', 'classCastCache', 'attributeCastCache', 'primitiveCastTypes'] as $property) {
             if (! $reflection->hasProperty($property)) {
                 $this->diagnostics[] = new Diagnostic('models', 'fallback', $class,
@@ -40,7 +48,7 @@ final class ModelPass extends NodeVisitorAbstract
             'transformModelValue', 'castAttribute', 'casts', 'hasGetMutator', 'hasAttributeGetMutator',
             'hasAttribute', 'hasAttributeMutator', 'hasCast', 'getCastType', 'isEncryptedCastable', 'getKeyName', 'getKeyType', 'getIncrementing',
             'mergeAttributesFromCachedCasts', 'mergeAttributesFromClassCasts', 'mergeAttributesFromAttributeCasts'] as $method) {
-            if ($reflection->getMethod($method)->getDeclaringClass()->getName() !== $base) {
+            if (! $reflection->hasMethod($method) || $reflection->getMethod($method)->getDeclaringClass()->getName() !== $base) {
                 $this->diagnostics[] = new Diagnostic('models', 'fallback', $class,
                     'Custom attribute/cast pipeline remains dynamic.', $this->file, $node->getStartLine());
 
@@ -86,6 +94,7 @@ final class ModelPass extends NodeVisitorAbstract
             '            return parent::getAttribute($key);'."\n        }\n".
             implode("\n", $body)."\n".
             '        return parent::getAttribute($key);'."\n    }";
+        Metadata::useClass($reflection);
         $node->stmts[] = GeneratedSyntax::method($method);
 
         return $node;

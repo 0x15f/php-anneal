@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Anneal\Compiler;
 
 use Anneal\Diagnostic;
+use Anneal\Source\Metadata;
+use Anneal\Source\StableClass;
 use ReflectionClass;
 use ReflectionNamedType;
 
@@ -19,6 +21,11 @@ final class MethodCompiler
             try {
                 $reflection = new ReflectionClass($class);
             } catch (\ReflectionException) {
+                continue;
+            }
+            if ($reflection->isAnonymous() || $reflection->getFileName() === false || ! is_file($reflection->getFileName()) || ! StableClass::supports($reflection)) {
+                $this->diagnostics[] = new Diagnostic('methods', 'fallback', $class, 'Dynamic declarations retain their original method resolution.');
+
                 continue;
             }
             foreach ($reflection->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
@@ -41,6 +48,7 @@ final class MethodCompiler
                     $arguments[] = '$this->make(\\'.$type->getName().'::class)';
                 }
                 $key = $class.'::'.$method->getName();
+                Metadata::useClass($reflection);
                 $cases[$key] = '            case '.var_export($key, true).':'."\n".
                     '                $class = \\'.$class.'::class;'."\n".
                     '                $pushed = ! in_array($class, $this->buildStack, true);'."\n".

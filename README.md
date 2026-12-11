@@ -10,7 +10,7 @@ Anneal is a PHP CLI that inspects an application, generates constructor and meth
 
 PHP 8.3+. Laravel integration targets Laravel 12 and 13. Local compatibility checks have run on PHP 8.4 with Laravel 12.77 and 13.46; the configured CI matrix covers PHP 8.3–8.5 with both Laravel versions.
 
-This package is not published yet. For development:
+The source is public; there is no tagged Packagist release yet. For development:
 
 ```sh
 git clone https://github.com/0x15f/php-anneal.git
@@ -19,7 +19,7 @@ composer install
 php bin/anneal help
 ```
 
-The repository URL is the intended public home; repository publication and a Packagist release are separate steps. Once released, the Composer package name is `0x15f/anneal` and the executable is `vendor/bin/anneal`.
+The Composer package name is `0x15f/anneal` and the executable is `vendor/bin/anneal`. See the [compatibility CI](https://github.com/0x15f/php-anneal/actions/workflows/tests.yml) for the current matrix results.
 
 ## Start with an analysis
 
@@ -69,22 +69,19 @@ vendor/bin/anneal compile --boot
 
 ## Activate in a fresh process
 
-After Composer's autoloader and before loading application classes:
+For stock Laravel applications, select the application class in `bootstrap/app.php` after Composer's autoloader has loaded:
 
 ```php
-require __DIR__.'/vendor/autoload.php';
-require __DIR__.'/.anneal/autoload.php';
-```
+$application = \Anneal\Laravel\Bootstrap::application(dirname(__DIR__));
 
-For generated container construction, use the generated application class at the start of your application's bootstrap:
-
-```php
-use Anneal\Generated\Application;
-
-return Application::configure(basePath: dirname(__DIR__))
+return $application::configure(basePath: dirname(__DIR__))
     // Keep your application's existing builder configuration here.
     ->create();
 ```
+
+The helper uses Laravel before a build exists, generated code during normal execution, and the original application during Anneal compilation. This lets you analyze and rebuild a stale artifact. During `profile`, it selects the profiling application automatically. Pass a second argument if your configured output directory differs from `.anneal`.
+
+For manual integration, require `.anneal/autoload.php` after Composer and before any application classes, then construct `Anneal\Generated\Application`.
 
 Standalone container users can use `Anneal\Generated\Container`. Custom Application subclasses require explicit integration of the generated `BuildsServices` and optional `CallsServices` traits; overriding custom construction policies is not automatically safe.
 
@@ -99,9 +96,9 @@ $app->bind(
 
 Do not replace a custom/decorated controller dispatcher without integrating its behavior. The generated dispatcher inherits ordinary dispatch, middleware selection and `callAction`; only supported parameter metadata is specialized.
 
-Builds are immutable local artifacts. The loader verifies input, framework and artifact hashes and fails on stale code, changed Composer metadata, or already-loaded original classes. Compile in the final release path: relocated builds are rejected because reflected default values can depend on their original location. Verification scans the source tree; account for startup cost, especially under PHP-FPM. Worker-based deployments should activate once per fresh worker. Restart workers and refresh OPcache when deploying a new build. Do not activate multiple generated applications in one PHP process: generated classes share a namespace.
+Builds are immutable local artifacts. The loader verifies input, framework and artifact hashes and fails on stale code, changed Composer metadata, or already-loaded original classes. Compile in the final release path: relocated builds are rejected because source-location expressions and bootstrap metadata depend on their original location. Verification scans the source tree; account for startup cost, especially under PHP-FPM. Worker-based deployments should activate once per fresh worker. Restart workers and refresh OPcache when deploying a new build. Do not activate multiple generated applications in one PHP process: generated classes share a namespace.
 
-Build publication uses a staging directory and a stable lock, then atomically renames verified output into place. Failed builds do not expose partially written output. Explicit include/eval or anonymous-class identity currently disables source overlays for that build; DI and method generation can still run, and the report explains the fallback.
+Build publication uses a staging directory and a stable lock, then atomically renames verified output into place. Failed builds do not expose partially written output. Explicit include/eval, conditional declarations or anonymous-class identity currently disables source overlays for that build; DI and method generation can still run, and the report explains the fallback.
 
 ## Compiler passes
 
@@ -120,11 +117,11 @@ Build publication uses a staging directory and a stable lock, then atomically re
 
 `methods` currently requires `container`. `managers` specializes generated facade proxies, so enable `facades` too. The current Eloquent type analysis recognizes named function/method parameters; it does not claim whole-program inference.
 
-Constructor generation supports required class dependencies and supported literal/array/enum defaults, including primitive contextual defaults. Attributes, required primitive error policies, unions, variadics, references, object defaults and SelfBuilding currently fall back to Laravel. Unsupported magic is counted rather than rewritten. See [coverage and roadmap](docs/coverage.md).
+Constructor generation supports required class dependencies and supported literal/array/public-constant default expressions, including primitive contextual defaults. Default syntax is inspected without executing object initializers or freezing configuration constant values. Conditional/evaluated declarations, attributes, required primitive error policies, unions, variadics, references, object defaults and SelfBuilding currently fall back to Laravel. Unsupported magic is counted rather than rewritten. See [coverage and roadmap](docs/coverage.md).
 
 ## Profile actual resolutions
 
-For a synchronous development/build bootstrap, use `Anneal\Profiling\Application` in place of Laravel's Application class, or `Anneal\Profiling\Container` for a standalone container. Keep this instrumentation out of normal production execution.
+The bootstrap helper above selects profiling automatically. For a custom synchronous development/build bootstrap, use `Anneal\Profiling\Application` in place of Laravel's Application class, or `Anneal\Profiling\Container` for a standalone container. Keep this instrumentation out of normal production execution.
 
 Create a trusted project-local runner returning a callable:
 

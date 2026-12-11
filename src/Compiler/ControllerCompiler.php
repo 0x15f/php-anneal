@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace Anneal\Compiler;
 
 use Anneal\Diagnostic;
+use Anneal\Source\Metadata;
+use Anneal\Source\StableClass;
 use ReflectionClass;
 use ReflectionNamedType;
 
@@ -21,7 +23,7 @@ final class ControllerCompiler
             } catch (\ReflectionException) {
                 continue;
             }
-            if (! $reflection->isInstantiable()) {
+            if (! $reflection->isInstantiable() || $reflection->isAnonymous() || $reflection->getFileName() === false || ! is_file($reflection->getFileName()) || ! StableClass::supports($reflection)) {
                 continue;
             }
             foreach ($reflection->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
@@ -39,13 +41,13 @@ final class ControllerCompiler
 
                         continue 2;
                     }
-                    $default = $parameter->isDefaultValueAvailable() ? $parameter->getDefaultValue() : null;
-                    if ($this->containsObject($default)) {
-                        $this->diagnostics[] = new Diagnostic('controllers', 'fallback', $class.'::'.$method->getName(), 'Object default remains dynamic.');
+                    try {
+                        $defaultCode = $parameter->isDefaultValueAvailable() ? DefaultExpression::for($parameter) : 'null';
+                    } catch (\LogicException|\ReflectionException $error) {
+                        $this->diagnostics[] = new Diagnostic('controllers', 'fallback', $class.'::'.$method->getName(), $error->getMessage());
 
                         continue 2;
                     }
-                    $defaultCode = var_export($default, true);
                     $fallback = $parameter->isDefaultValueAvailable()
                         ? 'if (! isset($values['.$key.' - $injected])) { $this->spliceIntoParameters($parameters, '.$key.', '.$defaultCode.'); }' : '';
                     if ($type !== null && ! $type->isBuiltin()) {
@@ -65,6 +67,7 @@ final class ControllerCompiler
                     }
                 }
                 $key = $class.'::'.$method->getName();
+                Metadata::useClass($reflection);
                 $cases[$key] = '            case '.var_export($key, true).':'."\n".
                     '                $values = array_values($parameters); $injected = 0;'."\n".
                     implode("\n", $body)."\n".
@@ -80,19 +83,5 @@ final class ControllerCompiler
             '    protected function resolveClassMethodDependencies(array $parameters, $instance, $method)'."\n    {\n".
             '        switch ($instance::class.\'::\'.$method) {'."\n".implode("\n", $cases)."\n        }\n".
             '        return parent::resolveClassMethodDependencies($parameters, $instance, $method);'."\n    }\n}\n";
-    }
-
-    private function containsObject(mixed $value): bool
-    {
-        if (is_object($value) || is_resource($value)) {
-            return true;
-        }
-        foreach (is_array($value) ? $value : [] as $entry) {
-            if ($this->containsObject($entry)) {
-                return true;
-            }
-        }
-
-        return false;
     }
 }

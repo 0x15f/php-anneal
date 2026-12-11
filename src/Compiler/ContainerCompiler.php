@@ -20,7 +20,11 @@ final class ContainerCompiler
     public function compile(array $classes, ?string $root = null): string
     {
         $cases = [];
-        $callbackPolicy = CallbackPolicy::forContainer(['resolveDependencies', 'resolveClass', 'resolvePrimitive', 'resolveVariadicClass', 'hasParameterOverride', 'getParameterOverride', 'getLastParameterOverride', 'getAlias', 'bound', 'isAlias', 'getContextualConcrete', 'findInContextualBindings']);
+        $guards = ['resolveDependencies', 'resolveClass', 'resolvePrimitive', 'resolveVariadicClass', 'hasParameterOverride', 'getParameterOverride', 'getLastParameterOverride', 'getAlias', 'isAlias', 'getContextualConcrete', 'findInContextualBindings'];
+        if (! ClassResolutionPolicy::boundOnlyForDefaults()) {
+            $guards[] = 'bound';
+        }
+        $callbackPolicy = CallbackPolicy::forContainer($guards);
         if ($callbackPolicy === []) {
             $this->diagnostics[] = new Diagnostic('container', 'fallback', 'attribute-callback-policy', 'Empty callback behavior is not proven; construction retains native resolution.');
         }

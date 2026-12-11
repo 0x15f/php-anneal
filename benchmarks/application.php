@@ -1,0 +1,188 @@
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__).'/vendor/autoload.php';
+
+use Anneal\Compiler\Compiler;
+use Anneal\Configuration;
+use Anneal\Project;
+use Anneal\Runtime\Artifact;
+use Anneal\Support\Filesystem;
+
+$smoke = in_array('--smoke', $argv, true);
+$trials = $smoke ? 1 : 4;
+$root = sys_get_temp_dir().'/anneal-application-benchmark-'.bin2hex(random_bytes(6));
+mkdir($root, 0700);
+$root = realpath($root);
+try {
+    mkdir($root.'/bootstrap/cache', 0700, true);
+    mkdir($root.'/storage/framework/views', 0700, true);
+    mkdir($root.'/storage/logs', 0700, true);
+    Filesystem::write($root.'/composer.json', '{"name":"demo/application"}');
+    Filesystem::write($root.'/app/Workload.php', <<<'SOURCE'
+<?php
+namespace ApplicationBenchmark;
+interface Port { public function value(): int; }
+class Leaf implements Port { public function value(): int { return 2; } }
+class Branch { public function __construct(public Port $leaf) {} }
+class Graph { public function __construct(public Port $leaf, public Branch $branch) {} public function value(): int { return $this->leaf->value() + $this->branch->leaf->value(); } }
+class Scope { public function __construct(public int $value) {} }
+class Hop { public function __construct(public Port $leaf) {} public function handle($request, $next, $increment = '1') { $request->attributes->set('hops', $request->attributes->get('hops', 0) + (int) $increment); return $next($request); } }
+class Payload { public function __construct(public int $value) {} }
+class Listener { public function __construct(public Port $leaf) {} public function handle(Payload $payload) { return $payload->value + $this->leaf->value(); } }
+class Job { public function __construct(public int $value) {} public function handle(Port $leaf) { return $this->value + $leaf->value(); } }
+class Input extends \Illuminate\Foundation\Http\FormRequest { public function authorize(): bool { return true; } public function rules(): array { return ['name' => 'required|string|min:2|max:30', 'items' => 'required|array', 'items.*.count' => 'required|integer|min:1']; } }
+class Endpoint extends \Illuminate\Routing\Controller {
+    public function __invoke(Input $request, Graph $graph, Scope $scope, \Illuminate\Contracts\Bus\Dispatcher $bus, \Illuminate\Contracts\Events\Dispatcher $events): array {
+        return ['name' => $request->validated('name'), 'counts' => array_column($request->validated('items'), 'count'), 'graph' => $graph->value(), 'scope' => $scope->value, 'hops' => $request->attributes->get('hops'), 'job' => $bus->dispatchNow(new Job($scope->value)), 'event' => $events->dispatch(new Payload($scope->value))];
+    }
+}
+SOURCE);
+    Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if (str_starts_with($class, \'ApplicationBenchmark\\\\\')) { require_once __DIR__.\'/../app/Workload.php\'; } });');
+    $passes = ['container', 'methods', 'controllers', 'routes', 'pipelines', 'events', 'jobs', 'validators'];
+    foreach (['guarded' => [], 'stock' => ['framework.stock-helpers'], 'immutable' => ['framework.stock-helpers', 'release.immutable']] as $mode => $intrinsics) {
+        $config = new Configuration($root, output: '.anneal-'.$mode, passes: $passes, intrinsics: $intrinsics);
+        Project::load($config, false);
+        (new Compiler)->run($config);
+        // The immutable mode must satisfy deployment verification before its small runtime header.
+        Artifact::verify($root.'/.anneal-'.$mode);
+    }
+    Filesystem::write($root.'/run.php', <<<'SOURCE'
+<?php
+$start = hrtime(true);
+require __DIR__.'/vendor/autoload.php';
+$mode = $argv[1];
+$smoke = $argv[2] === 'smoke';
+$activationStart = hrtime(true);
+if ($mode !== 'native') { require __DIR__.'/.anneal-'.$mode.'/autoload.php'; }
+$activation = hrtime(true) - $activationStart;
+$type = $mode === 'native' ? \Illuminate\Foundation\Application::class : \Anneal\Generated\Application::class;
+$app = $type::configure(basePath: __DIR__)->withRouting(using: static function () {
+    \Illuminate\Support\Facades\Route::post('/bench', \ApplicationBenchmark\Endpoint::class)->middleware(\ApplicationBenchmark\Hop::class.':2');
+})->withMiddleware(function ($middleware) { $middleware->append(\ApplicationBenchmark\Hop::class); $middleware->validateCsrfTokens(except: ['bench']); })->withExceptions()->create();
+$app->bind(\ApplicationBenchmark\Port::class, \ApplicationBenchmark\Leaf::class);
+$sequence = 0;
+$app->scoped(\ApplicationBenchmark\Scope::class, static function () use (&$sequence) { return new \ApplicationBenchmark\Scope(++$sequence); });
+$app->make('events')->listen(\ApplicationBenchmark\Payload::class, \ApplicationBenchmark\Listener::class);
+if ($mode !== 'native') { $app->bind(\Illuminate\Routing\Contracts\ControllerDispatcher::class, \Anneal\Generated\ControllerDispatcher::class); }
+$kernel = $app->make(\Illuminate\Contracts\Http\Kernel::class);
+$setup = hrtime(true) - $start;
+$hash = hash_init('sha256');
+$expected = 0;
+$cycle = static function () use ($app, $kernel, $hash, &$expected) {
+    $start = hrtime(true);
+    $request = \Illuminate\Http\Request::create('/bench', 'POST', ['name' => ' Example ', 'items' => [['count' => 1], ['count' => 2], ['count' => 3]]], server: ['HTTP_ACCEPT' => 'application/json']);
+    $response = $kernel->handle($request);
+    $kernel->terminate($request, $response); $app->forgetScopedInstances();
+    $elapsed = hrtime(true) - $start;
+    $expected++;
+    $body = $response->getContent(); $data = json_decode($body, true, flags: JSON_THROW_ON_ERROR);
+    if ($response->getStatusCode() !== 200 || $data !== ['name' => 'Example', 'counts' => [1, 2, 3], 'graph' => 4, 'scope' => $expected, 'hops' => 3, 'job' => $expected + 2, 'event' => [$expected + 2]]) { throw new RuntimeException('HTTP correctness or scope reset failed: '.$body); }
+    hash_update($hash, $body);
+    return $elapsed;
+};
+$cold = $cycle();
+for ($i = 0; $i < ($smoke ? 8 : 1024); $i++) { $cycle(); }
+if ($mode !== 'native') {
+    foreach (['Illuminate\\Routing\\Controller' => 'Controller.php', 'Illuminate\\Routing\\ControllerDispatcher' => 'ControllerDispatcher.php', 'Illuminate\\Pipeline\\Pipeline' => 'Pipeline.php', 'Illuminate\\Events\\Dispatcher' => 'Dispatcher.php', 'Illuminate\\Bus\\Dispatcher' => 'BusDispatcher.php', 'Illuminate\\Validation\\Validator' => 'Validator.php'] as $class => $file) {
+        if ((new ReflectionClass($class))->getFileName() !== __DIR__.'/.anneal-'.$mode.'/framework/'.$file) { throw new RuntimeException('Combined SDK pass did not activate: '.$class); }
+    }
+    $policy = (new ReflectionClass($app))->getStaticPropertyValue('__annealBuildCallbacks');
+    $calls = (new ReflectionClass($app))->getStaticPropertyValue('__annealCallCallbacks');
+    if (($policy[$app::class] ?? null) !== true || ($calls[$app::class] ?? null) !== true || (\Anneal\Generated\PipelinePlans::$accepted[\ApplicationBenchmark\Hop::class] ?? null) !== true || (\Anneal\Generated\BusPlans::$accepted[\ApplicationBenchmark\Job::class] ?? null) !== true) { throw new RuntimeException('Combined application plans did not activate.'); }
+    $accepted = (new ReflectionClass(\Anneal\Runtime\DefinitionPlan::class))->getStaticPropertyValue('accepted');
+    foreach ([\ApplicationBenchmark\Graph::class, \ApplicationBenchmark\Endpoint::class] as $class) {
+        if (($accepted[$class] ?? null) !== true) { throw new RuntimeException('Application definition guard rejected a timed target: '.$class); }
+    }
+}
+$samples = [];
+for ($round = 0; $round < ($smoke ? 1 : 9); $round++) { for ($i = 0; $i < ($smoke ? 3 : 200); $i++) { $samples[] = $cycle(); } }
+$di = [];
+foreach (['transient', 'singleton'] as $kind) {
+    if ($kind === 'singleton') { $app->singleton(\ApplicationBenchmark\Graph::class); $shared = $app->make(\ApplicationBenchmark\Graph::class); }
+    $iterations = $smoke ? 3 : 5000;
+    for ($round = 0; $round < ($smoke ? 1 : 9); $round++) {
+        $before = hrtime(true);
+        for ($i = 0; $i < $iterations; $i++) { $graph = $app->make(\ApplicationBenchmark\Graph::class); }
+        $di[$kind][] = (hrtime(true) - $before) / $iterations;
+        if ($graph->value() !== 4 || ($kind === 'singleton' && $graph !== $shared)) { throw new RuntimeException('Application DI value or singleton identity changed.'); }
+    }
+    sort($di[$kind]);
+}
+sort($samples); $count = count($samples);
+$status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
+$usage = function_exists('getrusage') ? getrusage() : [];
+$rss = isset($usage['ru_maxrss']) ? $usage['ru_maxrss'] / (PHP_OS_FAMILY === 'Darwin' ? 1048576 : 1024) : null;
+echo json_encode(['mode' => $mode, 'di_transient_ns' => $di['transient'][intdiv(count($di['transient']), 2)], 'di_singleton_ns' => $di['singleton'][intdiv(count($di['singleton']), 2)], 'php' => PHP_VERSION, 'opcache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false, 'requests' => $count, 'throughput' => $count * 1e9 / array_sum($samples), 'p50_us' => $samples[(int) floor(($count - 1) * 0.50)] / 1000, 'p95_us' => $samples[(int) floor(($count - 1) * 0.95)] / 1000, 'p99_us' => $samples[(int) floor(($count - 1) * 0.99)] / 1000, 'setup_ms' => $setup / 1e6, 'activation_ms' => $activation / 1e6, 'cold_request_ms' => $cold / 1e6, 'cold_start_ms' => ($setup + $cold) / 1e6, 'php_peak_mib' => memory_get_peak_usage(true) / 1048576, 'rss_peak_mib' => $rss, 'opcache_mib' => ($status['memory_usage']['used_memory'] ?? 0) / 1048576, 'response_hash' => hash_final($hash)], JSON_THROW_ON_ERROR);
+SOURCE);
+    $command = [PHP_BINARY];
+    foreach (['opcache.enable_cli', 'opcache.jit', 'opcache.jit_buffer_size'] as $option) {
+        $command = [...$command, '-d', $option.'='.ini_get($option)];
+    }
+    $modes = ['native', 'guarded', 'stock', 'immutable'];
+    $raw = [];
+    for ($trial = 0; $trial < $trials; $trial++) {
+        $order = [...array_slice($modes, $trial), ...array_slice($modes, 0, $trial)];
+        foreach ($order as $mode) {
+            $process = proc_open([...$command, '-d', 'opcache.file_update_protection=0', $root.'/run.php', $mode, $smoke ? 'smoke' : 'measure'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            $output = stream_get_contents($pipes[1]);
+            $error = stream_get_contents($pipes[2]);
+            fclose($pipes[1]);
+            fclose($pipes[2]);
+            if (proc_close($process) !== 0 || $error !== '') {
+                throw new RuntimeException('Application benchmark child failed: '.$output.$error);
+            }
+            try {
+                $row = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
+            } catch (JsonException $exception) {
+                throw new RuntimeException('Application benchmark returned non-JSON output in '.$mode.': '.$output, 0, $exception);
+            }
+            $row['trial'] = $trial + 1;
+            $raw[] = $row;
+            if ($row['response_hash'] !== $raw[0]['response_hash']) {
+                throw new RuntimeException('Native/compiled HTTP response streams differ.');
+            }
+        }
+    }
+    $results = [];
+    foreach ($modes as $mode) {
+        $rows = array_values(array_filter($raw, static fn ($row) => $row['mode'] === $mode));
+        $summary = $rows[0];
+        unset($summary['trial']);
+        $summary['trials'] = count($rows);
+        foreach (['throughput', 'p50_us', 'p95_us', 'p99_us', 'setup_ms', 'activation_ms', 'cold_request_ms', 'cold_start_ms', 'php_peak_mib', 'rss_peak_mib', 'opcache_mib', 'di_transient_ns', 'di_singleton_ns'] as $metric) {
+            $values = array_values(array_filter(array_column($rows, $metric), static fn ($value) => is_int($value) || is_float($value)));
+            if ($values === []) {
+                $summary[$metric] = null;
+
+                continue;
+            }
+            sort($values);
+            $middle = intdiv(count($values), 2);
+            $summary[$metric] = count($values) % 2 ? $values[$middle] : ($values[$middle - 1] + $values[$middle]) / 2;
+        }
+        $summary['throughput_min'] = min(array_column($rows, 'throughput'));
+        $summary['throughput_max'] = max(array_column($rows, 'throughput'));
+        $results[$mode] = $summary;
+    }
+    if (in_array('--json', $argv, true)) {
+        echo json_encode(['smoke' => $smoke, 'trials' => $trials, 'results' => array_values($results), 'samples' => $raw], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n";
+    } elseif ($smoke) {
+        echo "PASS: native/compiled HTTP response streams, active application DI and SDK plans, scoped reset and singleton identity.\n";
+    } else {
+        $runtime = $results['native'];
+        echo 'PHP '.$runtime['php'].'; OPcache '.($runtime['opcache'] ? 'on' : 'off').'; JIT '.($runtime['jit'] ? 'on' : 'off')."; fresh process per mode; 1,024 warmup + 1,800 timed requests; four counterbalanced trials (one short correctness trial with --smoke).\n";
+        echo "Synthetic in-process HTTP kernel: validation, DI, middleware, events and jobs; no database/network. Verification excluded from timing.\n";
+        printf("%-12s %9s %9s %9s %10s %10s %10s %10s\n", 'Mode', 'req/s', 'p50 us', 'p95 us', 'cold ms', 'PHP MiB', 'RSS MiB', 'cache MiB');
+        foreach ($results as $mode => $result) {
+            printf("%-12s %9.0f %9.1f %9.1f %10.1f %10.1f %10s %10.1f\n", $mode, $result['throughput'], $result['p50_us'], $result['p95_us'], $result['cold_start_ms'], $result['php_peak_mib'], $result['rss_peak_mib'] === null ? 'n/a' : sprintf('%.1f', $result['rss_peak_mib']), $result['opcache_mib']);
+        }
+        echo "Application DI (median ns per make, transient four-object graph and warm singleton control):\n";
+        foreach ($results as $mode => $result) {
+            printf("%-12s transient %8.1f; singleton %8.1f; req/s range %.0f–%.0f\n", $mode, $result['di_transient_ns'], $result['di_singleton_ns'], $result['throughput_min'], $result['throughput_max']);
+        }
+    }
+} finally {
+    Filesystem::remove($root);
+}

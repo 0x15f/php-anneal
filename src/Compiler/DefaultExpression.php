@@ -19,16 +19,14 @@ final class DefaultExpression
     {
         $function = $parameter->getDeclaringFunction();
         $file = $function->getFileName();
-        if ($file === false || ! is_file($file)) {
+        $line = $function->getStartLine();
+        if ($file === false || $line === false || ! is_file($file)) {
             throw new LogicException('Default source is not a stable file.');
         }
-        $finder = new NodeFinder;
+        $class = $parameter->getDeclaringClass();
+        $methods = $class === null ? [] : self::sourceMethods($class, $function->getName(), $line, Syntax::file($file));
         $matches = [];
-        foreach ($finder->findInstanceOf(Syntax::file($file), Node\Stmt\ClassMethod::class) as $method) {
-            if ($method->name->toString() !== $function->getName() || $method->getStartLine() > $function->getStartLine()
-                || $method->name->getStartLine() < $function->getStartLine()) {
-                continue;
-            }
+        foreach ($methods as $method) {
             foreach ($method->params as $position => $candidate) {
                 if ($position === $parameter->getPosition() && $candidate->var instanceof Node\Expr\Variable
                     && $candidate->var->name === $parameter->getName() && $candidate->default !== null) {
@@ -40,6 +38,43 @@ final class DefaultExpression
             return '('.(new Standard)->prettyPrintExpr(self::resolve($matches[0], $parameter)).')';
         }
         throw new LogicException('Default expression could not be proven from source.');
+    }
+
+    /** Follow actual class/trait ownership and aliases; equal source lines alone do not prove identity. */
+    private static function sourceMethods(ReflectionClass $class, string $name, int $line, array $nodes, array $seen = []): array
+    {
+        $key = strtolower($class->getName().'::'.$name);
+        if (isset($seen[$key])) {
+            return [];
+        }
+        $seen[$key] = true;
+        $owned = [];
+        foreach ((new NodeFinder)->findInstanceOf($nodes, Node\Stmt\ClassLike::class) as $declaration) {
+            if (! isset($declaration->namespacedName) || $declaration->namespacedName->toString() !== $class->getName()) {
+                continue;
+            }
+            foreach ($declaration->getMethods() as $method) {
+                if (strcasecmp($method->name->toString(), $name) === 0 && $method->getStartLine() <= $line && $method->name->getStartLine() >= $line) {
+                    $owned[spl_object_id($method)] = $method;
+                }
+            }
+        }
+        if ($owned !== []) {
+            return $owned;
+        }
+        foreach ($class->getTraitAliases() as $alias => $origin) {
+            if (strcasecmp($alias, $name) === 0) {
+                [$trait, $original] = explode('::', $origin, 2);
+
+                return self::sourceMethods(new ReflectionClass($trait), $original, $line, $nodes, $seen);
+            }
+        }
+        $methods = [];
+        foreach ($class->getTraits() as $trait) {
+            $methods += self::sourceMethods($trait, $name, $line, $nodes, $seen);
+        }
+
+        return $methods;
     }
 
     private static function resolve(Node\Expr $node, ReflectionParameter $parameter): Node\Expr

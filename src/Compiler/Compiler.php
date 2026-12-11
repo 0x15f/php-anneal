@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 53;
+    public const FORMAT = 54;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -216,6 +216,13 @@ final class Compiler
             $generated += $validatorFiles['files'];
             $diagnostics = [...$diagnostics, ...$validators->diagnostics];
         }
+        if (in_array('routes', $config->passes, true)) {
+            $routes = new RouteCompiler;
+            $routeFiles = $routes->compile($classes, $config->root, $stockHelpers);
+            $frameworkOverlays['map'] += $routeFiles['map'];
+            $generated += $routeFiles['files'];
+            $diagnostics = [...$diagnostics, ...$routes->diagnostics];
+        }
         if ($helperDefinitions !== []) {
             $generated['HelperGuards.php'] = HelperPass::generate($helperDefinitions);
         }
@@ -314,7 +321,7 @@ final class Compiler
         foreach (['Illuminate\\Container\\Container', 'Illuminate\\Container\\BoundMethod', 'Illuminate\\Database\\Eloquent\\Builder',
             'Illuminate\\Database\\Eloquent\\Model', 'Illuminate\\Database\\Eloquent\\Concerns\\HasAttributes',
             'Illuminate\\Database\\DatabaseManager', 'Illuminate\\Cache\\CacheManager',
-            'Illuminate\\Routing\\ControllerDispatcher', 'Illuminate\\Routing\\ResolvesRouteDependencies',
+            'Illuminate\\Routing\\ControllerDispatcher', 'Illuminate\\Routing\\Controller', 'Illuminate\\Routing\\ResolvesRouteDependencies',
             'Illuminate\\Support\\Facades\\Facade', 'Illuminate\\Pipeline\\Pipeline', 'Illuminate\\Routing\\Pipeline', 'Illuminate\\Events\\Dispatcher', 'Illuminate\\Bus\\Dispatcher', 'Illuminate\\Validation\\Validator', 'Spatie\\LaravelData\\Data',
             'Spatie\\LaravelData\\Concerns\\TransformableData', 'Spatie\\LaravelData\\Concerns\\ContextableData',
             'Spatie\\LaravelData\\Concerns\\AppendableData', 'Spatie\\LaravelData\\Resolvers\\TransformedDataResolver'] as $class) {

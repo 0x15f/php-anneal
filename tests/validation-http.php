@@ -28,10 +28,10 @@ class Input extends \Illuminate\Foundation\Http\FormRequest {
     public function rules(): array { $GLOBALS['log'][] = 'rules'; return ['name' => ['required', 'string', 'min:'.($this->query('mode') === 'strict' ? 5 : 2)], 'items' => ['required','array'], 'items.*.count' => ['required','integer','min:1']]; }
     public function withValidator($validator) { $validator->after(function ($validator) { $GLOBALS['log'][] = 'after'; if ($this->input('name') === 'banned') { $validator->errors()->add('name', 'banned value'); } }); }
 }
-class Endpoint { public function __invoke(Input $request, ScopedValue $value): array { return [$request->validated(), $value->sequence]; } }
+class Endpoint extends \Illuminate\Routing\Controller { public function __invoke(Input $request, ScopedValue $value): array { return [$request->validated(), $value->sequence]; } }
 SOURCE);
     Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if (str_starts_with($class, \'HttpValidationFixture\\\\\')) { require_once __DIR__.\'/../app/Endpoint.php\'; } });');
-    $config = new Configuration($root, passes: ['container', 'methods', 'controllers', 'validators', 'pipelines', 'events'], intrinsics: $stock ? ['framework.stock-helpers'] : []);
+    $config = new Configuration($root, passes: ['container', 'methods', 'controllers', 'validators', 'pipelines', 'events', 'routes'], intrinsics: $stock ? ['framework.stock-helpers'] : []);
     Project::load($config, false);
     (new Compiler)->run($config);
     if (isset($GLOBALS['log'])) {
@@ -67,6 +67,7 @@ foreach ([
 if (array_column($results, 0) !== [200, 422, 422, 422, 403, 200] || $results[0][1][1] !== 1 || $results[5][1][1] !== 2) { throw new RuntimeException('HTTP validation/authorization/scope controls failed: '.json_encode($results)); }
 if ($compiled) {
     if ((new ReflectionClass(\Illuminate\Validation\Validator::class))->getFileName() !== __DIR__.'/.anneal/framework/Validator.php') { throw new RuntimeException('HTTP validator overlay did not activate.'); }
+    foreach (['Illuminate\\Routing\\Controller' => 'Controller.php', 'Illuminate\\Routing\\ControllerDispatcher' => 'ControllerDispatcher.php'] as $class => $file) { if ((new ReflectionClass($class))->getFileName() !== __DIR__.'/.anneal/framework/'.$file) { throw new RuntimeException('HTTP route SDK overlay did not activate.'); } }
     \Anneal\Runtime\Artifact::verify(__DIR__.'/.anneal');
 }
 echo json_encode([$results, $GLOBALS['log']], JSON_THROW_ON_ERROR);

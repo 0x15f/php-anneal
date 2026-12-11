@@ -64,7 +64,7 @@ final class ModelPass extends NodeVisitorAbstract
             }
         }
         $casts = $reflection->getDefaultProperties()['casts'] ?? [];
-        $body = [];
+        $body = $this->accessors($reflection);
         foreach ($casts as $key => $cast) {
             if (! is_string($key) || ! is_string($cast)) {
                 continue;
@@ -112,5 +112,51 @@ final class ModelPass extends NodeVisitorAbstract
         $node->setAttribute('annealStructural', true);
 
         return $node;
+    }
+
+    private function accessors(ReflectionClass $class): array
+    {
+        $fields = [];
+        foreach ($class->getMethods() as $method) {
+            if (! preg_match('/^get(.+)Attribute$/i', $method->getName(), $match)) {
+                continue;
+            }
+            foreach (array_unique([Str::snake($match[1]), lcfirst($match[1])]) as $field) {
+                $target = 'get'.Str::studly($field).'Attribute';
+                if ($field !== '' && $field !== '0' && $class->hasMethod($target)) {
+                    $fields[$field] = false;
+                }
+            }
+        }
+        foreach ($class->getMethods() as $method) {
+            $type = $method->getReturnType();
+            if (! $type instanceof \ReflectionNamedType || $type->getName() !== 'Illuminate\\Database\\Eloquent\\Casts\\Attribute') {
+                continue;
+            }
+            foreach (array_unique([Str::snake($method->getName()), $method->getName()]) as $field) {
+                if ($field !== '' && $field !== '0' && ! array_key_exists($field, $fields)
+                    && $class->hasMethod(Str::camel($field))) {
+                    $fields[$field] = ! $class->hasMethod('get'.Str::studly($field).'Attribute');
+                }
+            }
+        }
+        $body = [];
+        foreach ($fields as $field => $marked) {
+            $literal = var_export($field, true);
+            if ($marked) {
+                // Capture the raw value before probing the live Attribute factory.
+                // A setter-only factory can mutate attributes while its getter is probed.
+                $body[] = '        if ($key === '.$literal.' && $this->hasAttribute('.$literal.')) {'."\n".
+                    '            $value = $this->getAttributeFromArray('.$literal.');'."\n".
+                    '            if ($this->hasAttributeGetMutator('.$literal.')) { return $this->mutateAttributeMarkedAttribute('.$literal.', $value); }'."\n".
+                    '            return $this->transformModelValue('.$literal.', $value);'."\n        }";
+            } else {
+                $body[] = '        if ($key === '.$literal.') { return $this->mutateAttribute('.$literal.', $this->getAttributeFromArray('.$literal.')); }';
+            }
+            $this->diagnostics[] = new Diagnostic('models', 'compiled', $class->getName().'::$'.$field,
+                'Accessor lookup compiled; original helpers retain raw-value timing, factories, caching and mutation behavior.', $this->file);
+        }
+
+        return $body;
     }
 }

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compile traditional/Attribute accessor lookup while preserving original helpers, precedence, raw-value timing, factory calls, caching and mutable-object writeback.
+
 - Benchmark custom caster and datetime reads, and enforce generated/native implementation identity before timing.
 
 - Compile custom/other model cast lookup into the live Laravel cast pipeline without instantiating casters or freezing arguments/factories/null/cache/writeback policies.

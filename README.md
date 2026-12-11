@@ -132,7 +132,7 @@ This mode trusts deployment files. Edits after deployment verification are not d
 | `facades` | Concrete proxy methods replacing `__callStatic` | Facade root swaps/resets, original argument evaluation and named argument packing |
 | `managers` | Stock database/cache manager forwarding inside facade proxies | Driver selection, database manager macros, custom manager subclasses |
 | `eloquent` | Known query calls on guarded Eloquent receiver candidates | Subclasses, local/global macros, named scopes, global-scope application and fluent identity |
-| `models` | Native scalar/float/JSON/object/collection/date/timestamp casts and direct entry into other cast pipelines | Live caster/enum/encryption policies; custom accessors/pipelines, changed cast registries, cached casts, missing attributes and subclasses |
+| `models` | Native casts, direct entry into other cast pipelines, and traditional/Attribute accessor lookup | Live accessor/caster factories, caching and writeback; custom attribute pipelines, changed cast registries, cached casts, missing attributes and subclasses |
 | `serializers` | Opted-in plain native-scalar/array Spatie Data `toArray()` | Partials, additional data, output mapping, depth policies, attributes, custom pipelines and subclasses |
 | `macros` | Opted-in capture-free Macroable recipes and typed instance call sites | Registration replacement/flush, captured closures, static calls, subclasses and unsupported lexical behavior |
 | `raw` | Opted-in native `Expression` construction | No automatic sanitization or parameter binding |

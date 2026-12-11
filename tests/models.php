@@ -84,6 +84,32 @@ class CustomCastMetric extends Metric
     protected $dateFormat = 'Y-m-d H:i:s';
     protected $casts = ['money' => MoneyCast::class, 'uncached' => UncachedMoneyCast::class, 'scaled' => ScaleCast::class.':3', 'spec' => ScaleSpec::class, 'inbound' => InboundCast::class, 'state' => CastState::class, 'secret' => 'encrypted:array', 'rounded' => 'decimal:2', 'formatted' => 'datetime:Y-m-d'];
 }
+class AccessorMetric extends \Illuminate\Database\Eloquent\Model
+{
+    public static int $factoryCalls = 0;
+    public function getCaptionAttribute($value) { return $value.'!'; }
+    public function getVirtualValueAttribute($value) { return $this->attributes['source'].'-virtual'; }
+    public function getPriorityAttribute($value) { return 'traditional-'.$value; }
+    protected function PRIORITY(): \Illuminate\Database\Eloquent\Casts\Attribute { throw new \RuntimeException('Traditional accessor lost precedence.'); }
+    protected function summary(): \Illuminate\Database\Eloquent\Casts\Attribute {
+        self::$factoryCalls++;
+        $this->attributes['summary'] = 'changed';
+        return \Illuminate\Database\Eloquent\Casts\Attribute::get(fn ($value, $attributes) => $value.':'.$attributes['source']);
+    }
+    protected function setterOnly(): \Illuminate\Database\Eloquent\Casts\Attribute {
+        self::$factoryCalls++;
+        $this->attributes['setter_only'] = 'changed';
+        return \Illuminate\Database\Eloquent\Casts\Attribute::set(fn ($value) => $value);
+    }
+    protected function wallet(): \Illuminate\Database\Eloquent\Casts\Attribute {
+        self::$factoryCalls++;
+        return \Illuminate\Database\Eloquent\Casts\Attribute::make(get: fn ($value) => new Money((int) $value), set: fn ($value) => $value->amount);
+    }
+    protected function cachedLabel(): \Illuminate\Database\Eloquent\Casts\Attribute {
+        self::$factoryCalls++;
+        return \Illuminate\Database\Eloquent\Casts\Attribute::get(fn ($value, $attributes) => $attributes['source'])->shouldCache();
+    }
+}
 class DerivedMetric extends Metric
 {
     public function getHitsAttribute($value) { return 100; }
@@ -113,6 +139,11 @@ PHP);
     foreach (['money', 'uncached', 'scaled', 'spec', 'inbound'] as $field) {
         if (count(array_filter($compiled, fn ($d) => $d->symbol === 'ModelFixture\\CustomCastMetric::$'.$field)) !== 1) {
             throw new RuntimeException('Missing compiled custom cast lookup: '.$field);
+        }
+    }
+    foreach (['caption', 'virtual_value', 'summary', 'setter_only', 'wallet', 'cached_label'] as $field) {
+        if (count(array_filter($compiled, fn ($d) => $d->symbol === 'ModelFixture\\AccessorMetric::$'.$field)) !== 1) {
+            throw new RuntimeException('Missing compiled accessor: '.$field);
         }
     }
     Filesystem::write($root.'/run.php', <<<'PHP'
@@ -179,6 +210,22 @@ foreach ([ModelFixture\DateMetric::class, ModelFixture\DateHelperMetric::class] 
     $results[] = $m->instant;
     if ($m instanceof ModelFixture\DateHelperMetric) { $results[] = $m->calls; }
 }
+$accessor = new ModelFixture\AccessorMetric;
+$accessor->setRawAttributes(['caption' => 'raw', 'source' => 'alpha', 'priority' => 'base', 'summary' => 'before', 'setter_only' => 'before', 'wallet' => 5]);
+$accessorValues = [$accessor->caption, $accessor->virtual_value, $accessor->priority, $accessor->getAttribute('PRIORITY'), $accessor->summary, $accessor->setter_only];
+if ($accessorValues !== ['raw!', 'alpha-virtual', 'traditional-base', 'traditional-', 'before:alpha', 'before']) { throw new RuntimeException('Accessor precedence or raw-value timing control failed.'); }
+$results[] = [$accessorValues, ModelFixture\AccessorMetric::$factoryCalls];
+$results[] = [$accessor->summary, $accessor->setter_only, ModelFixture\AccessorMetric::$factoryCalls];
+$wallet = $accessor->wallet;
+$results[] = [$wallet === $accessor->wallet, $wallet->amount];
+$wallet->amount = 8;
+$results[] = $accessor->getAttributes()['wallet'];
+$accessor->setRawAttributes(['source' => 'alpha']);
+$first = $accessor->cached_label;
+$accessor->source = 'beta';
+$results[] = [$first, $accessor->cached_label, ModelFixture\AccessorMetric::$factoryCalls];
+$accessor->setRawAttributes(['source' => 'gamma']);
+$results[] = $accessor->cached_label;
 $encrypter = new \Illuminate\Encryption\Encrypter(str_repeat('x', 32), 'AES-256-CBC');
 \Illuminate\Database\Eloquent\Model::encryptUsing($encrypter);
 $generic = new ModelFixture\CustomCastMetric;
@@ -229,7 +276,7 @@ PHP);
     if (array_slice($values, -10) !== [[15, 20, 'raw'], 30, ['null@3', null], [true, 7], 9, [true, 8], 'stored-value', 'caster failed', 15, '5']) {
         throw new RuntimeException('Custom caster controls were not exercised.');
     }
-    echo "PASS: scalar/float/JSON/object/collection/date casts, live timezones/date formats and date-helper overrides, live custom decoders/casters, caster arguments/factories/nulls/caching/writeback/failures, decoder failures, registry changes and null/missing/subclass parity.\n";
+    echo "PASS: scalar/float/JSON/object/collection/date casts, live timezones/date formats and date-helper overrides, traditional/Attribute accessors, raw capture, precedence, accessor factories/cache/writeback, live custom decoders/casters, caster arguments/factories/nulls/caching/writeback/failures, decoder failures, registry changes and null/missing/subclass parity.\n";
 } finally {
     Filesystem::remove($root);
 }

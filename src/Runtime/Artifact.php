@@ -1,0 +1,64 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Anneal\Runtime;
+
+use Anneal\Support\Filesystem;
+use RuntimeException;
+
+final class Artifact
+{
+    public static function activate(string $directory): array
+    {
+        $manifest = self::verify($directory);
+        $root = dirname($directory, $manifest['project_depth']);
+        if (defined('Anneal\\Generated\\PROJECT_ROOT') && constant('Anneal\\Generated\\PROJECT_ROOT') !== $root) {
+            throw new RuntimeException('A different generated application is already active.');
+        }
+        if (! defined('Anneal\\Generated\\PROJECT_ROOT')) {
+            define('Anneal\\Generated\\PROJECT_ROOT', $root);
+        }
+
+        return $manifest;
+    }
+
+    public static function verify(string $directory, ?string $projectRoot = null): array
+    {
+        $manifest = json_decode(file_get_contents($directory.'/manifest.json'), true, flags: JSON_THROW_ON_ERROR);
+        $root = $projectRoot ?? dirname($directory, $manifest['project_depth']);
+        if (! hash_equals($manifest['location'], hash('sha256', $root))) {
+            throw new RuntimeException('Build location changed; compile in the final release path.');
+        }
+        foreach ($manifest['framework'] as $class => $expected) {
+            if ((! class_exists($class) && ! trait_exists($class)) || hash_file('sha256', (new \ReflectionClass($class))->getFileName()) !== $expected) {
+                throw new RuntimeException('Build is stale: framework implementation changed.');
+            }
+        }
+        $current = Filesystem::files($root, $manifest['sources'], $manifest['output']);
+        if (array_keys($current) !== array_keys($manifest['inputs'])) {
+            throw new RuntimeException('Build is stale: source files were added or removed.');
+        }
+        foreach ($manifest['inputs'] as $path => $expected) {
+            $source = Filesystem::within($root, $path);
+            if (! is_file($source) || hash_file('sha256', $source) !== $expected) {
+                throw new RuntimeException('Build is stale: source changed: '.$path);
+            }
+        }
+        $lock = is_file($root.'/composer.lock') ? hash_file('sha256', $root.'/composer.lock') : null;
+        if ($manifest['lock'] !== $lock) {
+            throw new RuntimeException('Build is stale: Composer lock changed.');
+        }
+        $composer = is_file($root.'/composer.json') ? hash_file('sha256', $root.'/composer.json') : null;
+        if ($manifest['composer'] !== $composer) {
+            throw new RuntimeException('Build is stale: Composer metadata changed.');
+        }
+        foreach ($manifest['artifacts'] as $path => $expected) {
+            if (! is_file($directory.'/'.$path) || hash_file('sha256', $directory.'/'.$path) !== $expected) {
+                throw new RuntimeException('Generated artifact changed: '.$path);
+            }
+        }
+
+        return $manifest;
+    }
+}

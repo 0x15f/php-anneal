@@ -1,0 +1,41 @@
+# Coverage and implementation roadmap
+
+The objective is application-wide compilation of Laravel's wiring and magic. This is an active compiler project, not a claim that all dynamic behavior is already statically resolved.
+
+## Implemented
+
+- CLI: init, analyze, compile, verify, explain, profile and owned-build clean; JSON reports and conservative strict mode.
+- Project boot and non-instantiating registration capture.
+- Source parsing, imported class resolution, rewritten source overlays, generated class maps and input/artifact integrity checks.
+- Constructor builds for named-class dependencies and supported primitive/literal/array/enum defaults.
+- Method injection for supported object callbacks.
+- Controller parameter metadata for supported methods.
+- Concrete facade proxies preserving dynamic root behavior.
+- Guarded stock database/cache manager forwarding.
+- Guarded Eloquent forwarding for typed parameters, including macro/scope/subclass fallback.
+- Supported native scalar model casts with custom-pipeline, cast-registry, cache and subclass fallback.
+- Optional plain scalar Spatie Data serializers with explicit contract and partial/additional/mapping/depth/subclass fallback.
+- Opted-in application-owned, capture-free Macroable recipe materialization with current-registration identity guards.
+- Explicit stock raw-expression intrinsic.
+- Diagnostic inventory for helper calls, instance calls, properties, macros, serializers and magic definitions.
+- Synchronous resolution profiling with separate boot/workload phases and nested, singleton-hit and failure accounting.
+- Locked, staged artifact publication; source, framework, Composer and artifact fingerprints.
+
+## Next compiler work
+
+1. Expand constructor/method parameter instructions: required primitive errors, unions/intersections, variadics, attributes, reference policies and SelfBuilding. Match Laravel's exact version-specific policies.
+2. Complete source-overlay compatibility: Composer eager files, includes/requires, anonymous-class identity and source reflection. Source magic constants support constant-expression contexts; currently unsafe file-identity cases disable overlays rather than emitting misleading output.
+3. Add receiver/dataflow analysis beyond named parameters and use it for macros, managers, Eloquent/model calls and helper specialization.
+4. Expand capture-free Macroable recipes into additional lexical forms and framework-owned macro call sites without snapshotting bound objects/resources. Retain registration identity guards and lexical scope.
+5. Expand native scalar model casts into custom casts/accessors and relation dispatch only with equivalent missing-attribute, lazy-loading and mutation behavior.
+6. Expand the plain scalar DTO integration into nested/array/enum/date serializers and validators with transformer/context/authorization parity.
+7. Specialize routes, middleware pipelines, event listeners, jobs and framework helper calls without losing ordering, hooks or request/job scope.
+8. Expand resolution profiling into dispatch attribution and budgeted pass selection; source inventory and instrumented timings are not end-to-end performance evidence.
+9. Run a full Laravel 12/13, PHP 8.3–8.5, OPcache/JIT, HTTP/queue/long-running-worker compatibility matrix and adversarial mutation tests.
+10. Expand concurrent build testing, deployment integration, privacy/release checks and package publication.
+
+## Dynamic operations need a contract
+
+Applications can introduce new classes through eval(), register macros or swap services after boot, inspect method_exists()/reflection, and select implementations using request data. A single boot cannot establish all future behavior. Whole-application compilation therefore requires both generated code and a policy: preserve dynamic operations, guard assumptions with fallback, or explicitly freeze the supported parts of the application.
+
+Strict mode is a way to find those boundaries. It is not a promise that ordinary Laravel applications currently have zero unresolved candidates.

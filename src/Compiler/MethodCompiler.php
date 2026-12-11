@@ -1,0 +1,65 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Anneal\Compiler;
+
+use Anneal\Diagnostic;
+use ReflectionClass;
+use ReflectionNamedType;
+
+final class MethodCompiler
+{
+    public array $diagnostics = [];
+
+    public function compile(array $classes): string
+    {
+        $cases = [];
+        foreach (array_unique($classes) as $class) {
+            try {
+                $reflection = new ReflectionClass($class);
+            } catch (\ReflectionException) {
+                continue;
+            }
+            foreach ($reflection->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
+                if ($method->isStatic() || $method->isConstructor() || $method->isDestructor()
+                    || $method->isAbstract() || $method->returnsReference() || $method->getAttributes() !== []
+                    || $method->getDeclaringClass()->getName() !== $class
+                    || (str_starts_with($method->getName(), '__') && $method->getName() !== '__invoke')) {
+                    continue;
+                }
+                $arguments = [];
+                foreach ($method->getParameters() as $parameter) {
+                    $type = $parameter->getType();
+                    if (! $type instanceof ReflectionNamedType || $type->isBuiltin() || $type->allowsNull()
+                        || $parameter->isOptional() || $parameter->isVariadic() || $parameter->isPassedByReference()
+                        || $parameter->getAttributes() !== [] || in_array($type->getName(), ['self', 'parent'], true)) {
+                        $this->diagnostics[] = new Diagnostic('methods', 'fallback', $class.'::'.$method->getName(), 'Method parameters require runtime policies.');
+
+                        continue 2;
+                    }
+                    $arguments[] = '$this->make(\\'.$type->getName().'::class)';
+                }
+                $key = $class.'::'.$method->getName();
+                $cases[$key] = '            case '.var_export($key, true).':'."\n".
+                    '                $class = \\'.$class.'::class;'."\n".
+                    '                $pushed = ! in_array($class, $this->buildStack, true);'."\n".
+                    '                if ($pushed) { $this->buildStack[] = $class; }'."\n".
+                    '                try { return $callback[0]->'.$method->getName().'('.implode(', ', $arguments).'); }'."\n".
+                    '                finally { if ($pushed) { array_pop($this->buildStack); } }';
+                $this->diagnostics[] = new Diagnostic('methods', 'compiled', $key,
+                    'Method injection compiled for object callbacks without explicit parameters; method bindings retain fallback.');
+            }
+        }
+        ksort($cases);
+
+        return "<?php\n\nnamespace Anneal\\Generated;\n\ntrait CallsServices\n{\n".
+            '    public function call($callback, array $parameters = [], $defaultMethod = null)'."\n    {\n".
+            '        if (! is_array($callback) || count($callback) !== 2 || ! isset($callback[0], $callback[1])'."\n".
+            '            || ! is_object($callback[0]) || ! is_string($callback[1]) || $parameters !== [] || $defaultMethod !== null'."\n".
+            '            || $this->hasMethodBinding($callback[0]::class.\'@\'.$callback[1])) {'."\n".
+            '            return parent::call($callback, $parameters, $defaultMethod);'."\n        }\n".
+            '        switch ($callback[0]::class.\'::\'.$callback[1]) {'."\n".implode("\n", $cases)."\n        }\n".
+            '        return parent::call($callback, $parameters, $defaultMethod);'."\n    }\n}\n";
+    }
+}

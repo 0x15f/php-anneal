@@ -1,0 +1,35 @@
+# Architecture
+
+Anneal specializes runtime discovery into ordinary PHP. It is not a PHP-to-native compiler and does not serialize an application object graph.
+
+## Compilation
+
+1. Load the project Composer autoloader. Optionally boot the application in the current CLI process.
+2. Parse configured source roots and resolve imported names using nikic/php-parser.
+3. Read constructor/method metadata. With a booted container, inspect registered class recipes. Only Laravel's own normalized class-binding closures are decoded; arbitrary factories remain opaque.
+4. Generate supported passes and a broad inventory of unresolved dynamic operations.
+5. Emit rewritten source, generated dispatch/container classes and a deterministic manifest into a separate project-local directory.
+
+Boot observations are not proof that other execution paths cannot exist. Generated DI retains Laravel resolution around specialized construction. Runtime macros and subclass overrides use fallback paths rather than a single observed implementation.
+
+## Semantics that matter
+
+Constructor specialization occurs inside build(), preserving Laravel's consumer build stack. Generated closure bindings alone can change contextual behavior, so they are not the general strategy. Parameter overrides trigger the original build path.
+
+Facade proxies accept variadic arguments and resolve their root inside the method, after arguments have been evaluated. Moving root resolution into the receiver expression would change behavior when evaluating an argument swaps the facade. Arguments are unpacked from the proxy's local array, retaining the original magic-call reference boundary.
+
+Eloquent adapters evaluate the receiver and arguments in source order. They use an exact stock-class check plus macro and named-scope guards; passthrough methods call toBase(), while fluent forwarding calls getQuery() and returns the Eloquent builder. Those two query accessors are not interchangeable.
+
+Generated source preserves __FILE__, __DIR__ and __LINE__ through source-location rewriting, including constant expressions. Reflection still sees generated files, and exception stack locations change. Builds are tied to their release path to avoid relocating reflected default values. Unsafe include/eval/anonymous-class identity currently disables source overlays. A complete deployment system must also account for eager Composer files and source reflection; see the coverage document for current limits.
+
+## Artifacts and privacy
+
+The manifest records relative paths, source/artifact hashes, compiler/PHP versions, selected contracts, Composer metadata hashes and diagnostics. No environment variables, container instances or arbitrary closure captures are serialized. Generated source is application source and must remain a private deployment artifact. It is excluded from this package's archives and Git exports.
+
+No daemon, telemetry endpoint, external compilation service or remote artifact upload is used.
+
+## Integration boundaries
+
+Generated application classes must be selected before the application is constructed. Anneal does not copy an already-booted container into a replacement. Source overlays must load before original application classes. A custom Application or controller dispatcher requires explicit integration; automatically replacing it could discard user behavior.
+
+Default semantics favor dynamic fallback. A future frozen-production mode can eliminate more guards only under explicit, testable immutability contracts. It must never quietly promote scoped/request dependencies to process-wide singletons.

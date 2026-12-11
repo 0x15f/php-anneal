@@ -1,0 +1,10 @@
+/vendor/
+/composer.lock
+/build/
+/.anneal/
+/.anneal.lock
+/.anneal-staging-*/
+/.cache/
+/.idea/
+/.vscode/
+.DS_Store

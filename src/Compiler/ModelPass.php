@@ -1,0 +1,93 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Anneal\Compiler;
+
+use Anneal\Diagnostic;
+use Illuminate\Support\Str;
+use PhpParser\Node;
+use PhpParser\NodeVisitorAbstract;
+use ReflectionClass;
+
+/** Compile native scalar casts only when the stock attribute pipeline is proven. */
+final class ModelPass extends NodeVisitorAbstract
+{
+    public array $diagnostics = [];
+
+    public function __construct(private readonly string $file) {}
+
+    public function leaveNode(Node $node): ?Node
+    {
+        if (! $node instanceof Node\Stmt\Class_ || ! isset($node->namespacedName)) {
+            return null;
+        }
+        $class = $node->namespacedName->toString();
+        $base = 'Illuminate\\Database\\Eloquent\\Model';
+        if (! is_subclass_of($class, $base)) {
+            return null;
+        }
+        $reflection = new ReflectionClass($class);
+        foreach (['attributes', 'classCastCache', 'attributeCastCache', 'primitiveCastTypes'] as $property) {
+            if (! $reflection->hasProperty($property)) {
+                $this->diagnostics[] = new Diagnostic('models', 'fallback', $class,
+                    'Installed model attribute layout is not supported.', $this->file, $node->getStartLine());
+
+                return null;
+            }
+        }
+        foreach (['getAttribute', 'getAttributes', 'getCasts', 'getAttributeValue', 'getAttributeFromArray',
+            'transformModelValue', 'castAttribute', 'casts', 'hasGetMutator', 'hasAttributeGetMutator',
+            'hasAttribute', 'hasAttributeMutator', 'hasCast', 'getCastType', 'isEncryptedCastable', 'getKeyName', 'getKeyType', 'getIncrementing',
+            'mergeAttributesFromCachedCasts', 'mergeAttributesFromClassCasts', 'mergeAttributesFromAttributeCasts'] as $method) {
+            if ($reflection->getMethod($method)->getDeclaringClass()->getName() !== $base) {
+                $this->diagnostics[] = new Diagnostic('models', 'fallback', $class,
+                    'Custom attribute/cast pipeline remains dynamic.', $this->file, $node->getStartLine());
+
+                return null;
+            }
+        }
+        foreach ($reflection->getProperties() as $property) {
+            if (method_exists($property, 'getHooks') && $property->getHooks() !== []) {
+                $this->diagnostics[] = new Diagnostic('models', 'fallback', $class,
+                    'Property hooks retain the original attribute pipeline.', $this->file, $node->getStartLine());
+
+                return null;
+            }
+        }
+        $casts = $reflection->getDefaultProperties()['casts'] ?? [];
+        $body = [];
+        foreach ($casts as $key => $cast) {
+            if (! is_string($key) || ! is_string($cast) || ! in_array($cast, ['int', 'integer', 'bool', 'boolean', 'string'], true)) {
+                continue;
+            }
+            $studly = Str::studly($key);
+            if ($reflection->hasMethod('get'.$studly.'Attribute') || $reflection->hasMethod($key)) {
+                continue;
+            }
+            $literal = var_export($key, true);
+            $type = match ($cast) {
+                'int', 'integer' => 'int', 'bool', 'boolean' => 'bool', default => 'string'
+            };
+            $body[] = '        if ($key === '.$literal.' && array_key_exists('.$literal.', $this->attributes)'
+                .' && ($this->getCasts()['.$literal.'] ?? null) === '.var_export($cast, true)
+                .' && $this->getCastType('.$literal.') === '.var_export($cast, true).') {'."\n".
+                '            $value = $this->attributes['.$literal.'];'."\n".
+                '            if ($value === null && ! in_array('.var_export($cast, true).', static::$primitiveCastTypes, true)) { return parent::getAttribute($key); }'."\n".
+                '            return $value === null ? null : ('.$type.') $value;'."\n        }";
+            $this->diagnostics[] = new Diagnostic('models', 'compiled', $class.'::$'.$key,
+                'Native scalar cast specialized with exact-class, cast-registry and cached-cast fallback.', $this->file, $node->getStartLine());
+        }
+        if ($body === []) {
+            return null;
+        }
+        $method = 'public function getAttribute($key) {'."\n".
+            '        if (static::class !== self::class || $this->classCastCache !== [] || $this->attributeCastCache !== []) {'."\n".
+            '            return parent::getAttribute($key);'."\n        }\n".
+            implode("\n", $body)."\n".
+            '        return parent::getAttribute($key);'."\n    }";
+        $node->stmts[] = GeneratedSyntax::method($method);
+
+        return $node;
+    }
+}

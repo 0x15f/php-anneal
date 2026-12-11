@@ -1,0 +1,208 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Anneal\Compiler;
+
+use Anneal\Configuration;
+use Anneal\Diagnostic;
+use Anneal\Source\ApplicationMetadata;
+use Anneal\Source\Index;
+use Anneal\Support\BuildStore;
+use Anneal\Support\Filesystem;
+use PhpParser\Node;
+use PhpParser\NodeFinder;
+use PhpParser\NodeTraverser;
+use PhpParser\PrettyPrinter\Standard;
+use RuntimeException;
+
+final class Compiler
+{
+    public const VERSION = '0.1.0-dev';
+
+    public function run(Configuration $config, bool $write = true, ?object $application = null): array
+    {
+        $files = Filesystem::files($config->root, $config->sources, $config->output);
+        $index = new Index($files);
+        $diagnostics = [];
+        $generated = [];
+        $metadata = $application === null ? ['classes' => [], 'registrations' => []] : ApplicationMetadata::capture($application);
+        $classes = array_values(array_unique([...array_keys($index->classes), ...$config->classes, ...$metadata['classes']]));
+        sort($classes);
+        if (in_array('container', $config->passes, true)) {
+            $container = new ContainerCompiler;
+            $generated['BuildsServices.php'] = $container->compile($classes);
+            $diagnostics = [...$diagnostics, ...$container->diagnostics];
+            $generated['Container.php'] = "<?php\n\nnamespace Anneal\\Generated;\n\nclass Container extends \\Illuminate\\Container\\Container\n{\n    use BuildsServices;\n}\n";
+            $generated['Application.php'] = "<?php\n\nnamespace Anneal\\Generated;\n\nclass Application extends \\Illuminate\\Foundation\\Application\n{\n    use BuildsServices;\n}\n";
+        }
+        if (in_array('methods', $config->passes, true)) {
+            $methods = new MethodCompiler;
+            $generated['CallsServices.php'] = $methods->compile($classes);
+            $diagnostics = [...$diagnostics, ...$methods->diagnostics];
+            if (isset($generated['Container.php'])) {
+                $generated['Container.php'] = str_replace('use BuildsServices;', 'use BuildsServices, CallsServices;', $generated['Container.php']);
+                $generated['Application.php'] = str_replace('use BuildsServices;', 'use BuildsServices, CallsServices;', $generated['Application.php']);
+            } else {
+                throw new RuntimeException('The methods pass currently requires the container pass.');
+            }
+        }
+        if (in_array('controllers', $config->passes, true)) {
+            $controllers = new ControllerCompiler;
+            $generated['ControllerDispatcher.php'] = $controllers->compile($classes);
+            $diagnostics = [...$diagnostics, ...$controllers->diagnostics];
+        }
+        $proxies = [];
+        $eloquentMethods = [];
+        $overlay = true;
+        $finder = new NodeFinder;
+        foreach ($index->nodes as $path => $nodes) {
+            $unsafe = $finder->findFirst($nodes, static fn (Node $node) => $node instanceof Node\Expr\Include_ || $node instanceof Node\Expr\Eval_
+                || $node instanceof Node\Stmt\HaltCompiler || ($node instanceof Node\Stmt\Class_ && $node->isAnonymous()));
+            if ($unsafe !== null) {
+                $overlay = false;
+                $diagnostics[] = new Diagnostic('source-overlay', 'fallback', $unsafe->getType(),
+                    'Source overlays are disabled for this build: include/eval/anonymous-class file identity needs deployment-level specialization.', $path, $unsafe->getStartLine());
+            }
+        }
+        $printer = new Standard;
+        $macros = new MacroCompiler;
+        if ($overlay && in_array('macros', $config->passes, true)) {
+            $macros->discover($index->nodes, $index->classes, in_array('macros.static', $config->intrinsics, true));
+            $diagnostics = [...$diagnostics, ...$macros->diagnostics];
+        }
+        foreach ($index->nodes as $path => $nodes) {
+            $inventory = new MagicInventory($path);
+            $nodes = (new NodeTraverser($inventory))->traverse($nodes);
+            $diagnostics = [...$diagnostics, ...$inventory->diagnostics];
+            if (! $overlay) {
+                continue;
+            }
+            $nodes = (new NodeTraverser(new SourceLocationPass($path)))->traverse($nodes);
+            if ($macros->recipes !== []) {
+                $macro = new MacroPass($macros->recipes, $path);
+                $nodes = (new NodeTraverser($macro))->traverse($nodes);
+                $diagnostics = [...$diagnostics, ...$macro->diagnostics];
+            }
+            if (in_array('raw', $config->passes, true)) {
+                $raw = new RawExpressionPass($path, in_array('db.raw', $config->intrinsics, true));
+                $nodes = (new NodeTraverser($raw))->traverse($nodes);
+                $diagnostics = [...$diagnostics, ...$raw->diagnostics];
+            }
+            if (in_array('facades', $config->passes, true)) {
+                $facade = new FacadePass($path);
+                $nodes = (new NodeTraverser($facade))->traverse($nodes);
+                $diagnostics = [...$diagnostics, ...$facade->diagnostics];
+                foreach ($facade->proxies as $name => $proxy) {
+                    $proxies[$name]['class'] = $proxy['class'];
+                    $proxies[$name]['methods'] = ($proxies[$name]['methods'] ?? []) + $proxy['methods'];
+                }
+            }
+            if (in_array('eloquent', $config->passes, true)) {
+                $eloquent = new EloquentPass($path);
+                $nodes = (new NodeTraverser($eloquent))->traverse($nodes);
+                $diagnostics = [...$diagnostics, ...$eloquent->diagnostics];
+                $eloquentMethods += $eloquent->methods;
+            }
+            if (in_array('models', $config->passes, true)) {
+                $models = new ModelPass($path);
+                $nodes = (new NodeTraverser($models))->traverse($nodes);
+                $diagnostics = [...$diagnostics, ...$models->diagnostics];
+            }
+            if (in_array('serializers', $config->passes, true)) {
+                $serializers = new SerializerPass($path, in_array('data.plain', $config->intrinsics, true));
+                $nodes = (new NodeTraverser($serializers))->traverse($nodes);
+                $diagnostics = [...$diagnostics, ...$serializers->diagnostics];
+            }
+            $generated['source/'.$path] = $printer->prettyPrintFile($nodes)."\n";
+        }
+        $generated['Facades.php'] = FacadePass::generate($proxies, in_array('managers', $config->passes, true));
+        $generated['EloquentDispatch.php'] = EloquentPass::generate($eloquentMethods);
+        $generated['MacroDispatch.php'] = MacroPass::generate($macros->recipes);
+        // Build a class map from source ownership, not instantiated objects.
+        $map = [];
+        $composer = is_file($config->root.'/composer.json')
+            ? json_decode(file_get_contents($config->root.'/composer.json'), true, flags: JSON_THROW_ON_ERROR) : [];
+        $eager = $composer['autoload']['files'] ?? [];
+        foreach ($index->symbols as $class => $location) {
+            if (! $overlay) {
+                continue;
+            }
+            if (in_array($location['file'], $eager, true)) {
+                $diagnostics[] = new Diagnostic('autoload', 'fallback', $class,
+                    'Composer eagerly loads this file before generated class mapping can replace it.', $location['file'], $location['line']);
+
+                continue;
+            }
+            $map[$class] = 'source/'.$location['file'];
+        }
+        ksort($map);
+        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true));
+        $generated['.gitignore'] = "*\n";
+        usort($diagnostics, static fn (Diagnostic $a, Diagnostic $b) => [$a->file, $a->line, $a->pass, $a->symbol] <=> [$b->file, $b->line, $b->pass, $b->symbol]);
+        $inputs = array_map(static fn ($source) => hash('sha256', $source), $files);
+        $hashes = array_map(static fn ($source) => hash('sha256', $source), $generated);
+        ksort($hashes);
+        $manifest = [
+            'compiler' => self::VERSION,
+            'php' => PHP_VERSION,
+            'location' => hash('sha256', $config->root),
+            'framework' => $this->framework(),
+            'project_depth' => count(array_filter(explode('/', trim($config->output, '/')))),
+            'composer' => is_file($config->root.'/composer.json') ? hash_file('sha256', $config->root.'/composer.json') : null,
+            'lock' => is_file($config->root.'/composer.lock') ? hash_file('sha256', $config->root.'/composer.lock') : null,
+            'passes' => $config->passes,
+            'intrinsics' => $config->intrinsics,
+            'registrations' => $metadata['registrations'],
+            'inputs' => $inputs,
+            'sources' => $config->sources,
+            'output' => $config->output,
+            'artifacts' => $hashes,
+            'diagnostics' => $diagnostics,
+        ];
+        if ($write) {
+            BuildStore::publish($config->root, $config->output, $generated, $manifest);
+        }
+
+        return $manifest;
+    }
+
+    private function framework(): array
+    {
+        $hashes = [];
+        foreach (['Illuminate\\Container\\Container', 'Illuminate\\Container\\BoundMethod', 'Illuminate\\Database\\Eloquent\\Builder',
+            'Illuminate\\Database\\Eloquent\\Model', 'Illuminate\\Database\\Eloquent\\Concerns\\HasAttributes',
+            'Illuminate\\Database\\DatabaseManager', 'Illuminate\\Cache\\CacheManager',
+            'Illuminate\\Routing\\ControllerDispatcher', 'Illuminate\\Routing\\ResolvesRouteDependencies',
+            'Illuminate\\Support\\Facades\\Facade', 'Spatie\\LaravelData\\Data',
+            'Spatie\\LaravelData\\Concerns\\TransformableData', 'Spatie\\LaravelData\\Concerns\\ContextableData',
+            'Spatie\\LaravelData\\Concerns\\AppendableData', 'Spatie\\LaravelData\\Resolvers\\TransformedDataResolver'] as $class) {
+            if (class_exists($class) || trait_exists($class)) {
+                $hashes[$class] = hash_file('sha256', (new \ReflectionClass($class))->getFileName());
+            }
+        }
+
+        return $hashes;
+    }
+
+    private function autoload(array $map, bool $container, bool $methods, bool $controllers): string
+    {
+        return "<?php\n\n// Require before application classes are loaded. Runtime services remain dynamic.\n".
+            '\\Anneal\\Runtime\\Artifact::activate(__DIR__);'."\n".
+            '$map = '.var_export($map, true).";\n".
+            'foreach ($map as $class => $_) {'."\n".
+            '    if (class_exists($class, false) || interface_exists($class, false) || trait_exists($class, false)) {'."\n".
+            '        throw new \\RuntimeException(\'Generated application must load before original application classes.\');'."\n    }\n}\n".
+            'require_once __DIR__.\'/Facades.php\';'."\n".
+            'require_once __DIR__.\'/EloquentDispatch.php\';'."\n".
+            'require_once __DIR__.\'/MacroDispatch.php\';'."\n".
+            ($container ? 'require_once __DIR__.\'/BuildsServices.php\';'."\n" : '').
+            ($methods ? 'require_once __DIR__.\'/CallsServices.php\';'."\n" : '').
+            ($controllers ? 'require_once __DIR__.\'/ControllerDispatcher.php\';'."\n" : '').
+            'spl_autoload_register(static function (string $class) use ($map): void {'."\n".
+            '    if (isset($map[$class])) { require_once __DIR__.\'/\'.$map[$class]; }'."\n".
+            ($container ? '    elseif ($class === \'Anneal\\Generated\\Container\') { require_once __DIR__.\'/Container.php\'; }'."\n".
+                '    elseif ($class === \'Anneal\\Generated\\Application\') { require_once __DIR__.\'/Application.php\'; }'."\n" : '').
+            '}, true, true);'."\n";
+    }
+}

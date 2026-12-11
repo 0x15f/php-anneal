@@ -1,0 +1,189 @@
+# Anneal
+
+Compile Laravel's dynamic wiring into ordinary PHP.
+
+Anneal is a PHP CLI that inspects an application, generates constructor and method-injection code, and specializes supported facade, manager and Eloquent dispatch. Your source stays editable. Generated PHP lives in a separate, verifiable build directory and runs under PHP and OPcache.
+
+**Experimental and under active development.** Supported transformations have runtime fallbacks. Anneal does not claim that arbitrary dynamic PHP, every Eloquent feature, or every Laravel extension can already be compiled without changing behavior. The coverage report makes those boundaries visible; strict mode refuses unresolved candidates.
+
+## Installation
+
+PHP 8.3+. Laravel integration targets Laravel 12 and 13. Local compatibility checks have run on PHP 8.4 with Laravel 12.77 and 13.46; the configured CI matrix covers PHP 8.3–8.5 with both Laravel versions.
+
+This package is not published yet. For development:
+
+```sh
+git clone https://github.com/0x15f/php-anneal.git
+cd php-anneal
+composer install
+php bin/anneal help
+```
+
+The repository URL is the intended public home; repository publication and a Packagist release are separate steps. Once released, the Composer package name is `0x15f/anneal` and the executable is `vendor/bin/anneal`.
+
+## Start with an analysis
+
+Run from the application root, or provide `--project=/path/to/application`:
+
+```sh
+vendor/bin/anneal init
+vendor/bin/anneal analyze
+vendor/bin/anneal analyze --boot --json
+```
+
+The generated `anneal.php` is trusted PHP configuration:
+
+```php
+return [
+    'sources' => ['app'],
+    'output' => '.anneal',
+    'passes' => ['container', 'methods', 'controllers', 'facades', 'managers', 'eloquent'],
+    'classes' => [],
+    'intrinsics' => [],
+];
+```
+
+Add `/.anneal/` and `/.anneal.lock` to your application's `.gitignore`. Builds contain application code and metadata and should stay private. Anneal sends no telemetry, source code, configuration or traces to a service.
+
+`--boot` deliberately executes your application's bootstrap and console kernel bootstrapping, including service-provider side effects. Use a controlled build environment with the release's configuration and dependencies. It is not a sandbox. Without `--boot`, Anneal loads the project's Composer autoloader and analyzes source plus explicitly listed classes. Autoloaded PHP is executable too.
+
+## Build and inspect
+
+```sh
+vendor/bin/anneal compile --boot
+vendor/bin/anneal verify
+vendor/bin/anneal explain
+vendor/bin/anneal explain --json
+```
+
+Each diagnostic identifies a compiler pass, source location where available, symbol, status and reason. Statuses distinguish compiled code, retained declared behavior, deliberate fallback and unresolved dynamic candidates. Source counts are not runtime profiles. Generic method/property inventory entries are conservative candidates, not proof that every such call invokes magic.
+
+`--strict` exits with status 2 before writing a build when any fallback or unresolved candidate remains. This is intentionally conservative. Default builds preserve those original operations. Compilation never silently invents equivalent behavior.
+
+An existing output directory is never overwritten. Remove only an Anneal-owned build explicitly:
+
+```sh
+vendor/bin/anneal clean
+vendor/bin/anneal compile --boot
+```
+
+## Activate in a fresh process
+
+After Composer's autoloader and before loading application classes:
+
+```php
+require __DIR__.'/vendor/autoload.php';
+require __DIR__.'/.anneal/autoload.php';
+```
+
+For generated container construction, use the generated application class at the start of your application's bootstrap:
+
+```php
+use Anneal\Generated\Application;
+
+return Application::configure(basePath: dirname(__DIR__))
+    // Keep your application's existing builder configuration here.
+    ->create();
+```
+
+Standalone container users can use `Anneal\Generated\Container`. Custom Application subclasses require explicit integration of the generated `BuildsServices` and optional `CallsServices` traits; overriding custom construction policies is not automatically safe.
+
+The controller pass emits `Anneal\Generated\ControllerDispatcher`. Explicitly bind it only where the stock dispatcher is intended:
+
+```php
+$app->bind(
+    Illuminate\Routing\Contracts\ControllerDispatcher::class,
+    Anneal\Generated\ControllerDispatcher::class,
+);
+```
+
+Do not replace a custom/decorated controller dispatcher without integrating its behavior. The generated dispatcher inherits ordinary dispatch, middleware selection and `callAction`; only supported parameter metadata is specialized.
+
+Builds are immutable local artifacts. The loader verifies input, framework and artifact hashes and fails on stale code, changed Composer metadata, or already-loaded original classes. Compile in the final release path: relocated builds are rejected because reflected default values can depend on their original location. Verification scans the source tree; account for startup cost, especially under PHP-FPM. Worker-based deployments should activate once per fresh worker. Restart workers and refresh OPcache when deploying a new build. Do not activate multiple generated applications in one PHP process: generated classes share a namespace.
+
+Build publication uses a staging directory and a stable lock, then atomically renames verified output into place. Failed builds do not expose partially written output. Explicit include/eval or anonymous-class identity currently disables source overlays for that build; DI and method generation can still run, and the report explains the fallback.
+
+## Compiler passes
+
+| Pass | Generated behavior | Retained runtime behavior |
+| --- | --- | --- |
+| `container` | Constructor argument discovery | Aliases, contextual bindings, dependency lookup, callbacks, extenders and lifetimes |
+| `methods` | Injection for supported object-method callbacks without explicit parameter overrides | Method bindings, unsupported signatures, other callable forms |
+| `controllers` | Route action dependency metadata | Bound models, request resolution, action dispatch and unsupported parameter policies |
+| `facades` | Concrete proxy methods replacing `__callStatic` | Facade root swaps/resets, original argument evaluation and named argument packing |
+| `managers` | Stock database/cache manager forwarding inside facade proxies | Driver selection, database manager macros, custom manager subclasses |
+| `eloquent` | Known query calls on typed Eloquent parameters | Subclasses, local/global macros, named scopes, global-scope application and fluent identity |
+| `models` | Supported native integer/boolean/string casts on stock attribute pipelines | Custom accessors/pipelines, changed cast registries, cached casts, missing attributes and subclasses |
+| `serializers` | Opted-in plain native-scalar Spatie Data `toArray()` | Partials, additional data, output mapping, depth policies, attributes, custom pipelines and subclasses |
+| `macros` | Opted-in capture-free Macroable recipes and typed instance call sites | Registration replacement/flush, captured closures, static calls, subclasses and unsupported lexical behavior |
+| `raw` | Opted-in native `Expression` construction | No automatic sanitization or parameter binding |
+
+`methods` currently requires `container`. `managers` specializes generated facade proxies, so enable `facades` too. The current Eloquent type analysis recognizes named function/method parameters; it does not claim whole-program inference.
+
+Constructor generation supports required class dependencies and supported literal/array/enum defaults, including primitive contextual defaults. Attributes, required primitive error policies, unions, variadics, references, object defaults and SelfBuilding currently fall back to Laravel. Unsupported magic is counted rather than rewritten. See [coverage and roadmap](docs/coverage.md).
+
+## Profile actual resolutions
+
+For a synchronous development/build bootstrap, use `Anneal\Profiling\Application` in place of Laravel's Application class, or `Anneal\Profiling\Container` for a standalone container. Keep this instrumentation out of normal production execution.
+
+Create a trusted project-local runner returning a callable:
+
+```php
+return static function ($app): void {
+    // Exercise representative HTTP requests, jobs or service entrypoints here.
+};
+```
+
+```sh
+vendor/bin/anneal profile --boot --runner=tools/profile.php
+```
+
+The JSON report separates bootstrap from workload and ranks abstract types by exclusive resolution time. It counts singleton hits, nested resolutions and failures without recording parameter values or serializing services. Timings include profiler overhead; use them to identify candidates, then benchmark without instrumentation. This profiler is synchronous and is not designed for overlapping coroutine requests. Reports contain private application type names, so keep them private too.
+
+### Explicit raw-expression contract
+
+To opt into bypassing stock `DB::raw()` dispatch:
+
+```php
+'passes' => ['container', 'raw', 'facades'],
+'intrinsics' => ['db.raw'],
+```
+
+This replaces supported one-positional-argument calls with `new Illuminate\Database\Query\Expression(...)`. It intentionally skips default-connection resolution, facade mocks and custom `Connection::raw()` overrides. SQL is trusted verbatim, just as with raw expressions. Values still belong in bound query-builder methods. This optimization cannot make interpolated SQL safe.
+
+### Optional scalar DTO contract
+
+With Spatie Laravel Data 4 installed, enable `serializers` and opt into `'intrinsics' => ['data.plain']` to specialize supported scalar DTO shapes. The contract assumes the stock Data resolver and configuration services: application overrides of the transformation pipeline must retain the original path instead. The compiler rejects custom transformation methods and property/class attributes; runtime checks retain ordinary behavior for partials, appended data, output naming, depth limits and subclasses. Arrays, nested Data, enums, dates, lazy/optional properties and custom transformers are not yet specialized.
+
+This pass emits an explicit `toArray()` implementation in rewritten DTO source. Other APIs such as `transform()` and `toJson()` retain their library implementation.
+
+### Optional macro materialization
+
+Enable `macros` and `'intrinsics' => ['macros.static']` to materialize supported application-owned Macroable recipes. This contract permits reserved public `__anneal_*` implementation methods in rewritten classes, so reflection/method enumeration can see them. Vendor classes are not modified. Only ordinary capture-free closures with supported lexical behavior are copied; closures using captured values, static local state, generators, relative signature types or ambiguous namespace calls retain the original path.
+
+Generated registration tags use a WeakMap keyed by the actual closure. Each compiled call checks the current registration before selecting a body, so replacing or flushing a macro falls back correctly without freezing an old callable. Captured services and request objects are never exported into generated code. Unpacked calls and unknown receiver flows remain dynamic.
+
+## Performance
+
+Run the repeatable synthetic DI benchmark:
+
+```sh
+composer benchmark
+php -d opcache.enable_cli=1 -d opcache.jit=disable benchmarks/run.php
+php -d opcache.enable_cli=1 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M benchmarks/run.php
+```
+
+It constructs five fresh objects per graph, alternates order, and reports medians/ranges across nine rounds of 10,000 graphs. Do not equate a microbenchmark with endpoint latency or assume every pass improves every workload. In particular, guarded dispatch can trade checks for magic; measure actual application paths before deployment.
+
+## Development
+
+```sh
+composer install
+composer validate --strict
+composer lint
+composer test
+```
+
+Tests use independently written synthetic applications and public Laravel APIs. They do not contain private application snapshots, production traces, credentials or company-specific fixtures. See [architecture](docs/architecture.md), [contributing](CONTRIBUTING.md) and [security](SECURITY.md).
+
+MIT, copyright Jake Casto.

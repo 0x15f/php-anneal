@@ -1,0 +1,9 @@
+# Changelog
+
+## Unreleased
+
+- Add a PHP CLI for application inspection, compilation, verification and coverage diagnostics.
+- Generate constructor, method injection, controller, facade, manager and typed Eloquent specializations with documented runtime fallbacks.
+- Add a raw-expression intrinsic requiring explicit opt-in.
+- Add synthetic compatibility tests and repeatable DI benchmarks.
+- Add resolution profiling, atomic artifact publication, guarded native-model casts and optional plain scalar DTO serialization.

@@ -1,0 +1,14 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+$autoloaders = [__DIR__.'/../../../autoload.php', __DIR__.'/../vendor/autoload.php'];
+foreach ($autoloaders as $autoload) {
+    if (is_file($autoload)) {
+        require $autoload;
+        exit((new Anneal\Console\Application)->run($argv));
+    }
+}
+fwrite(STDERR, "Anneal: install dependencies with composer install.\n");
+exit(1);

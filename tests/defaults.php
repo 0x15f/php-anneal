@@ -1,0 +1,61 @@
+<?php
+
+declare(strict_types=1);
+
+require dirname(__DIR__).'/vendor/autoload.php';
+require __DIR__.'/Fixtures/Services.php';
+
+use Anneal\Compiler\Compiler;
+use Anneal\Configuration;
+use Anneal\Support\Filesystem;
+use Anneal\Tests\Fixtures\Leaf;
+use Anneal\Tests\Fixtures\OtherLeaf;
+use Anneal\Tests\Fixtures\Port;
+use Illuminate\Container\Container;
+
+enum Choice
+{
+    case First;
+    case Second;
+}
+final class Defaults
+{
+    public function __construct(public ?string $name = 'default', public array $options = ['a' => [1, false]], public Choice $choice = Choice::First) {}
+}
+final class OptionalPort
+{
+    public function __construct(public ?Port $port = null) {}
+}
+$root = sys_get_temp_dir().'/anneal-defaults-'.bin2hex(random_bytes(6));
+mkdir($root, 0700);
+$root = realpath($root);
+mkdir($root.'/app');
+$count = 0;
+function expectDefault(bool $ok, string $message): void
+{
+    global $count;
+    $count++;
+    if (! $ok) {
+        throw new RuntimeException($message);
+    }
+}
+try {
+    (new Compiler)->run(new Configuration($root, classes: [Defaults::class, OptionalPort::class, Leaf::class, OtherLeaf::class]));
+    require $root.'/.anneal/autoload.php';
+    foreach ([new Container, new Anneal\Generated\Container] as $container) {
+        $defaults = $container->make(Defaults::class);
+        expectDefault($defaults->name === 'default' && $defaults->options === ['a' => [1, false]] && $defaults->choice === Choice::First, 'Literal/array/enum defaults');
+        $container->when(Defaults::class)->needs('$name')->give(static fn () => null);
+        expectDefault($container->make(Defaults::class)->name === null, 'Contextual null does not fall through to default');
+        expectDefault($container->make(OptionalPort::class)->port === null, 'Unbound optional class default');
+        $container->when(OptionalPort::class)->needs(Port::class)->give(OtherLeaf::class);
+        $stock = new Container;
+        $stock->when(OptionalPort::class)->needs(Port::class)->give(OtherLeaf::class);
+        expectDefault(get_debug_type($container->make(OptionalPort::class)->port) === get_debug_type($stock->make(OptionalPort::class)->port), 'Version-specific contextual default policy');
+        $container->bind(Port::class, Leaf::class);
+        expectDefault($container->make(OptionalPort::class)->port instanceof OtherLeaf, 'Contextual class binding beats global class binding');
+    }
+    echo "PASS: $count default-policy checks.\n";
+} finally {
+    Filesystem::remove($root);
+}

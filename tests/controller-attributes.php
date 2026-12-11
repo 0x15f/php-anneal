@@ -162,7 +162,8 @@ mkdir($root, 0700);
 mkdir($root.'/app');
 $root = realpath($root);
 try {
-    $manifest = (new Compiler)->run(new Configuration($root, classes: [RouteAttributedAction::class, RouteAttributedChild::class], passes: ['container', 'methods', 'controllers']));
+    class_alias(RouteAttributedAction::class, 'RouteAlias@Plan');
+    $manifest = (new Compiler)->run(new Configuration($root, classes: ['RouteAlias@Plan', RouteAttributedChild::class], passes: ['container', 'methods', 'controllers']));
     if (RouteValue::$created !== 0 || RouteMethodNote::$created !== 0 || RouteAttributePayload::$created !== 0) {
         throw new RuntimeException('Attribute or default initializer executed during compilation.');
     }

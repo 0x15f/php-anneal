@@ -20,7 +20,11 @@ final class ContainerCompiler
     public function compile(array $classes, ?string $root = null): string
     {
         $cases = [];
-        $queue = array_values(array_unique($classes));
+        $callbackPolicy = CallbackPolicy::forContainer(['resolveDependencies', 'resolveClass', 'resolvePrimitive', 'resolveVariadicClass', 'hasParameterOverride', 'getParameterOverride', 'getLastParameterOverride', 'getAlias', 'bound', 'isAlias', 'getContextualConcrete', 'findInContextualBindings']);
+        if ($callbackPolicy === []) {
+            $this->diagnostics[] = new Diagnostic('container', 'fallback', 'attribute-callback-policy', 'Empty callback behavior is not proven; construction retains native resolution.');
+        }
+        $queue = $callbackPolicy === [] ? [] : array_values(array_unique($classes));
         $seen = [];
         while ($queue !== []) {
             $class = array_shift($queue);
@@ -62,15 +66,16 @@ final class ContainerCompiler
                     if ($dependency === 'self') {
                         $dependency = $parameter->getDeclaringClass()->getName();
                     } elseif ($dependency === 'parent') {
-                        $dependency = $parameter->getDeclaringClass()->getParentClass()->getName();
+                        $dependency = ($parent = $parameter->getDeclaringClass()->getParentClass()) === false ? 'parent' : $parent->getName();
                     }
+                    $key = $dependency === 'parent' ? var_export($dependency, true) : '\\'.$dependency.'::class';
                     if ($parameter->isVariadic()) {
                         $instructions[] = '                    try {'."\n".
-                            '                        $annealAbstract = $this->getAlias(\\'.$dependency.'::class);'."\n".
+                            '                        $annealAbstract = $this->getAlias('.$key.');'."\n".
                             '                        $annealConcrete = $this->getContextualConcrete($annealAbstract);'."\n".
                             '                        $annealVariadic = is_array($annealConcrete)'."\n".
                             '                            ? array_map(fn ($abstract) => $this->resolve($abstract), $annealConcrete)'."\n".
-                            '                            : $this->make(\\'.$dependency.'::class);'."\n".
+                            '                            : $this->make('.$key.');'."\n".
                             '                    } catch (\\Illuminate\\Contracts\\Container\\BindingResolutionException $error) {'."\n".
                             '                        array_pop($this->with); $annealVariadic = [];'."\n".
                             '                    }'."\n".
@@ -79,13 +84,13 @@ final class ContainerCompiler
 
                         continue;
                     }
-                    $make = '$this->make(\\'.$dependency.'::class)';
+                    $make = '$this->make('.$key.')';
                     if ($default !== null) {
                         $policy = new \ReflectionMethod('Illuminate\\Container\\Container', 'resolveClass');
                         $source = implode('', array_slice(file($policy->getFileName()), $policy->getStartLine() - 1, $policy->getEndLine() - $policy->getStartLine() + 1));
                         $context = str_contains($source, 'findInContextualBindings')
-                            ? ' || $this->findInContextualBindings(\\'.$dependency.'::class) !== null' : '';
-                        $make = '($this->bound(\\'.$dependency.'::class)'.$context.' ? '.$make.' : '.$default.')';
+                            ? ' || $this->findInContextualBindings('.$key.') !== null' : '';
+                        $make = '($this->bound('.$key.')'.$context.' ? '.$make.' : '.$default.')';
                     }
                     $instructions[] = '                    $arguments[] = '.$make.';';
                     $this->dependencies[$class][] = $dependency;
@@ -116,9 +121,13 @@ final class ContainerCompiler
         ksort($cases);
 
         return "<?php\n\nnamespace Anneal\\Generated;\n\n".
+            'final class BuildCallbackPolicy { public const POLICY = '.var_export($callbackPolicy, true)."; }\n\n".
             "trait BuildsServices\n{\n".
+            '    private static array $__annealBuildCallbacks = [];'."\n".
             '    public function build($concrete)'."\n    {\n".
-            '        if (! is_string($concrete) || $this->getLastParameterOverride() !== []) {'."\n".
+            '        if (! is_string($concrete)) { return parent::build($concrete); }'."\n".
+            '        if (! (self::$__annealBuildCallbacks[$this::class] ??= \\Anneal\\Runtime\\AttributeCallbacks::stock($this, BuildCallbackPolicy::POLICY))) { return parent::build($concrete); }'."\n".
+            '        if ($this->getLastParameterOverride() !== []) {'."\n".
             '            return parent::build($concrete);'."\n        }\n".
             '        switch ($concrete) {'."\n".implode("\n", $cases)."\n        }\n".
             '        return parent::build($concrete);'."\n    }\n}\n";

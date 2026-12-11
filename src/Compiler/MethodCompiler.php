@@ -25,7 +25,11 @@ final class MethodCompiler
         $callPolicy = new \ReflectionMethod('Illuminate\\Container\\Container', 'call');
         $callSource = implode('', array_slice(file($callPolicy->getFileName()), $callPolicy->getStartLine() - 1, $callPolicy->getEndLine() - $callPolicy->getStartLine() + 1));
         $cleanupOnFailure = str_contains($callSource, 'finally');
-        foreach (array_unique($classes) as $class) {
+        $callbackPolicy = CallbackPolicy::forContainer(['getClassForCallable', 'hasMethodBinding', 'callMethodBinding']);
+        if ($callbackPolicy === []) {
+            $this->diagnostics[] = new Diagnostic('methods', 'fallback', 'attribute-callback-policy', 'Empty callback behavior is not proven; method calls retain native resolution.');
+        }
+        foreach ($callbackPolicy === [] ? [] : array_unique($classes) as $class) {
             try {
                 $reflection = new ReflectionClass($class);
             } catch (\ReflectionException) {
@@ -36,6 +40,7 @@ final class MethodCompiler
 
                 continue;
             }
+            $class = $reflection->getName();
             $definition = Definition::of($reflection, $root);
             foreach ($reflection->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
                 if ($method->isConstructor() || $method->isDestructor()
@@ -57,7 +62,7 @@ final class MethodCompiler
                     if ($dependency === 'self') {
                         $dependency = $parameter->getDeclaringClass()->getName();
                     } elseif ($dependency === 'parent') {
-                        $dependency = $parameter->getDeclaringClass()->getParentClass()->getName();
+                        $dependency = ($parent = $parameter->getDeclaringClass()->getParentClass()) === false ? 'parent' : $parent->getName();
                     }
                     try {
                         $default = $parameter->isDefaultValueAvailable() ? DefaultExpression::for($parameter) : null;
@@ -70,7 +75,7 @@ final class MethodCompiler
                     $instruction = '                    if (array_key_exists('.$name.', $remaining)) {'."\n".
                         '                        $arguments[] = $remaining['.$name.']; unset($remaining['.$name.']);'."\n";
                     if ($dependency !== null) {
-                        $key = '\\'.$dependency.'::class';
+                        $key = $dependency === 'parent' ? var_export($dependency, true) : '\\'.$dependency.'::class';
                         $instruction .= '                    } elseif (array_key_exists('.$key.', $remaining)) {'."\n".
                             '                        $arguments[] = $remaining['.$key.']; unset($remaining['.$key.']);'."\n";
                         $value = '$this->make('.$key.')';
@@ -120,8 +125,11 @@ final class MethodCompiler
         ksort($definitions);
 
         return "<?php\n\nnamespace Anneal\\Generated;\n\nfinal class MethodDefinitions\n{\n".
-            '    public const TYPES = '.var_export($definitions, true).";\n}\n\ntrait CallsServices\n{\n".
+            '    public const TYPES = '.var_export($definitions, true).";\n".
+            '    public const CALLBACKS = '.var_export($callbackPolicy, true).";\n}\n\ntrait CallsServices\n{\n".
+            '    private static array $__annealCallCallbacks = [];'."\n".
             '    public function call($callback, array $parameters = [], $defaultMethod = null)'."\n    {\n".
+            '        if (! (self::$__annealCallCallbacks[$this::class] ??= \\Anneal\\Runtime\\AttributeCallbacks::stock($this, MethodDefinitions::CALLBACKS))) { return parent::call($callback, $parameters, $defaultMethod); }'."\n".
             '        $annealOriginalCallback = $callback; $annealMode = 0;'."\n".
             '        // Modes: original/array=0, resolved factory=1, invokable object=2, static string=3.'."\n".
             '        if (! is_array($callback)) {'."\n".

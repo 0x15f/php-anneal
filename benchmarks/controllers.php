@@ -22,6 +22,16 @@ final class ControllerRecord
 }
 final class ControllerWorkload
 {
+    public function union(int|string $value): int
+    {
+        return (int) $value;
+    }
+
+    public function variadic(int ...$values): int
+    {
+        return array_sum($values);
+    }
+
     public function plain(ControllerLeaf $leaf, int $limit = 2): int
     {
         return $limit;
@@ -54,9 +64,16 @@ try {
     $target = new ControllerWorkload;
     $cases = [];
     foreach (['Laravel' => new ControllerDispatcher($normal), 'Anneal' => new Anneal\Generated\ControllerDispatcher($compiled)] as $name => $dispatcher) {
-        foreach (['plain' => 2, 'attributed' => 2, 'bound' => 9] as $method => $expected) {
+        foreach (['plain' => 2, 'attributed' => 2, 'bound' => 9, 'union' => 2, 'variadic' => 2] as $method => $expected) {
             $route = new Route(['GET'], '/', []);
             $route->bind(Request::create('/'));
+            if ($method === 'union') {
+                $route->setParameter('value', 2);
+            }
+            if ($method === 'variadic') {
+                $route->setParameter('one', 1);
+                $route->setParameter('two', 1);
+            }
             if ($method === 'bound') {
                 $route->setParameter('record', new ControllerRecord);
                 $route->setParameter('label', 'provided');

@@ -58,7 +58,10 @@ final class DefaultExpression
             if ($class === 'self') {
                 $class = $parameter->getDeclaringClass()->getName();
             } elseif ($class === 'parent') {
-                $class = $parameter->getDeclaringClass()->getParentClass()->getName();
+                if (($parent = $parameter->getDeclaringClass()->getParentClass()) === false) {
+                    throw new LogicException('A parent constant without a declaring parent retains native default evaluation.');
+                }
+                $class = $parent->getName();
             } elseif (! $node->class instanceof Node\Name\FullyQualified) {
                 throw new LogicException('Relative class default requires the original declaration scope.');
             }

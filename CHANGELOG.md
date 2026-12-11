@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Compile complex/variadic/reference and relative route parameter signatures with native splicing and callback policies.
+- Preserve unresolved parent type/default behavior and canonicalize aliased declarations before emitting class references.
+- Guard constructor/method specialization against customized parameter/callback policies; prove empty-callback elision from installed source.
+
 - Compile controller parameter attributes with live handlers, fresh metadata and native callback/default policies; retain custom dispatcher pipelines and runtime parameter-type classification.
 - Allow opaque method-level attributes during method/controller parameter compilation without instantiating annotation objects.
 

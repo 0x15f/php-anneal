@@ -16,6 +16,8 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Method injection for supported object and static array/string callbacks with named/type overrides, defaults, variadics, reference arguments, trailing arguments and matching missing-parameter errors.
 - Inherited instance/static/trait method injection with declaring-class context, late static binding, live parameter attributes and receiver-specific method bindings.
 - Class-at-method/default-method factories and direct invokable objects with ambient/declaring context policies, current method bindings, singleton targets and single-resolution fallback. Loaded implicit invokable class strings are eligible; cold implicit strings retain native autoload.
+- Union/intersection/DNF routes, scalar/class variadics, reference-backed route values and declaring-scope self/parent types.
+- Constructor/method policy guards preserve customized parameter/callable resolution; empty-attribute elision requires a proven no-op body. Unresolved parent types keep native lookup and unresolvable parent constants keep native default evaluation.
 - Controller metadata with live parameter attributes, fresh reflection lifetimes, native sentinel/default/callback policies and custom-pipeline fallback. Attributed complex, variadic and reference parameters are supported.
 - Opaque method-level annotations remain on original methods during generated injection; engine attributes and explicit reflection remain available.
 - Real HTTP and serialized sync-queue parity tests, including validation/authorization, middleware/events, failure hooks, method rebinding and consecutive scope reset.
@@ -34,7 +36,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 
 ## Next compiler work
 
-1. Expand unattributed complex/variadic/reference route parameters, reference-returning methods and SelfBuilding; reduce reflective policy work only under equivalent metadata contracts. Match Laravel's exact version-specific policies.
+1. Expand reference-returning methods, unsupported default-expression policies and SelfBuilding; reduce reflective policy work only under equivalent metadata contracts. Match Laravel's exact version-specific policies.
 2. Complete source-overlay compatibility: Composer eager files, includes/requires, anonymous-class identity and source reflection. Source magic constants support constant-expression contexts; currently unsafe file-identity cases disable overlays rather than emitting misleading output.
 3. Expand local receiver hints into control-flow joins, property and method-return analysis, and use them for managers, model calls and helper specialization.
 4. Expand capture-free Macroable recipes into additional lexical forms and framework-owned macro call sites without snapshotting bound objects/resources. Retain registration identity guards and lexical scope.

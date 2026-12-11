@@ -28,6 +28,7 @@ final class ControllerCompiler
             if (! $reflection->isInstantiable() || $reflection->isAnonymous() || $reflection->getFileName() === false || ! is_file($reflection->getFileName()) || ! StableClass::supports($reflection)) {
                 continue;
             }
+            $class = $reflection->getName();
             $definition = Definition::of($reflection, $root);
             foreach ($reflection->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
                 if ($method->isStatic() || $method->isConstructor() || $method->isDestructor() || $method->isAbstract()
@@ -51,12 +52,7 @@ final class ControllerCompiler
 
                         continue;
                     }
-                    if ($parameter->isVariadic() || $parameter->isPassedByReference()
-                        || ($type !== null && ! $type instanceof ReflectionNamedType)) {
-                        $this->diagnostics[] = new Diagnostic('controllers', 'fallback', $class.'::'.$method->getName(), 'Route parameter requires runtime reflection.');
-
-                        continue 2;
-                    }
+                    $body[] = '                $annealInstance = $skippableValue;';
                     try {
                         $defaultCode = $parameter->isDefaultValueAvailable() ? DefaultExpression::for($parameter) : 'null';
                     } catch (\LogicException|\ReflectionException $error) {
@@ -66,21 +62,24 @@ final class ControllerCompiler
                     }
                     $fallback = $parameter->isDefaultValueAvailable()
                         ? 'if (! isset($values['.$key.' - $injected])) { $this->spliceIntoParameters($parameters, '.$key.', '.$defaultCode.'); }' : '';
-                    if ($type !== null && ! $type->isBuiltin()) {
+                    if ($type instanceof ReflectionNamedType && ! $type->isBuiltin()) {
                         $name = $type->getName();
-                        if (in_array($name, ['self', 'parent'], true)) {
-                            $this->diagnostics[] = new Diagnostic('controllers', 'fallback', $class.'::'.$method->getName(), 'Relative class type remains dynamic.');
-
-                            continue 2;
+                        if ($name === 'self') {
+                            $name = $parameter->getDeclaringClass()->getName();
+                        } elseif ($name === 'parent') {
+                            $name = ($parent = $parameter->getDeclaringClass()->getParentClass()) === false ? 'parent' : $parent->getName();
                         }
-                        $value = $parameter->isDefaultValueAvailable() ? '($annealEnum ? '.$defaultCode.' : null)' : '$this->container->make(\\'.$name.'::class)';
-                        $body[] = '                if (! $this->alreadyInParameters(\\'.$name.'::class, $parameters)) {'."\n".
-                            '                    $annealEnum = \\Anneal\\Runtime\\RouteParameters::isEnum(\\'.$name.'::class);'."\n".
-                            '                    $this->spliceIntoParameters($parameters, '.$key.', '.$value.'); $injected++;'."\n".
+                        $typeKey = $name === 'parent' ? var_export($name, true) : '\\'.$name.'::class';
+                        $value = $parameter->isDefaultValueAvailable() ? '($annealEnum ? '.$defaultCode.' : null)' : '$this->container->make('.$typeKey.')';
+                        $body[] = '                if (! $this->alreadyInParameters('.$typeKey.', $parameters)) {'."\n".
+                            '                    $annealEnum = \\Anneal\\Runtime\\RouteParameters::isEnum('.$typeKey.');'."\n".
+                            '                    $annealInstance = '.$value.';'."\n".
+                            '                    $this->spliceIntoParameters($parameters, '.$key.', $annealInstance); $injected++;'."\n".
                             '                }'.($fallback === '' ? '' : ' else { '.$fallback.' }');
                     } elseif ($fallback !== '') {
                         $body[] = '                '.$fallback;
                     }
+                    $body[] = '                $this->container->fireAfterResolvingAttributeCallbacks([], $annealInstance);';
                 }
                 $key = $class.'::'.$method->getName();
                 if (! isset($definitions[$class])) {
@@ -89,8 +88,8 @@ final class ControllerCompiler
                 }
                 $cases[$key] = '            case '.var_export($key, true).':'."\n".
                     '                if (! \\Anneal\\Runtime\\DefinitionPlan::accepts($instance::class, \\Anneal\\Generated\\ControllerDefinitions::TYPES[$instance::class])) { return parent::resolveClassMethodDependencies($parameters, $instance, $method); }'."\n".
-                    '                $values = array_values($parameters); $injected = 0;'."\n".
-                    ($attributed ? '                $annealParameters = (new \\ReflectionMethod($instance, $method))->getParameters(); $skippableValue = new \\stdClass;'."\n" : '').
+                    '                $values = array_values($parameters); $injected = 0; $skippableValue = new \\stdClass;'."\n".
+                    ($attributed ? '                $annealParameters = (new \\ReflectionMethod($instance, $method))->getParameters();'."\n" : '').
                     implode("\n", $body)."\n".
                     '                return $parameters;';
                 $this->diagnostics[] = new Diagnostic('controllers', 'compiled', $key,

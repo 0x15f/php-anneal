@@ -42,9 +42,12 @@ final readonly class Configuration
             }
         }
         foreach ($intrinsics as $intrinsic) {
-            if (! in_array($intrinsic, ['db.raw', 'data.plain', 'macros.static', 'release.immutable'], true)) {
+            if (! in_array($intrinsic, ['db.raw', 'data.plain', 'data.native', 'macros.static', 'release.immutable'], true)) {
                 throw new InvalidArgumentException('Unknown intrinsic: '.$intrinsic);
             }
+        }
+        if (in_array('data.plain', $intrinsics, true) && in_array('data.native', $intrinsics, true)) {
+            throw new InvalidArgumentException('Choose one Data serialization contract: data.plain or data.native.');
         }
     }
 

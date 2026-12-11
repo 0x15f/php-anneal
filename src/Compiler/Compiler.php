@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 43;
+    public const FORMAT = 44;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -72,6 +72,7 @@ final class Compiler
         }
         $proxies = [];
         $helperDefinitions = [];
+        $serializerPlans = [];
         $eloquentMethods = [];
         $overlay = true;
         foreach ($index->conditional as $declaration) {
@@ -146,9 +147,13 @@ final class Compiler
                 $diagnostics = [...$diagnostics, ...$models->diagnostics];
             }
             if (in_array('serializers', $config->passes, true)) {
-                $serializers = new SerializerPass($path, in_array('data.plain', $config->intrinsics, true));
+                $serializers = in_array('data.native', $config->intrinsics, true) ? new NativeSerializerPass($path)
+                    : new SerializerPass($path, in_array('data.plain', $config->intrinsics, true));
                 $nodes = (new NodeTraverser($serializers))->traverse($nodes);
                 $diagnostics = [...$diagnostics, ...$serializers->diagnostics];
+                if ($serializers instanceof NativeSerializerPass) {
+                    $serializerPlans += $serializers->plans;
+                }
             }
             $dependencies = [];
             foreach ($finder->findInstanceOf($nodes, Node\Stmt\Class_::class) as $declaration) {
@@ -171,6 +176,7 @@ final class Compiler
             }
             $generated['source/'.$path] = $printer->prettyPrintFile($nodes)."\n";
         }
+        $generated += NativeSerializerPass::generate($serializerPlans, $config->root);
         if ($helperDefinitions !== []) {
             $generated['HelperGuards.php'] = HelperPass::generate($helperDefinitions);
         }
@@ -221,7 +227,7 @@ final class Compiler
         ] : null;
         $controllerDefinition = in_array('controllers', $config->passes, true)
             ? Definition::of(new \ReflectionClass('Illuminate\\Routing\\ControllerDispatcher'), $config->root) : [];
-        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true), $release, $origins, $sourcePlans, $controllerDefinition, $bodies['map'], $helperDefinitions !== []);
+        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true), $release, $origins, $sourcePlans, $controllerDefinition, $bodies['map'], $helperDefinitions !== [], $serializerPlans !== []);
         $generated['.gitignore'] = "*\n";
         usort($diagnostics, static fn (Diagnostic $a, Diagnostic $b) => [$a->file, $a->line, $a->pass, $a->symbol] <=> [$b->file, $b->line, $b->pass, $b->symbol]);
         $inputs = array_map(static fn ($source) => hash('sha256', $source), $files);
@@ -278,7 +284,7 @@ final class Compiler
         return $hashes;
     }
 
-    private function autoload(array $map, bool $container, bool $methods, bool $controllers, ?array $release, array $origins, array $sourcePlans, array $controllerDefinition, array $bodyTraits, bool $helpers): string
+    private function autoload(array $map, bool $container, bool $methods, bool $controllers, ?array $release, array $origins, array $sourcePlans, array $controllerDefinition, array $bodyTraits, bool $helpers, bool $serializers): string
     {
         return "<?php\n\n// Require before application classes are loaded. Runtime services remain dynamic.\n".
             ($release === null ? '\\Anneal\\Runtime\\Artifact::activate(__DIR__);'
@@ -289,6 +295,7 @@ final class Compiler
             '        throw new \\RuntimeException(\'Generated application must load before original application classes.\');'."\n    }\n}\n".
             '\\Anneal\\Runtime\\DefinitionPlan::sources('.var_export($origins, true).', __DIR__, \\Anneal\\Generated\\PROJECT_ROOT);'."\n".
             '\\Anneal\\Runtime\\DefinitionPlan::compilerTraits('.var_export($bodyTraits, true).', __DIR__);'."\n".
+            ($serializers ? 'require_once __DIR__.\'/SerializerPlans.php\'; require_once __DIR__.\'/SerializerTransform.php\'; require_once __DIR__.\'/SerializerExecute.php\'; require_once __DIR__.\'/SerializerFields.php\';'."\n" : '').
             ($helpers ? 'require_once __DIR__.\'/HelperGuards.php\';'."\n" : '').
             'require_once __DIR__.\'/Facades.php\';'."\n".
             'require_once __DIR__.\'/EloquentDispatch.php\';'."\n".

@@ -6,12 +6,15 @@ require dirname(__DIR__).'/vendor/autoload.php';
 
 use Anneal\Compiler\Compiler;
 use Anneal\Configuration;
+use Anneal\Generated\SerializerPlans;
 use Anneal\Project;
 use Anneal\Runtime\SerializerPolicy;
 use Anneal\Support\Filesystem;
 use Illuminate\Config\Repository;
 use Illuminate\Foundation\Application;
 use SerializerBenchmarkCompiled\Score;
+use SerializerBenchmarkNative\Child;
+use SerializerBenchmarkNative\Nested;
 use SerializerBenchmarkNative\Payload;
 use Spatie\LaravelData\Data;
 use Spatie\LaravelData\LaravelDataServiceProvider;
@@ -21,6 +24,8 @@ use Spatie\LaravelData\Support\Transformation\TransformationContext;
 use Spatie\LaravelData\Transformers\Transformer;
 
 $measuring = ($argv[1] ?? '') === 'measure';
+$nativePlan = $measuring ? ($argv[3] ?? '') === 'data.native' : in_array('--native', $argv, true);
+$contract = $nativePlan ? 'data.native' : 'data.plain';
 $root = $measuring ? $argv[2] : sys_get_temp_dir().'/anneal-serializer-benchmark-'.bin2hex(random_bytes(6));
 if (! $measuring) {
     mkdir($root, 0700);
@@ -31,18 +36,20 @@ try {
         $classes = <<<'SOURCE'
 class Score extends \Spatie\LaravelData\Data { public function __construct(public int $id, public string $name, public ?float $score) {} }
 class Payload extends \Spatie\LaravelData\Data { public function __construct(public array $values) {} }
+class Child extends \Spatie\LaravelData\Data { public function __construct(public string $name) {} }
+class Nested extends \Spatie\LaravelData\Data { public function __construct(public Child $child, public string $label) {} }
 SOURCE;
         Filesystem::write($root.'/Native.php', '<?php namespace SerializerBenchmarkNative; '.$classes);
         Filesystem::write($root.'/app/Types.php', '<?php namespace SerializerBenchmarkCompiled; '.$classes);
         Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if (str_starts_with($class, \'SerializerBenchmarkCompiled\\\\\')) { require_once __DIR__.\'/../app/Types.php\'; } });');
-        $config = new Configuration($root, passes: ['serializers'], intrinsics: ['data.plain']);
+        $config = new Configuration($root, passes: ['serializers'], intrinsics: [$contract]);
         Project::load($config, false);
         (new Compiler)->run($config);
         $command = [PHP_BINARY];
         foreach (['opcache.enable_cli', 'opcache.jit', 'opcache.jit_buffer_size'] as $option) {
             $command = [...$command, '-d', $option.'='.ini_get($option)];
         }
-        $process = proc_open([...$command, '-d', 'opcache.file_update_protection=0', __FILE__, 'measure', $root], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open([...$command, '-d', 'opcache.file_update_protection=0', __FILE__, 'measure', $root, $contract], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         $output = stream_get_contents($pipes[1]);
         $error = stream_get_contents($pipes[2]);
         fclose($pipes[1]);
@@ -61,19 +68,23 @@ SOURCE;
         $app->register(LaravelDataServiceProvider::class);
         $app->boot();
         $score = new Score(1, 'Example', 0.5);
-        if ((new ReflectionMethod($score, 'toArray'))->getFileName() !== $root.'/.anneal/source/app/Types.php') {
+        if ((new ReflectionMethod($score, $nativePlan ? 'transform' : 'toArray'))->getFileName() !== $root.'/.anneal/source/app/Types.php') {
             throw new RuntimeException('Serializer benchmark did not load the generated method.');
         }
         $native = new SerializerBenchmarkNative\Score(1, 'Example', 0.5);
         $cases = ['scalar native' => [$native, 'toArray'], 'scalar compiled' => [$score, 'toArray'],
             'array native' => [new Payload(['nested' => [1, true, null]]), 'toArray'],
             'array compiled' => [new SerializerBenchmarkCompiled\Payload(['nested' => [1, true, null]]), 'toArray']];
+        if ($nativePlan) {
+            $cases['nested native'] = [new Nested(new Child('child'), 'label'), 'toArray'];
+            $cases['nested compiled'] = [new SerializerBenchmarkCompiled\Nested(new SerializerBenchmarkCompiled\Child('child'), 'label'), 'toArray'];
+        }
         foreach ($cases as $call) {
             for ($i = 0; $i < 512; $i++) {
                 $call();
             }
         }
-        if (! SerializerPolicy::accepts(SerializerPolicy::config(), $score::class, ['id', 'name', 'score'], get_object_vars($score))) {
+        if ($nativePlan ? SerializerPlans::$definition !== true : ! SerializerPolicy::accepts(SerializerPolicy::config(), $score::class, ['id', 'name', 'score'], get_object_vars($score))) {
             throw new RuntimeException('Serializer benchmark fast path was not activated.');
         }
         $samples = [];
@@ -115,7 +126,7 @@ SOURCE;
         }
         $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
         echo 'PHP '.PHP_VERSION.'; OPcache '.(($status['opcache_enabled'] ?? false) ? 'on' : 'off').'; JIT '.(($status['jit']['on'] ?? false) ? 'on' : 'off')."\n";
-        echo "Warm DTO serialization, 9 alternating rounds x 20,000 calls. Startup excluded; no I/O.\n";
+        echo $contract."; warm DTO serialization, 9 alternating rounds x 20,000 calls. Startup excluded; no I/O.\n";
         foreach ($samples as $name => $values) {
             sort($values);
             printf("%-28s %8.1f ns/op\n", $name, $values[4]);

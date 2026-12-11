@@ -63,10 +63,10 @@ final class Application
                 if (! isset($options['boot'], $options['runner'])) {
                     throw new RuntimeException('Profiling requires --boot and --runner=project-relative.php.');
                 }
-                Session::start();
+                Session::start($root);
                 try {
                     $application = Project::load($config, true);
-                    $boot = Session::stop();
+                    $boot = Session::stopReport();
                     if (! $application instanceof Container && ! $application instanceof \Anneal\Profiling\Application) {
                         throw new RuntimeException('Use Anneal\\Profiling\\Application or Container in your profiling bootstrap.');
                     }
@@ -74,10 +74,13 @@ final class Application
                     if (! is_callable($runner)) {
                         throw new RuntimeException('Profile runner must return a callable.');
                     }
-                    Session::start();
+                    Session::start($root);
                     $runner($application);
-                    $workload = Session::stop();
-                    echo json_encode(['php' => PHP_VERSION, 'boot' => $boot, 'workload' => $workload], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n";
+                    $workload = Session::stopReport();
+                    echo json_encode(['profile_format' => 1, 'php' => PHP_VERSION,
+                        'boot' => $boot['resolutions'], 'workload' => $workload['resolutions'],
+                        'calls' => ['boot' => $boot['calls'], 'workload' => $workload['calls']],
+                        'duration_ns' => ['boot' => $boot['duration_ns'], 'workload' => $workload['duration_ns']]], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n";
 
                     return 0;
                 } finally {

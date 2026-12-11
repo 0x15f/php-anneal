@@ -59,7 +59,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Same-file duplicate declaration sites are ineligible for metadata specialization, including alternate declarations with identical file/inheritance identity; constructor, callback and controller defaults retain native boot selection.
 - Explicit stock raw-expression intrinsic.
 - Diagnostic inventory for helper calls, instance calls, properties, macros, serializers and magic definitions.
-- Synchronous resolution profiling with separate boot/workload phases and nested, singleton-hit and failure accounting.
+- Synchronous resolution and container-callback profiling with separate boot/workload phases, nested/singleton/failure accounting and cross-category exclusive time. Requested callback labels avoid early autoload, captured values and object retention; closure locations become project-relative and anonymous-class identifiers omit embedded source paths. Tests cover references/factories, cold class order, lazy generators, active-session recovery, CLI output and real HTTP FormRequest rules/authorization plus scoped resolution. Instrumentation includes user bodies; direct SDK calls and overlapping coroutine requests remain outside this attribution model.
 - Concurrent build/clean exclusion, terminated-owner recovery and single-winner publication/cleanup tests with verified artifacts and stable lock inode.
 - Optional verification/activation against pinned framework source files without declaring cold framework classes; loaded substitutions and changed inputs still reject. Native-scope serializer overlays use this path before installing their owned class map.
 - Locked, staged artifact publication; source, framework, Composer and artifact fingerprints.
@@ -74,7 +74,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 5. Deepen custom model cast/accessor resolution and expand untyped/dynamic relation dispatch only with equivalent missing-attribute, lazy-loading and mutation behavior.
 6. Optimize live metadata checks in the experimental native-scope nested/annotated DTO backend, deepen serializer specialization, and deepen validator parsing and dispatch with live transformer/context/authorization policies.
 7. Deepen middleware pipeline compilation beyond guarded literal dispatch; deepen event listener/callable and queue-option compilation; deepen route execution and job dispatch and framework helper calls without losing ordering, hooks or request/job scope.
-8. Optimize Eloquent body specialization beyond its current guarded control without freezing mutable runtime behavior. Expand resolution profiling into dispatch attribution and budgeted pass selection; source inventory and instrumented timings are not end-to-end performance evidence.
+8. Optimize Eloquent body specialization beyond its current guarded control without freezing mutable runtime behavior. Deepen dispatch attribution beyond container callbacks and add budgeted pass selection; source inventory and instrumented timings are not end-to-end performance evidence.
 9. Run a full Laravel 12/13, PHP 8.3–8.5, OPcache/JIT, HTTP/queue/long-running-worker compatibility matrix and adversarial mutation tests.
 10. Expand concurrent build testing, deployment integration, privacy/release checks and package publication.
 

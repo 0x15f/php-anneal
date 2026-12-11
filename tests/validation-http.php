@@ -41,14 +41,17 @@ SOURCE);
 <?php
 require __DIR__.'/vendor/autoload.php';
 $compiled = $argv[1] === 'compiled';
+$profiled = $argv[1] === 'profiled';
+if ($profiled) { \Anneal\Profiling\Session::start(__DIR__); }
 if ($compiled) { require __DIR__.'/.anneal/autoload.php'; }
-$type = $compiled ? \Anneal\Generated\Application::class : \Illuminate\Foundation\Application::class;
+$type = $compiled ? \Anneal\Generated\Application::class : ($profiled ? \Anneal\Profiling\Application::class : \Illuminate\Foundation\Application::class);
 $app = $type::configure(basePath: __DIR__)->withRouting(using: static function () {
     \Illuminate\Support\Facades\Route::post('/input', \HttpValidationFixture\Endpoint::class);
 })->withMiddleware(function ($middleware) { $middleware->validateCsrfTokens(except: ['input']); })->withExceptions()->create();
 $app->scoped(\HttpValidationFixture\ScopedValue::class);
 if ($compiled) { $app->bind(\Illuminate\Routing\Contracts\ControllerDispatcher::class, \Anneal\Generated\ControllerDispatcher::class); }
 $kernel = $app->make(\Illuminate\Contracts\Http\Kernel::class);
+if ($profiled) { \Anneal\Profiling\Session::stopReport(); \Anneal\Profiling\Session::start(__DIR__); }
 $GLOBALS['log'] = [];
 $results = [];
 foreach ([
@@ -70,6 +73,10 @@ if ($compiled) {
     foreach (['Illuminate\\Routing\\Controller' => 'Controller.php', 'Illuminate\\Routing\\ControllerDispatcher' => 'ControllerDispatcher.php'] as $class => $file) { if ((new ReflectionClass($class))->getFileName() !== __DIR__.'/.anneal/framework/'.$file) { throw new RuntimeException('HTTP route SDK overlay did not activate.'); } }
     \Anneal\Runtime\Artifact::verify(__DIR__.'/.anneal');
 }
+if ($profiled) {
+    $report = \Anneal\Profiling\Session::stopReport();
+    if (($report['calls']['method:HttpValidationFixture\\Input::rules']['calls'] ?? null) !== 5 || ($report['calls']['method:HttpValidationFixture\\Input::authorize']['calls'] ?? null) !== 6 || ($report['resolutions']['HttpValidationFixture\\ScopedValue']['calls'] ?? null) !== 2) { throw new RuntimeException('HTTP callback and scoped-resolution attribution failed.'); }
+}
 echo json_encode([$results, $GLOBALS['log']], JSON_THROW_ON_ERROR);
 SOURCE);
     $command = [PHP_BINARY];
@@ -77,7 +84,7 @@ SOURCE);
         $command = [...$command, '-d', $option.'='.ini_get($option)];
     }
     $results = [];
-    foreach (['native', 'compiled'] as $mode) {
+    foreach (['native', 'compiled', 'profiled'] as $mode) {
         $process = proc_open([...$command, '-d', 'opcache.file_update_protection=0', $root.'/run.php', $mode], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         $results[$mode] = stream_get_contents($pipes[1]);
         $error = stream_get_contents($pipes[2]);
@@ -87,10 +94,10 @@ SOURCE);
             throw new RuntimeException('HTTP validation child failed: '.$results[$mode].$error);
         }
     }
-    if ($results['native'] !== $results['compiled']) {
+    if ($results['native'] !== $results['compiled'] || $results['native'] !== $results['profiled']) {
         throw new RuntimeException('HTTP FormRequest output or callback order changed.');
     }
-    echo "PASS: independent native/compiled HTTP FormRequest validation, authorization, request-dependent rules, messages, after callbacks and consecutive scope reset.\n";
+    echo "PASS: independent native/compiled HTTP FormRequest validation, authorization, request-dependent rules, messages, after callbacks, consecutive scope reset and profiled callback/resolution attribution.\n";
 } finally {
     Filesystem::remove($root);
 }

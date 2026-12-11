@@ -22,4 +22,21 @@ trait ProfilesResolution
             Session::leave($failed);
         }
     }
+
+    public function call($callback, array $parameters = [], $defaultMethod = null)
+    {
+        if (! Session::enabled()) {
+            return parent::call($callback, $parameters, $defaultMethod);
+        }
+        Session::enterCall($callback, $defaultMethod);
+        $failed = true;
+        try {
+            $result = parent::call($callback, $parameters, $defaultMethod);
+            $failed = false;
+
+            return $result;
+        } finally {
+            Session::leave($failed);
+        }
+    }
 }

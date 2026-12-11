@@ -92,11 +92,13 @@ PHP);
     fclose($lock);
     Filesystem::write($root.'/anneal.php', "<?php return ['sources' => ['app'], 'bootstrap' => 'bootstrap.php'];\n");
     Filesystem::write($root.'/bootstrap.php', '<?php return new \\Anneal\\Profiling\\Container;');
-    Filesystem::write($root.'/runner.php', '<?php return static function ($app) { $app->make(\\stdClass::class); $app->make(\\stdClass::class); };');
+    Filesystem::write($root.'/runner.php', '<?php return static function ($app) { $app->make(\\stdClass::class); $app->make(\\stdClass::class); $app->call(static fn ($value) => 2, [\'value\' => \'synthetic-profile-secret\']); };');
     [$code, $output, $error] = run([...$cli, 'profile', '--project='.$root, '--boot', '--runner=runner.php']);
     expect($code === 0, 'CLI profile: '.$error);
     $profile = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
     expect($profile['workload']['stdClass']['calls'] === 2, 'CLI profile captures workload separately');
+    expect($profile['profile_format'] === 1 && $profile['calls']['boot'] === [] && $profile['calls']['workload']['closure:runner.php:1']['calls'] === 1, 'CLI callback attribution has separate boot/workload phases');
+    expect($profile['duration_ns']['workload'] > 0 && ! str_contains($output, 'synthetic-profile-secret') && ! str_contains($output, $root), 'CLI profile records duration without argument values or absolute project paths');
     echo "PASS: $count CLI checks.\n";
 } finally {
     Filesystem::remove($root);

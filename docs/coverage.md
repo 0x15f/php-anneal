@@ -37,7 +37,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 
 ## Next compiler work
 
-1. Expand unsupported default-expression policies and SelfBuilding; reduce reflective policy work only under equivalent metadata contracts. Match Laravel's exact version-specific policies.
+1. Expand unsupported default-expression policies; reduce reflective policy work only under equivalent metadata contracts. Match Laravel's exact version-specific policies.
 2. Complete source-overlay compatibility: Composer eager files, includes/requires, anonymous-class identity and source reflection. Source magic constants support constant-expression contexts; currently unsafe file-identity cases disable overlays rather than emitting misleading output.
 3. Expand local receiver hints into control-flow joins, property and method-return analysis, and use them for managers, model calls and helper specialization.
 4. Expand capture-free Macroable recipes into additional lexical forms and framework-owned macro call sites without snapshotting bound objects/resources. Retain registration identity guards and lexical scope.

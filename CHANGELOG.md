@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compile recursive SelfBuilding constructor wiring while retaining native factory hooks, reflection metadata and failure cleanup.
+
 - Compile reference-returning method/controller targets while retaining Laravel's value-returning wrappers and nested/object identity.
 
 - Compile complex/variadic/reference and relative route parameter signatures with native splicing and callback policies.

@@ -106,6 +106,8 @@ final class ContainerCompiler
                         '                return $instance;';
                 $cases[$class] = '            case \\'.$class.'::class:'."\n".
                     '                if (! \\Anneal\\Runtime\\DefinitionPlan::accepts($concrete, '.var_export(Definition::of($reflection, $root), true).')) { return parent::build($concrete); }'."\n".
+                    (is_a($class, 'Illuminate\\Contracts\\Container\\SelfBuilding', true)
+                        ? '                if (! in_array($concrete, $this->buildStack, true)) { return $this->buildSelfBuildingInstance($concrete, new \\ReflectionClass($concrete)); }'."\n" : '').
                     '                $this->buildStack[] = $concrete;'."\n".
                     '                try {'."\n".
                     '                    $arguments = [];'."\n".
@@ -143,9 +145,6 @@ final class ContainerCompiler
         }
         if (! StableClass::supports($class)) {
             return 'Conditional declarations or ancestors retain runtime construction.';
-        }
-        if (is_a($class->getName(), 'Illuminate\\Contracts\\Container\\SelfBuilding', true)) {
-            return 'SelfBuilding supplies its own construction policy.';
         }
 
         return null;

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use match lookup for wide distinct receiver sets with stable guards; preserve lexical/reference fallback and ordered duplicate/mutable-guard paths. Add selection benchmarks and adversarial dispatch checks.
+
 - Infer relative parameter and trait-this receiver candidates from known source consumers while retaining unknown/subclass fallback and canonicalizing source class names.
 
 - Preserve declaration/trait-consumer self/parent scope and late-bound static receiver scope when inferring member results.

@@ -162,6 +162,15 @@ class ParameterReferenceConsumer extends ParentParameterConsumer {
 class ClassParentParameterConsumer extends Counter {
     public function parentParameter(parent $counter): int { $number = 3; return $counter->add($number); }
 }
+class ThirdCounter {
+    use \Illuminate\Support\Traits\Macroable;
+    public function __construct(private int $base = 13) {}
+}
+class FourthCounter {
+    use \Illuminate\Support\Traits\Macroable;
+    public function __construct(private int $base = 17) {}
+}
+function wideMacroAlias(Counter|OtherCounter|ThirdCounter|FourthCounter $counter): array { $number = 3; $result = $counter->add($number); return [$result, $number]; }
 class ReferenceCounter extends Counter {
     public function add(int &$number): int { $number += 100; return $number; }
 }
@@ -186,6 +195,8 @@ class LexicalCalls {
 function register(): void {
     Counter::macro('add', function (int $number): int { return $this->base + $number; });
     OtherCounter::macro('add', function (int $number): int { return $this->base + $number; });
+    ThirdCounter::macro('add', function (int $number): int { return $this->base + $number; });
+    FourthCounter::macro('add', function (int $number): int { return $this->base + $number; });
     ParentParameterConsumer::macro('add', function (int $number): int { return $number + 100; });
     OtherParameterConsumer::macro('add', function (int $number): int { return $number + 200; });
 }
@@ -311,7 +322,7 @@ PHP);
     Project::load($config, false);
     (new Compiler)->run($config);
     $nodes = (new ParserFactory)->createForNewestSupportedVersion()->parse(file_get_contents($root.'/.anneal/source/app/Types.php'));
-    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias', 'branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias', 'forAlias', 'foreachAlias', 'whileAlias', 'doAlias', 'traitPropertyAlias', 'traitMethodAlias', 'traitRenamedAlias', 'traitAlternateAlias', 'traitSelfAlias', 'otherTraitSelfAlias', 'traitOverrideAlias', 'traitUnqualifiedAlias', 'parentMemberAlias', 'lateStaticMemberAlias', 'traitParentMemberAlias', 'traitParentPropertyAlias', 'traitLateStaticAlias', 'caseParameterAlias'] as $function) {
+    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias', 'branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias', 'forAlias', 'foreachAlias', 'whileAlias', 'doAlias', 'traitPropertyAlias', 'traitMethodAlias', 'traitRenamedAlias', 'traitAlternateAlias', 'traitSelfAlias', 'otherTraitSelfAlias', 'traitOverrideAlias', 'traitUnqualifiedAlias', 'parentMemberAlias', 'lateStaticMemberAlias', 'traitParentMemberAlias', 'traitParentPropertyAlias', 'traitLateStaticAlias', 'caseParameterAlias', 'wideMacroAlias'] as $function) {
         if (! receiverHasPath($nodes, $function, 'Anneal\Generated\MacroDispatch')) {
             throw new RuntimeException('Missing compiled macro receiver path: '.$function);
         }
@@ -351,6 +362,10 @@ PHP);
     if ($finder->findFirst($class->getMethod('parentParameter')->stmts, static fn ($node) => $node instanceof Node\Expr\StaticCall
         && $node->class instanceof Node\Name && $node->class->toString() === 'Anneal\\Generated\\MacroDispatch') === null) {
         throw new RuntimeException('Missing class parent-parameter receiver path.');
+    }
+    $wide = $finder->findFirst($nodes, static fn ($node) => $node instanceof Node\Stmt\Function_ && $node->name->toString() === 'wideMacroAlias');
+    if ($finder->findFirstInstanceOf($wide->stmts, Node\Expr\Match_::class) === null) {
+        throw new RuntimeException('Wide receiver dispatch did not use a match lookup.');
     }
     foreach (['queryAlias', 'queryFactoryAlias', 'queryNew', 'queryReference'] as $function) {
         if (! receiverHasPath($nodes, $function, 'Anneal\Generated\EloquentDispatch')) {
@@ -452,6 +467,11 @@ if ([$parentConsumer->selfParameter($parentConsumer), $otherConsumer->selfParame
 $referenceConsumer = new ReceiverFixture\ParameterReferenceConsumer;
 if ([$referenceConsumer->selfParameter($referenceConsumer), $referenceConsumer->thisReceiver(), $parentConsumer->parentParameter(new ReceiverFixture\ReferenceCounter)] !== [503, 503, 103]) { throw new RuntimeException('Relative parameter candidates bypassed subclass reference fallback.'); }
 if (ReceiverFixture\caseParameterAlias(new ReceiverFixture\Counter) !== 8) { throw new RuntimeException('Parameter name canonicalization changed dispatch.'); }
+if ([ReceiverFixture\wideMacroAlias(new ReceiverFixture\Counter), ReceiverFixture\wideMacroAlias(new ReceiverFixture\OtherCounter), ReceiverFixture\wideMacroAlias(new ReceiverFixture\ThirdCounter), ReceiverFixture\wideMacroAlias(new ReceiverFixture\FourthCounter), ReceiverFixture\wideMacroAlias(new ReceiverFixture\ReferenceCounter)] !== [[8, 3], [14, 3], [16, 3], [20, 3], [103, 103]]) { throw new RuntimeException('Wide match dispatch changed selected paths or reference fallback.'); }
+$wideTargets = [new ReceiverFixture\Counter, new ReceiverFixture\OtherCounter, new ReceiverFixture\ThirdCounter, new ReceiverFixture\FourthCounter];
+for ($i = 0; $i < 512; $i++) { ReceiverFixture\wideMacroAlias($wideTargets[$i % 4]); }
+ReceiverFixture\FourthCounter::macro('add', function (int $number): int { return $this->base + $number + 100; });
+if (ReceiverFixture\wideMacroAlias($wideTargets[3]) !== [120, 3]) { throw new RuntimeException('Wide match froze a registration after JIT warmup.'); }
 restore_error_handler();
 $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
 echo json_encode([$results, $warnings, ['cache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false]], JSON_THROW_ON_ERROR);

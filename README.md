@@ -196,6 +196,7 @@ php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=d
 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable benchmarks/activation.php
 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable benchmarks/eloquent.php
 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable benchmarks/models.php
+php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M benchmarks/guarded-dispatch.php
 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M benchmarks/run.php
 ```
 
@@ -204,6 +205,8 @@ The DI benchmark constructs five fresh objects per graph across nine rounds of 1
 One PHP 8.4.7 run with OPcache on and JIT off measured generated scalar/JSON/collection reads at 637–1,033 ns versus Laravel’s 1,705–2,087 ns. A custom caster measured 2,908 ns versus 3,443 ns; datetime measured 2,822 ns versus 3,905 ns. With tracing JIT, the custom caster measured 1,683 ns versus 1,997 ns and datetime measured 2,032 ns versus 2,802 ns. A changed-cast fallback remained slower: 2,033 ns versus 1,703 ns without JIT, and 1,228 ns versus 1,031 ns with JIT. These local medians include attribute access and benchmark-call overhead; they are workload measurements, not portable latency guarantees.
 
 The accessor extension measured 520 ns versus 737 ns for a traditional accessor and 911 ns versus 1,097 ns for an uncached Attribute accessor with JIT off. With tracing JIT, these measured 288 ns versus 405 ns and 438 ns versus 611 ns. A warmed cached accessor took the native fallback and measured 1,030 ns versus 966 ns without JIT, or 582 ns versus 558 ns with JIT; its fallback overhead remains part of the cost.
+
+The guarded-dispatch benchmark isolates receiver selection plus a trivial method, rather than Laravel callback cost. A PHP 8.4.7 tracing-JIT run measured a 16-class last-arm lookup at 112 ns with a first-arm conditional plus match versus 434 ns with the linear chain; rotating all 16 classes measured 209 ns versus 340 ns. First-arm hits measured 90 ns versus 86 ns. Three-class rotation favored the chain, so match is selected only at four or more distinct paths with stable definition guards.
 
 ## Development
 

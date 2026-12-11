@@ -25,6 +25,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Real HTTP and serialized sync-queue parity tests, including validation/authorization, middleware/events, failure hooks, method rebinding and consecutive scope reset.
 - Concrete facade proxies preserving dynamic root behavior.
 - Guarded stock database/cache manager forwarding.
+- Wide receiver dispatch uses match for four or more distinct classes with stable guards; small/duplicate/unproven sites retain ordered chains.
 - Definition-aware Eloquent/macro dispatch and macro registration, with original reference binding, lexical visibility, return values and cold autoload fallback.
 - For/foreach/while/do exit joins retain entry/intermediate candidates, with exact-class guards for zero/repeated iterations and early breaks.
 - Try/catch/finally receiver joins retain intermediate assignments and native exception/finally execution.

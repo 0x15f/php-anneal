@@ -10,6 +10,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Constructor builds for named-class dependencies, contextual primitives, union/intersection parameter policies, variadic dependencies, reference arguments and supported constant-expression defaults.
 - Method injection for supported object callbacks with named/type overrides, defaults, variadics, reference arguments, trailing arguments and matching missing-parameter errors.
 - Controller parameter metadata for supported methods.
+- Real HTTP and serialized sync-queue parity tests, including validation/authorization, middleware/events, failure hooks, method rebinding and consecutive scope reset.
 - Concrete facade proxies preserving dynamic root behavior.
 - Guarded stock database/cache manager forwarding.
 - Guarded Eloquent forwarding for typed parameters, including macro/scope/subclass fallback.

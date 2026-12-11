@@ -82,6 +82,7 @@ $macros->setValue(null, $registry);
 $result[] = \FacadeFixture\macro();
 \Illuminate\Database\DatabaseManager::flushMacros();
 try { $result[] = \FacadeFixture\macro(); } catch (Throwable $e) { $result[] = [$e::class, $e->getMessage()]; }
+if ($mode === 'compiled' && \Anneal\Generated\FacadePlans::$database !== true) { throw new RuntimeException('Compiled manager forwarding was not active.'); }
 $events = $GLOBALS['events'];
 $timings = [];
 if (($argv[2] ?? '') === '--benchmark') {

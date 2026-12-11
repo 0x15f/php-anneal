@@ -13,7 +13,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Real HTTP and serialized sync-queue parity tests, including validation/authorization, middleware/events, failure hooks, method rebinding and consecutive scope reset.
 - Concrete facade proxies preserving dynamic root behavior.
 - Guarded stock database/cache manager forwarding.
-- Guarded Eloquent forwarding for typed parameters, including macro/scope/subclass fallback.
+- Guarded Eloquent forwarding for receiver candidates, including local aliases, native factories and lexical macro/scope/subclass fallback.
 - Supported native scalar model casts with custom-pipeline, cast-registry, cache and subclass fallback.
 - Optional plain scalar Spatie Data serializers with explicit contract and partial/additional/mapping/depth/subclass fallback.
 - Opted-in application-owned, capture-free Macroable recipe materialization with current-registration identity guards.
@@ -27,12 +27,12 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 
 1. Expand constructor/method parameter instructions: attributes, reference-returning methods and SelfBuilding. Match Laravel's exact version-specific policies.
 2. Complete source-overlay compatibility: Composer eager files, includes/requires, anonymous-class identity and source reflection. Source magic constants support constant-expression contexts; currently unsafe file-identity cases disable overlays rather than emitting misleading output.
-3. Add receiver/dataflow analysis beyond named parameters and use it for macros, managers, Eloquent/model calls and helper specialization.
+3. Expand local receiver hints into control-flow joins, property and method-return analysis, and use them for managers, model calls and helper specialization.
 4. Expand capture-free Macroable recipes into additional lexical forms and framework-owned macro call sites without snapshotting bound objects/resources. Retain registration identity guards and lexical scope.
 5. Expand native scalar model casts into custom casts/accessors and relation dispatch only with equivalent missing-attribute, lazy-loading and mutation behavior.
 6. Expand the plain scalar DTO integration into nested/array/enum/date serializers and validators with transformer/context/authorization parity.
 7. Specialize routes, middleware pipelines, event listeners, jobs and framework helper calls without losing ordering, hooks or request/job scope.
-8. Expand resolution profiling into dispatch attribution and budgeted pass selection; source inventory and instrumented timings are not end-to-end performance evidence.
+8. Replace Eloquent guard overhead with a measured specialization of the installed framework dispatch body; the current fluent-forwarding control regresses. Expand resolution profiling into dispatch attribution and budgeted pass selection; source inventory and instrumented timings are not end-to-end performance evidence.
 9. Run a full Laravel 12/13, PHP 8.3–8.5, OPcache/JIT, HTTP/queue/long-running-worker compatibility matrix and adversarial mutation tests.
 10. Expand concurrent build testing, deployment integration, privacy/release checks and package publication.
 

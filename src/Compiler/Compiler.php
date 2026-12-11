@@ -21,7 +21,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 4;
+    public const FORMAT = 5;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -78,6 +78,7 @@ final class Compiler
                     'Source overlays are disabled for this build: include/eval/anonymous-class file identity needs deployment-level specialization.', $path, $unsafe->getStartLine());
             }
         }
+        $receiverHints = new ReceiverHints($index->nodes);
         $printer = new Standard;
         $macros = new MacroCompiler;
         if ($overlay && in_array('macros', $config->passes, true)) {
@@ -91,7 +92,7 @@ final class Compiler
             if (! $overlay) {
                 continue;
             }
-            $nodes = (new NodeTraverser(new SourceLocationPass($path)))->traverse($nodes);
+            $nodes = (new NodeTraverser(clone $receiverHints, new SourceLocationPass($path)))->traverse($nodes);
             if ($macros->recipes !== []) {
                 $macro = new MacroPass($macros->recipes, $path);
                 $nodes = (new NodeTraverser($macro))->traverse($nodes);

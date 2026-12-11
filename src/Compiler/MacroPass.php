@@ -14,33 +14,10 @@ final class MacroPass extends NodeVisitorAbstract
 {
     public array $diagnostics = [];
 
-    private array $scopes = [];
-
     public function __construct(private readonly array $recipes, private readonly string $file) {}
-
-    public function enterNode(Node $node): null
-    {
-        if ($node instanceof Node\FunctionLike) {
-            $types = [];
-            foreach ($node->getParams() as $parameter) {
-                if ($parameter->type instanceof Node\Name && isset($this->recipes[$parameter->type->toString()])
-                    && $parameter->var instanceof Node\Expr\Variable && is_string($parameter->var->name)) {
-                    $types[$parameter->var->name] = $parameter->type->toString();
-                }
-            }
-            $this->scopes[] = $types;
-        }
-
-        return null;
-    }
 
     public function leaveNode(Node $node): ?Node
     {
-        if ($node instanceof Node\FunctionLike) {
-            array_pop($this->scopes);
-
-            return null;
-        }
         if ($node instanceof Node\Stmt\Class_ && isset($node->namespacedName)) {
             $class = $node->namespacedName->toString();
             foreach ($this->recipes[$class] ?? [] as $name => $recipes) {
@@ -74,23 +51,34 @@ final class MacroPass extends NodeVisitorAbstract
             ], $node->getAttributes());
         }
         if (! $node instanceof Node\Expr\MethodCall || ! $node->var instanceof Node\Expr\Variable
-            || ! is_string($node->var->name) || ! $node->name instanceof Node\Identifier || $node->isFirstClassCallable()) {
+            || ! is_string($node->var->name) || ! $node->name instanceof Node\Identifier || $node->isFirstClassCallable()
+            || $node->getAttribute('annealFallback', false)) {
             return null;
         }
-        $class = $this->scopes[array_key_last($this->scopes)][$node->var->name] ?? null;
         $name = $node->name->toString();
-        if ($class === null || ! isset($this->recipes[$class][$name])) {
+        $classes = array_values(array_filter($node->var->getAttribute('annealReceivers', []), fn ($class) => isset($this->recipes[$class][$name])));
+        if ($classes === []) {
+            return null;
+        }
+        if ($node->getAttribute('annealReferenceSensitive', false)) {
+            $this->diagnostics[] = new Diagnostic('macros', 'fallback', $name,
+                'Reference-sensitive expression retains its original call syntax.', $this->file, $node->getStartLine());
+
             return null;
         }
         $arguments = Arguments::pack($node->args);
         if ($arguments === null) {
             return null;
         }
-        $this->diagnostics[] = new Diagnostic('macros', 'compiled', $class.'::'.$name,
-            'Typed call uses compiled macro body with current-registration and exact-class fallback.', $this->file, $node->getStartLine());
+        $paths = [];
+        foreach ($classes as $class) {
+            $this->diagnostics[] = new Diagnostic('macros', 'compiled', $class.'::'.$name,
+                'Receiver candidate uses compiled macro body with exact-class and current-registration guards.', $this->file, $node->getStartLine());
+            $paths[] = ['class' => $class, 'call' => new Node\Expr\StaticCall(new Node\Name\FullyQualified('Anneal\\Generated\\MacroDispatch'),
+                'call_'.self::key($class, $name), [new Node\Arg($node->var), new Node\Arg($arguments)], $node->getAttributes())];
+        }
 
-        return new Node\Expr\StaticCall(new Node\Name\FullyQualified('Anneal\\Generated\\MacroDispatch'),
-            'call_'.self::key($class, $name), [new Node\Arg($node->var), new Node\Arg($arguments)], $node->getAttributes());
+        return GuardedCall::wrap($node, $paths);
     }
 
     public static function key(string $class, string $name): string

@@ -10,3 +10,5 @@
 - Compile variadic and reference constructor/method arguments with Laravel-compatible contextual lookup, array packing and caller-reference boundaries.
 - Verify production-only distribution and symlinked Composer installs; use Composer proxy autoload paths and exclude all default generated build artifacts from archives.
 - Add opt-in immutable release activation, full deployment verification and a synthetic startup-cost benchmark.
+- Track local, factory and closure receiver candidates; preserve lexical fallback calls, subclass references and reference-sensitive expression syntax.
+- Add an Eloquent dispatch benchmark and make generated benchmark PHP immediately eligible for OPcache.

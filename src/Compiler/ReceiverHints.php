@@ -1,0 +1,149 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Anneal\Compiler;
+
+use PhpParser\Node;
+use PhpParser\NodeFinder;
+use PhpParser\NodeVisitorAbstract;
+
+/** Optimization candidates, never type proofs: generated paths must retain exact-class guards. */
+final class ReceiverHints extends NodeVisitorAbstract
+{
+    private array $scopes = [['types' => [], 'byRef' => false]];
+
+    private array $parents = [];
+
+    private array $classes = [];
+
+    private array $returns = [];
+
+    public function __construct(array $files)
+    {
+        $finder = new NodeFinder;
+        foreach ($files as $nodes) {
+            foreach ($finder->findInstanceOf($nodes, Node\Stmt\Function_::class) as $function) {
+                if (isset($function->namespacedName)) {
+                    $this->returns[strtolower($function->namespacedName->toString())] = self::types($function->returnType);
+                }
+            }
+        }
+    }
+
+    public function enterNode(Node $node): null
+    {
+        if ($node instanceof Node\Stmt\ClassLike) {
+            $this->classes[] = isset($node->namespacedName) ? $node->namespacedName->toString() : null;
+        }
+        if ($node instanceof Node\FunctionLike) {
+            $types = [];
+            $outer = $this->scopes[array_key_last($this->scopes)]['types'];
+            if ($node instanceof Node\Expr\ArrowFunction) {
+                $types = $outer;
+            } elseif ($node instanceof Node\Expr\Closure) {
+                foreach ($node->uses as $use) {
+                    if (is_string($use->var->name) && isset($outer[$use->var->name])) {
+                        $types[$use->var->name] = $outer[$use->var->name];
+                    }
+                }
+            }
+            $class = $this->classes[array_key_last($this->classes)] ?? null;
+            if ($node instanceof Node\Stmt\ClassMethod && ! $node->isStatic() && $class !== null) {
+                $types['this'] = [$class];
+            } elseif (($node instanceof Node\Expr\Closure || $node instanceof Node\Expr\ArrowFunction) && ! $node->static && isset($outer['this'])) {
+                $types['this'] = $outer['this'];
+            } else {
+                unset($types['this']);
+            }
+            foreach ($node->getParams() as $parameter) {
+                if ($parameter->var instanceof Node\Expr\Variable && is_string($parameter->var->name)) {
+                    $types[$parameter->var->name] = self::types($parameter->type, $class);
+                }
+            }
+            $this->scopes[] = ['types' => $types, 'byRef' => $node->returnsByRef()];
+        }
+        if ($node instanceof Node\Expr\Variable && is_string($node->name)) {
+            $node->setAttribute('annealReceivers', $this->scopes[array_key_last($this->scopes)]['types'][$node->name] ?? []);
+        }
+        if ($node instanceof Node\Expr\MethodCall) {
+            $parent = $this->parents[array_key_last($this->parents)] ?? null;
+            $sensitive = $parent instanceof Node\Arg || $parent instanceof Node\Expr\AssignRef
+                || ($parent instanceof Node\ArrayItem && $parent->byRef)
+                || ($parent instanceof Node\Stmt\Foreach_ && $parent->byRef)
+                || $this->scopes[array_key_last($this->scopes)]['byRef'];
+            $node->setAttribute('annealReferenceSensitive', $sensitive);
+        }
+        $this->parents[] = $node;
+
+        return null;
+    }
+
+    public function leaveNode(Node $node): null
+    {
+        if ($node instanceof Node\Expr\New_ && $node->class instanceof Node\Name && ! $node->class->isSpecialClassName()) {
+            $node->setAttribute('annealReceivers', [$node->class->toString()]);
+        } elseif ($node instanceof Node\Expr\FuncCall && $node->name instanceof Node\Name) {
+            $name = $node->name->getAttribute('namespacedName', $node->name)->toString();
+            $types = $this->returns[strtolower($name)] ?? null;
+            if ($types === null && function_exists($node->name->toString())) {
+                $types = self::reflectedTypes((new \ReflectionFunction($node->name->toString()))->getReturnType());
+            }
+            $node->setAttribute('annealReceivers', $types ?? []);
+        } elseif ($node instanceof Node\Expr\Assign && $node->var instanceof Node\Expr\Variable && is_string($node->var->name)) {
+            $types = $node->expr->getAttribute('annealReceivers', []);
+            $this->scopes[array_key_last($this->scopes)]['types'][$node->var->name] = $types;
+            $node->setAttribute('annealReceivers', $types);
+        } elseif ($node instanceof Node\Expr\Ternary) {
+            $node->setAttribute('annealReceivers', array_values(array_unique([
+                ...($node->if ?? $node->cond)->getAttribute('annealReceivers', []), ...$node->else->getAttribute('annealReceivers', []),
+            ])));
+        } elseif ($node instanceof Node\Stmt\Unset_) {
+            foreach ($node->vars as $variable) {
+                if ($variable instanceof Node\Expr\Variable && is_string($variable->name)) {
+                    unset($this->scopes[array_key_last($this->scopes)]['types'][$variable->name]);
+                }
+            }
+        }
+        if ($node instanceof Node\FunctionLike) {
+            array_pop($this->scopes);
+        }
+        if ($node instanceof Node\Stmt\ClassLike) {
+            array_pop($this->classes);
+        }
+        array_pop($this->parents);
+
+        return null;
+    }
+
+    private static function types(?Node $type, ?string $class = null): array
+    {
+        if ($type instanceof Node\NullableType) {
+            return self::types($type->type, $class);
+        }
+        if ($type instanceof Node\UnionType || $type instanceof Node\IntersectionType) {
+            return array_values(array_unique(array_merge(...array_map(static fn ($part) => self::types($part, $class), $type->types))));
+        }
+        if ($type instanceof Node\Name) {
+            if (in_array(strtolower($type->toString()), ['self', 'static'], true)) {
+                return $class === null ? [] : [$class];
+            }
+
+            return $type->isSpecialClassName() ? [] : [$type->toString()];
+        }
+
+        return [];
+    }
+
+    private static function reflectedTypes(?\ReflectionType $type): array
+    {
+        if ($type instanceof \ReflectionNamedType) {
+            return $type->isBuiltin() || in_array($type->getName(), ['self', 'static', 'parent'], true) ? [] : [$type->getName()];
+        }
+        if ($type instanceof \ReflectionUnionType || $type instanceof \ReflectionIntersectionType) {
+            return array_values(array_unique(array_merge(...array_map(self::reflectedTypes(...), $type->getTypes()))));
+        }
+
+        return [];
+    }
+}

@@ -15,37 +15,14 @@ final class EloquentPass extends NodeVisitorAbstract
 
     public array $methods = [];
 
-    private array $scopes = [];
-
     public function __construct(private readonly string $file) {}
-
-    public function enterNode(Node $node): null
-    {
-        if ($node instanceof Node\FunctionLike) {
-            $types = [];
-            foreach ($node->getParams() as $parameter) {
-                if ($parameter->type instanceof Node\Name
-                    && is_a($parameter->type->toString(), 'Illuminate\\Database\\Eloquent\\Builder', true)
-                    && $parameter->var instanceof Node\Expr\Variable && is_string($parameter->var->name)) {
-                    $types[$parameter->var->name] = true;
-                }
-            }
-            $this->scopes[] = $types;
-        }
-
-        return null;
-    }
 
     public function leaveNode(Node $node): ?Node
     {
-        if ($node instanceof Node\FunctionLike) {
-            array_pop($this->scopes);
-
-            return null;
-        }
         if (! $node instanceof Node\Expr\MethodCall || ! $node->var instanceof Node\Expr\Variable
             || ! is_string($node->var->name) || ! $node->name instanceof Node\Identifier
-            || ! isset($this->scopes[array_key_last($this->scopes)][$node->var->name])
+            || $node->getAttribute('annealFallback', false)
+            || ! array_filter($node->var->getAttribute('annealReceivers', []), static fn ($type) => is_a($type, 'Illuminate\\Database\\Eloquent\\Builder', true))
             || $node->isFirstClassCallable()) {
             return null;
         }
@@ -59,6 +36,12 @@ final class EloquentPass extends NodeVisitorAbstract
         if (method_exists($eloquent, $method) || ! method_exists($query, $method)) {
             return null;
         }
+        if ($node->getAttribute('annealReferenceSensitive', false)) {
+            $this->diagnostics[] = new Diagnostic('eloquent', 'fallback', $method,
+                'Reference-sensitive expression retains its original call syntax.', $this->file, $node->getStartLine());
+
+            return null;
+        }
         $reflection = new \ReflectionMethod($query, $method);
         if (! $reflection->isPublic() || $reflection->isStatic() || $reflection->returnsReference()) {
             return null;
@@ -69,8 +52,10 @@ final class EloquentPass extends NodeVisitorAbstract
         $this->diagnostics[] = new Diagnostic('eloquent', 'compiled', $method,
             'Stock builder fast path with subclass, macro and named-scope fallback.', $this->file, $node->getStartLine());
 
-        return new Node\Expr\StaticCall(new Node\Name\FullyQualified('Anneal\\Generated\\EloquentDispatch'), $name,
-            [new Node\Arg($node->var), new Node\Arg($arguments)], $node->getAttributes());
+        return GuardedCall::wrap($node, [['class' => $eloquent, 'call' => new Node\Expr\StaticCall(
+            new Node\Name\FullyQualified('Anneal\\Generated\\EloquentDispatch'), $name,
+            [new Node\Arg($node->var), new Node\Arg($arguments)], $node->getAttributes(),
+        )]]);
     }
 
     public static function generate(array $methods): string

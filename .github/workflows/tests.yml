@@ -22,4 +22,4 @@ jobs:
       - run: composer update --with='laravel/framework:^${{ matrix.laravel }}.0' --no-interaction --prefer-dist
       - run: composer verify
       - run: composer test:distribution
-      - run: php -d opcache.enable_cli=1 tests/dispatch.php
+      - run: php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 tests/dispatch.php

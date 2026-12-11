@@ -47,7 +47,7 @@ The generated `anneal.php` is trusted PHP configuration:
 return [
     'sources' => ['app'],
     'output' => '.anneal',
-    'passes' => ['container', 'methods', 'controllers', 'facades', 'managers', 'eloquent'],
+    'passes' => ['container', 'methods', 'controllers', 'facades', 'managers'],
     'classes' => [],
     'intrinsics' => [],
 ];
@@ -131,13 +131,13 @@ This mode trusts deployment files. Edits after deployment verification are not d
 | `controllers` | Route action dependency metadata | Bound models, request resolution, action dispatch and unsupported parameter policies |
 | `facades` | Concrete proxy methods replacing `__callStatic` | Facade root swaps/resets, original argument evaluation and named argument packing |
 | `managers` | Stock database/cache manager forwarding inside facade proxies | Driver selection, database manager macros, custom manager subclasses |
-| `eloquent` | Known query calls on typed Eloquent parameters | Subclasses, local/global macros, named scopes, global-scope application and fluent identity |
+| `eloquent` | Known query calls on guarded Eloquent receiver candidates | Subclasses, local/global macros, named scopes, global-scope application and fluent identity |
 | `models` | Supported native integer/boolean/string casts on stock attribute pipelines | Custom accessors/pipelines, changed cast registries, cached casts, missing attributes and subclasses |
 | `serializers` | Opted-in plain native-scalar Spatie Data `toArray()` | Partials, additional data, output mapping, depth policies, attributes, custom pipelines and subclasses |
 | `macros` | Opted-in capture-free Macroable recipes and typed instance call sites | Registration replacement/flush, captured closures, static calls, subclasses and unsupported lexical behavior |
 | `raw` | Opted-in native `Expression` construction | No automatic sanitization or parameter binding |
 
-`methods` currently requires `container`. `managers` specializes generated facade proxies, so enable `facades` too. The current Eloquent type analysis recognizes named function/method parameters; it does not claim whole-program inference.
+`methods` currently requires `container`. `managers` specializes generated facade proxies, so enable `facades` too. Eloquent and macro receiver hints recognize typed parameters, local aliases, `new` expressions, native function return types and captured closure variables. Hints are candidates rather than type proofs: exact-class branches retain original calls for other receivers. Calls directly used as arguments, reference assignments and reference-returning functions retain their original syntax. Full control-flow and whole-program inference remain future work.
 
 Constructor generation supports required class dependencies, contextual primitives, union/intersection parameter policies and supported literal/array/public-constant default expressions. Default syntax is inspected without executing object initializers or freezing configuration constant values. Conditional/evaluated declarations, attributes, object defaults and SelfBuilding currently fall back to Laravel. Constructor and method injection support variadics and reference arguments with Laravel's distinct argument-packing policies; controller specialization and reference-returning methods still retain signature fallbacks. Unsupported magic is counted rather than rewritten. See [coverage and roadmap](docs/coverage.md).
 
@@ -188,13 +188,14 @@ Run the repeatable synthetic benchmarks:
 
 ```sh
 composer benchmark
-php -d opcache.enable_cli=1 -d opcache.jit=disable benchmarks/run.php
-php -d opcache.enable_cli=1 -d opcache.jit=disable benchmarks/methods.php
-php -d opcache.enable_cli=1 -d opcache.jit=disable benchmarks/activation.php
-php -d opcache.enable_cli=1 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M benchmarks/run.php
+php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable benchmarks/run.php
+php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable benchmarks/methods.php
+php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable benchmarks/activation.php
+php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=disable benchmarks/eloquent.php
+php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M benchmarks/run.php
 ```
 
-The DI benchmark constructs five fresh objects per graph across nine rounds of 10,000 graphs. The method benchmark isolates container-driven method calls with a singleton dependency, comparing defaults and named overrides across nine rounds of 20,000 calls. Both alternate execution order and report medians/ranges. The activation benchmark compares full fingerprint verification, JSON decoding and immutable header activation on 512 synthetic files; it isolates activation checks and excludes Composer/class-map startup. Do not equate a microbenchmark with endpoint latency or assume every pass improves every workload. In particular, guarded dispatch can trade checks for magic; measure actual application paths before deployment.
+The DI benchmark constructs five fresh objects per graph across nine rounds of 10,000 graphs. The method benchmark isolates container-driven method calls with a singleton dependency, comparing defaults and named overrides across nine rounds of 20,000 calls. Both alternate execution order and report medians/ranges. The Eloquent benchmark compares guarded fluent forwarding and SQL passthrough with ordinary Laravel dispatch. The activation benchmark compares full fingerprint verification, JSON decoding and immutable header activation on 512 synthetic files; it isolates activation checks and excludes Composer/class-map startup. Do not equate a microbenchmark with endpoint latency or assume every pass improves every workload. The experimental `eloquent` pass is not recommended as a default optimization: current guard overhead makes the fluent-forwarding control slower than Laravel, while SQL-passthrough results are workload-dependent. Measure actual application paths before enabling it.
 
 ## Development
 
@@ -211,3 +212,5 @@ Tests use independently written synthetic applications and public Laravel APIs. 
 MIT, copyright Jake Casto.
 
 The separate distribution check requires Composer and the PHP zip extension. It archives the package, installs only production dependencies in temporary consumers, and exercises both distribution and symlinked path repositories. It does not use your global Composer configuration.
+
+Benchmark processes disable OPcache file-update protection so their newly generated PHP is cacheable immediately. The command-line setting also makes the benchmark entry script eligible; this changes only the benchmark process.

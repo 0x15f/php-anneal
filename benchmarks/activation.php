@@ -2,6 +2,9 @@
 
 declare(strict_types=1);
 
+// Generated PHP is created during this process; make it eligible for OPcache immediately.
+ini_set('opcache.file_update_protection', '0');
+
 require dirname(__DIR__).'/vendor/autoload.php';
 
 use Anneal\Compiler\Compiler;

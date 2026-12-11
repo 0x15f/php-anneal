@@ -8,6 +8,7 @@ use Anneal\Compiler\Compiler;
 use Anneal\Configuration;
 use Anneal\Project;
 use Anneal\Support\Filesystem;
+use ModelFixture\MoneyCast;
 
 $package = dirname(__DIR__);
 $root = sys_get_temp_dir().'/anneal-models-'.bin2hex(random_bytes(6));
@@ -52,6 +53,37 @@ class DateHelperMetric extends DateMetric
     public int $calls = 0;
     protected function asDateTime($value) { $this->calls++; return parent::asDateTime($value)->addDay(); }
 }
+class Money { public function __construct(public int $amount) {} }
+class MoneyCast implements \Illuminate\Contracts\Database\Eloquent\CastsAttributes
+{
+    public static int $constructed = 0;
+    public function __construct() { self::$constructed++; }
+    public function get($model, string $key, $value, array $attributes) { return new Money((int) $value); }
+    public function set($model, string $key, $value, array $attributes) { return $value instanceof Money ? $value->amount : $value; }
+}
+class UncachedMoneyCast extends MoneyCast { public bool $withoutObjectCaching = true; }
+class ScaleCast implements \Illuminate\Contracts\Database\Eloquent\CastsAttributes
+{
+    public static bool $fail = false;
+    public function __construct(public int $factor = 2) {}
+    public function get($model, string $key, $value, array $attributes) { if (self::$fail) { throw new \RuntimeException('caster failed'); } return $value === null ? 'null@'.$this->factor : (int) $value * $this->factor; }
+    public function set($model, string $key, $value, array $attributes) { return $value; }
+}
+class ScaleSpec implements \Illuminate\Contracts\Database\Eloquent\Castable
+{
+    public static int $factor = 4;
+    public static function castUsing(array $arguments) { return new ScaleCast(self::$factor); }
+}
+class InboundCast implements \Illuminate\Contracts\Database\Eloquent\CastsInboundAttributes
+{
+    public function set($model, string $key, $value, array $attributes) { return 'stored-'.$value; }
+}
+enum CastState: string { case Ready = 'ready'; }
+class CustomCastMetric extends Metric
+{
+    protected $dateFormat = 'Y-m-d H:i:s';
+    protected $casts = ['money' => MoneyCast::class, 'uncached' => UncachedMoneyCast::class, 'scaled' => ScaleCast::class.':3', 'spec' => ScaleSpec::class, 'inbound' => InboundCast::class, 'state' => CastState::class, 'secret' => 'encrypted:array', 'rounded' => 'decimal:2', 'formatted' => 'datetime:Y-m-d'];
+}
 class DerivedMetric extends Metric
 {
     public function getHitsAttribute($value) { return 100; }
@@ -73,6 +105,14 @@ PHP);
     foreach (['day', 'instant', 'frozen_day', 'frozen_instant', 'epoch'] as $field) {
         if (count(array_filter($compiled, fn ($d) => $d->symbol === 'ModelFixture\\DateMetric::$'.$field)) !== 1) {
             throw new RuntimeException('Missing generated date cast: '.$field);
+        }
+    }
+    if (MoneyCast::$constructed !== 0) {
+        throw new RuntimeException('Compilation instantiated a custom caster.');
+    }
+    foreach (['money', 'uncached', 'scaled', 'spec', 'inbound'] as $field) {
+        if (count(array_filter($compiled, fn ($d) => $d->symbol === 'ModelFixture\\CustomCastMetric::$'.$field)) !== 1) {
+            throw new RuntimeException('Missing compiled custom cast lookup: '.$field);
         }
     }
     Filesystem::write($root.'/run.php', <<<'PHP'
@@ -139,6 +179,41 @@ foreach ([ModelFixture\DateMetric::class, ModelFixture\DateHelperMetric::class] 
     $results[] = $m->instant;
     if ($m instanceof ModelFixture\DateHelperMetric) { $results[] = $m->calls; }
 }
+$encrypter = new \Illuminate\Encryption\Encrypter(str_repeat('x', 32), 'AES-256-CBC');
+\Illuminate\Database\Eloquent\Model::encryptUsing($encrypter);
+$generic = new ModelFixture\CustomCastMetric;
+$generic->setRawAttributes(['state' => 'ready', 'secret' => $encrypter->encrypt('{"a":1}', false), 'rounded' => '1.236', 'formatted' => '2024-05-06 12:34:56']);
+$genericValues = [$generic->state->value, $generic->secret, $generic->rounded, $generic->formatted->format('Y-m-d')];
+if ($genericValues !== ['ready', ['a' => 1], '1.24', '2024-05-06']) { throw new RuntimeException('Other cast pipeline controls were not exercised.'); }
+$results[] = $genericValues;
+\Illuminate\Database\Eloquent\Model::encryptUsing(new \Illuminate\Encryption\Encrypter(str_repeat('y', 32), 'AES-256-CBC'));
+try { $generic->secret; throw new RuntimeException('Expected changed-key decryption failure.'); }
+catch (\Illuminate\Contracts\Encryption\DecryptException $error) { $results[] = $error->getMessage(); }
+\Illuminate\Database\Eloquent\Model::encryptUsing($encrypter);
+$results[] = $generic->secret;
+$m = new ModelFixture\CustomCastMetric;
+$m->setRawAttributes(['scaled' => '5', 'spec' => '5', 'inbound' => 'raw', 'money' => '7', 'uncached' => '8']);
+$results[] = [$m->scaled, $m->spec, $m->inbound];
+ModelFixture\ScaleSpec::$factor = 6;
+$results[] = $m->spec;
+$m->setRawAttributes(['scaled' => null, 'inbound' => null]);
+$results[] = [$m->scaled, $m->inbound];
+$m->setRawAttributes(['money' => '7', 'uncached' => '8']);
+$money = $m->money;
+$results[] = [$money === $m->money, $money->amount];
+$money->amount = 9;
+$results[] = $m->getAttributes()['money'];
+$m->setRawAttributes(['uncached' => '8']);
+$results[] = [$m->uncached !== $m->uncached, $m->uncached->amount];
+$m->inbound = 'value';
+$results[] = $m->inbound;
+$m->setRawAttributes(['scaled' => '5']);
+ModelFixture\ScaleCast::$fail = true;
+try { $m->scaled; } catch (RuntimeException $error) { $results[] = $error->getMessage(); }
+ModelFixture\ScaleCast::$fail = false;
+$results[] = $m->scaled;
+$m->mergeCasts(['scaled' => 'string']);
+$results[] = $m->scaled;
 date_default_timezone_set('UTC');
 echo json_encode($results, JSON_THROW_ON_ERROR);
 PHP);
@@ -150,7 +225,11 @@ PHP);
     if ($b !== 0 || $original !== $generated) {
         throw new RuntimeException('Compiled model parity failed: '.$error);
     }
-    echo "PASS: scalar/float/JSON/object/collection/date casts, live timezones/date formats and date-helper overrides, live custom decoders, decoder failures, registry changes and null/missing/subclass parity.\n";
+    $values = json_decode($original, true, flags: JSON_THROW_ON_ERROR);
+    if (array_slice($values, -10) !== [[15, 20, 'raw'], 30, ['null@3', null], [true, 7], 9, [true, 8], 'stored-value', 'caster failed', 15, '5']) {
+        throw new RuntimeException('Custom caster controls were not exercised.');
+    }
+    echo "PASS: scalar/float/JSON/object/collection/date casts, live timezones/date formats and date-helper overrides, live custom decoders/casters, caster arguments/factories/nulls/caching/writeback/failures, decoder failures, registry changes and null/missing/subclass parity.\n";
 } finally {
     Filesystem::remove($root);
 }

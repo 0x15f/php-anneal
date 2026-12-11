@@ -12,7 +12,7 @@ use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
 use ReflectionClass;
 
-/** Compile native casts only when the stock attribute pipeline is proven. */
+/** Compile attribute lookup and native casts when the stock attribute pipeline is proven. */
 final class ModelPass extends NodeVisitorAbstract
 {
     public array $diagnostics = [];
@@ -66,7 +66,7 @@ final class ModelPass extends NodeVisitorAbstract
         $casts = $reflection->getDefaultProperties()['casts'] ?? [];
         $body = [];
         foreach ($casts as $key => $cast) {
-            if (! is_string($key) || ! is_string($cast) || ! in_array($cast, ['int', 'integer', 'bool', 'boolean', 'string', 'real', 'float', 'double', 'array', 'json', 'object', 'collection', 'date', 'datetime', 'immutable_date', 'immutable_datetime', 'timestamp'], true)) {
+            if (! is_string($key) || ! is_string($cast)) {
                 continue;
             }
             $studly = Str::studly($key);
@@ -74,6 +74,7 @@ final class ModelPass extends NodeVisitorAbstract
                 continue;
             }
             $literal = var_export($key, true);
+            $native = ! in_array($cast, ['int', 'integer', 'bool', 'boolean', 'string', 'real', 'float', 'double', 'array', 'json', 'object', 'collection', 'date', 'datetime', 'immutable_date', 'immutable_datetime', 'timestamp'], true);
             $expression = match ($cast) {
                 'int', 'integer' => '(int) $value',
                 'bool', 'boolean' => '(bool) $value',
@@ -86,16 +87,17 @@ final class ModelPass extends NodeVisitorAbstract
                 'immutable_date' => '$this->asDate($value)->toImmutable()',
                 'immutable_datetime' => '$this->asDateTime($value)->toImmutable()',
                 'timestamp' => '$this->asTimestamp($value)',
-                default => '(string) $value',
+                'string' => '(string) $value',
+                default => '$this->castAttribute('.$literal.', $value)',
             };
             $body[] = '        if ($key === '.$literal.' && array_key_exists('.$literal.', $this->attributes)'
                 .' && ($this->getCasts()['.$literal.'] ?? null) === '.var_export($cast, true)
-                .' && $this->getCastType('.$literal.') === '.var_export($cast, true).') {'."\n".
+                .($native ? '' : ' && $this->getCastType('.$literal.') === '.var_export($cast, true)).') {'."\n".
                 '            $value = $this->attributes['.$literal.'];'."\n".
-                '            if ($value === null && ! in_array('.var_export($cast, true).', static::$primitiveCastTypes, true)) { return parent::getAttribute($key); }'."\n".
-                '            return $value === null ? null : '.$expression.';'."\n        }";
+                ($native ? '' : '            if ($value === null && ! in_array('.var_export($cast, true).', static::$primitiveCastTypes, true)) { return parent::getAttribute($key); }'."\n").
+                '            return '.($native ? '' : '$value === null ? null : ').$expression.';'."\n        }";
             $this->diagnostics[] = new Diagnostic('models', 'compiled', $class.'::$'.$key,
-                'Native cast specialized with exact-class, cast-registry and cached-cast fallback.', $this->file, $node->getStartLine());
+                $native ? 'Cast lookup compiled; Laravel retains custom/enum/encryption/null policies, caster resolution and caching.' : 'Native cast specialized with exact-class, cast-registry and cached-cast fallback.', $this->file, $node->getStartLine());
         }
         if ($body === []) {
             return null;

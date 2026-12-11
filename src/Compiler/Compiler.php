@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 55;
+    public const FORMAT = 56;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -51,6 +51,8 @@ final class Compiler
         $metadata = $application === null ? ['classes' => [], 'registrations' => []] : ApplicationMetadata::capture($application);
         $classes = array_values(array_unique([...array_keys($index->classes), ...$config->classes, ...$metadata['classes']]));
         sort($classes);
+        $dependencyGraph = in_array('resolution', $config->passes, true)
+            ? (new DependencyGraph)->plan($classes, $metadata['registrations'], $config->root) : null;
         if (in_array('container', $config->passes, true)) {
             $container = new ContainerCompiler;
             $generated['BuildsServices.php'] = $container->compile($classes, $config->root);
@@ -68,6 +70,16 @@ final class Compiler
             } else {
                 throw new RuntimeException('The methods pass currently requires the container pass.');
             }
+        }
+        if (in_array('resolution', $config->passes, true)) {
+            if (! isset($generated['Container.php'])) {
+                throw new RuntimeException('The resolution pass requires the container pass.');
+            }
+            $resolution = new ResolutionCompiler;
+            $generated['ResolvesServices.php'] = $resolution->compile($config->root, $stockHelpers);
+            $generated['Container.php'] = str_replace('use BuildsServices', 'use BuildsServices, ResolvesServices', $generated['Container.php']);
+            $generated['Application.php'] = str_replace('use BuildsServices', 'use BuildsServices, ResolvesServices', $generated['Application.php']);
+            $diagnostics = [...$diagnostics, ...$resolution->diagnostics];
         }
         if (in_array('controllers', $config->passes, true)) {
             $controllers = new ControllerCompiler;
@@ -273,7 +285,7 @@ final class Compiler
         ] : null;
         $controllerDefinition = in_array('controllers', $config->passes, true)
             ? Definition::of(new \ReflectionClass('Illuminate\\Routing\\ControllerDispatcher'), $config->root) : [];
-        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true), $release, $origins, $sourcePlans, $controllerDefinition, $bodies['map'], $helperDefinitions !== [], $serializerPlans !== [], $frameworkOverlays['map'], $scoped);
+        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('resolution', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true), $release, $origins, $sourcePlans, $controllerDefinition, $bodies['map'], $helperDefinitions !== [], $serializerPlans !== [], $frameworkOverlays['map'], $scoped);
         $generated['.gitignore'] = "*\n";
         usort($diagnostics, static fn (Diagnostic $a, Diagnostic $b) => [$a->file, $a->line, $a->pass, $a->symbol] <=> [$b->file, $b->line, $b->pass, $b->symbol]);
         $inputs = array_map(static fn ($source) => hash('sha256', $source), $files);
@@ -302,6 +314,7 @@ final class Compiler
             'passes' => $config->passes,
             'intrinsics' => $config->intrinsics,
             'registrations' => $metadata['registrations'],
+            'dependency_graph' => $dependencyGraph,
             'inputs' => $inputs,
             'sources' => $config->sources,
             'output' => $config->output,
@@ -335,7 +348,7 @@ final class Compiler
         return ['hashes' => $hashes, 'sources' => $sources];
     }
 
-    private function autoload(array $map, bool $container, bool $methods, bool $controllers, ?array $release, array $origins, array $sourcePlans, array $controllerDefinition, array $bodyTraits, bool $helpers, bool $serializers, array $frameworkOverlays, bool $scopedSerializers): string
+    private function autoload(array $map, bool $container, bool $resolution, bool $methods, bool $controllers, ?array $release, array $origins, array $sourcePlans, array $controllerDefinition, array $bodyTraits, bool $helpers, bool $serializers, array $frameworkOverlays, bool $scopedSerializers): string
     {
         return "<?php\n\n// Require before application classes are loaded. Runtime services remain dynamic.\n".
             ($release === null ? '\\Anneal\\Runtime\\Artifact::activate(__DIR__, autoloadFramework: '.($frameworkOverlays === [] ? 'true' : 'false').');'
@@ -356,6 +369,7 @@ final class Compiler
             'require_once __DIR__.\'/EloquentDispatch.php\';'."\n".
             'require_once __DIR__.\'/MacroDispatch.php\';'."\n".
             ($container ? 'require_once __DIR__.\'/BuildsServices.php\';'."\n" : '').
+            ($resolution ? 'require_once __DIR__.\'/ResolvesServices.php\';'."\n" : '').
             ($methods ? 'require_once __DIR__.\'/CallsServices.php\';'."\n" : '').
             ($controllers ? 'if (! \\Anneal\\Runtime\\DefinitionPlan::accepts(\\Illuminate\\Routing\\ControllerDispatcher::class, '.var_export($controllerDefinition, true).')) {'."\n".
                 '    throw new \\RuntimeException(\'Generated controller dispatcher requires its compiled framework definition.\');'."\n}\n".

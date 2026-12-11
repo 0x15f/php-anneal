@@ -11,6 +11,7 @@ use Anneal\Runtime\Artifact;
 use Anneal\Support\Filesystem;
 
 $smoke = in_array('--smoke', $argv, true);
+$resolution = in_array('--resolution', $argv, true);
 $trials = $smoke ? 1 : 4;
 $root = sys_get_temp_dir().'/anneal-application-benchmark-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
@@ -41,6 +42,9 @@ class Endpoint extends \Illuminate\Routing\Controller {
 SOURCE);
     Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if (str_starts_with($class, \'ApplicationBenchmark\\\\\')) { require_once __DIR__.\'/../app/Workload.php\'; } });');
     $passes = ['container', 'methods', 'controllers', 'routes', 'pipelines', 'events', 'jobs', 'validators'];
+    if ($resolution) {
+        $passes[] = 'resolution';
+    }
     foreach (['guarded' => [], 'stock' => ['framework.stock-helpers'], 'immutable' => ['framework.stock-helpers', 'release.immutable']] as $mode => $intrinsics) {
         $config = new Configuration($root, output: '.anneal-'.$mode, passes: $passes, intrinsics: $intrinsics);
         Project::load($config, false);
@@ -54,6 +58,7 @@ $start = hrtime(true);
 require __DIR__.'/vendor/autoload.php';
 $mode = $argv[1];
 $smoke = $argv[2] === 'smoke';
+$resolution = $argv[3] === 'resolution';
 $activationStart = hrtime(true);
 if ($mode !== 'native') { require __DIR__.'/.anneal-'.$mode.'/autoload.php'; }
 $activation = hrtime(true) - $activationStart;
@@ -87,6 +92,10 @@ for ($i = 0; $i < ($smoke ? 8 : 1024); $i++) { $cycle(); }
 if ($mode !== 'native') {
     foreach (['Illuminate\\Routing\\Controller' => 'Controller.php', 'Illuminate\\Routing\\ControllerDispatcher' => 'ControllerDispatcher.php', 'Illuminate\\Pipeline\\Pipeline' => 'Pipeline.php', 'Illuminate\\Events\\Dispatcher' => 'Dispatcher.php', 'Illuminate\\Bus\\Dispatcher' => 'BusDispatcher.php', 'Illuminate\\Validation\\Validator' => 'Validator.php'] as $class => $file) {
         if ((new ReflectionClass($class))->getFileName() !== __DIR__.'/.anneal-'.$mode.'/framework/'.$file) { throw new RuntimeException('Combined SDK pass did not activate: '.$class); }
+    }
+    if ($resolution) {
+        $resolutionPolicies = (new ReflectionClass($app))->getStaticPropertyValue('__annealResolutionPolicies');
+        if (($resolutionPolicies[$app::class] ?? null) !== true) { throw new RuntimeException('Specialized service resolution did not activate.'); }
     }
     $policy = (new ReflectionClass($app))->getStaticPropertyValue('__annealBuildCallbacks');
     $calls = (new ReflectionClass($app))->getStaticPropertyValue('__annealCallCallbacks');
@@ -125,7 +134,7 @@ SOURCE);
     for ($trial = 0; $trial < $trials; $trial++) {
         $order = [...array_slice($modes, $trial), ...array_slice($modes, 0, $trial)];
         foreach ($order as $mode) {
-            $process = proc_open([...$command, '-d', 'opcache.file_update_protection=0', $root.'/run.php', $mode, $smoke ? 'smoke' : 'measure'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            $process = proc_open([...$command, '-d', 'opcache.file_update_protection=0', $root.'/run.php', $mode, $smoke ? 'smoke' : 'measure', $resolution ? 'resolution' : 'constructors'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
             $output = stream_get_contents($pipes[1]);
             $error = stream_get_contents($pipes[2]);
             fclose($pipes[1]);
@@ -167,7 +176,7 @@ SOURCE);
         $results[$mode] = $summary;
     }
     if (in_array('--json', $argv, true)) {
-        echo json_encode(['smoke' => $smoke, 'trials' => $trials, 'results' => array_values($results), 'samples' => $raw], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n";
+        echo json_encode(['smoke' => $smoke, 'resolution' => $resolution, 'trials' => $trials, 'results' => array_values($results), 'samples' => $raw], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n";
     } elseif ($smoke) {
         echo "PASS: native/compiled HTTP response streams, active application DI and SDK plans, scoped reset and singleton identity.\n";
     } else {

@@ -1,0 +1,37 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Anneal\Runtime;
+
+use ReflectionClass;
+use ReflectionMethod;
+
+/** Cache method/storage definitions only. All service, binding and callback state stays live. */
+final class ResolutionPolicy
+{
+    public static function accepts(object $container, array $expected): bool
+    {
+        if (! DefinitionPlan::accepts('Illuminate\\Container\\Container', $expected['definition'])) {
+            return false;
+        }
+        $class = new ReflectionClass($container);
+        if ($class->hasMethod('__isset')) {
+            return false;
+        }
+        foreach ($expected['methods'] as $name) {
+            if ((new ReflectionMethod($container, $name))->getDeclaringClass()->getName() !== 'Illuminate\\Container\\Container') {
+                return false;
+            }
+        }
+        foreach ($expected['properties'] as $name) {
+            $property = $class->getProperty($name);
+            if ($property->getDeclaringClass()->getName() !== 'Illuminate\\Container\\Container'
+                || (method_exists($property, 'getHooks') && $property->getHooks() !== [])) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}

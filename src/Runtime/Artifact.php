@@ -59,6 +59,11 @@ final class Artifact
                 throw new RuntimeException('Build is stale: metadata input changed: '.$path);
             }
         }
+        foreach ($manifest['provenance']['external_files'] as $file => $expected) {
+            if (! is_file($file) || hash_file('sha256', $file) !== $expected) {
+                throw new RuntimeException('Build is stale: external metadata file changed.');
+            }
+        }
         $externalHashes = [];
         foreach ($manifest['provenance']['external'] as $class => $expected) {
             $file = self::externalFile($class);
@@ -94,6 +99,9 @@ final class Artifact
         }
         if (($manifest['php'] ?? null) !== PHP_VERSION) {
             throw new RuntimeException('Build PHP version changed; compile with the deployment runtime.');
+        }
+        if (($manifest['int_size'] ?? null) !== PHP_INT_SIZE) {
+            throw new RuntimeException('Build integer width changed; compile with the deployment runtime.');
         }
         if (! hash_equals($manifest['location'], hash('sha256', $root))) {
             throw new RuntimeException('Build location changed; compile in the final release path.');

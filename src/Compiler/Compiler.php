@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 41;
+    public const FORMAT = 42;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -71,6 +71,7 @@ final class Compiler
             $diagnostics = [...$diagnostics, ...$controllers->diagnostics];
         }
         $proxies = [];
+        $helperDefinitions = [];
         $eloquentMethods = [];
         $overlay = true;
         foreach ($index->conditional as $declaration) {
@@ -112,6 +113,12 @@ final class Compiler
                 $macro = new MacroPass($macros->recipes, $path);
                 $nodes = (new NodeTraverser($macro))->traverse($nodes);
                 $diagnostics = [...$diagnostics, ...$macro->diagnostics];
+            }
+            if (in_array('helpers', $config->passes, true)) {
+                $helpers = new HelperPass($path, $config->root);
+                $nodes = (new NodeTraverser($helpers))->traverse($nodes);
+                $diagnostics = [...$diagnostics, ...$helpers->diagnostics];
+                $helperDefinitions += $helpers->definitions;
             }
             if (in_array('raw', $config->passes, true)) {
                 $raw = new RawExpressionPass($path, in_array('db.raw', $config->intrinsics, true));
@@ -164,6 +171,9 @@ final class Compiler
             }
             $generated['source/'.$path] = $printer->prettyPrintFile($nodes)."\n";
         }
+        if ($helperDefinitions !== []) {
+            $generated['HelperGuards.php'] = HelperPass::generate($helperDefinitions);
+        }
         $generated['Facades.php'] = FacadePass::generate($proxies, in_array('managers', $config->passes, true));
         $generated['EloquentDispatch.php'] = EloquentPass::generate($eloquentMethods, $config->root);
         $generated['MacroDispatch.php'] = MacroPass::generate($macros->recipes, $config->root);
@@ -204,14 +214,14 @@ final class Compiler
         ksort($map);
         ksort($origins);
         $release = in_array('release.immutable', $config->intrinsics, true) ? [
-            'compiler' => self::VERSION, 'format' => self::FORMAT, 'php' => PHP_VERSION,
+            'compiler' => self::VERSION, 'format' => self::FORMAT, 'php' => PHP_VERSION, 'int_size' => PHP_INT_SIZE,
             'location' => hash('sha256', $config->root),
             'project_depth' => count(array_filter(explode('/', trim($config->output, '/')))),
             'intrinsics' => ['release.immutable'],
         ] : null;
         $controllerDefinition = in_array('controllers', $config->passes, true)
             ? Definition::of(new \ReflectionClass('Illuminate\\Routing\\ControllerDispatcher'), $config->root) : [];
-        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true), $release, $origins, $sourcePlans, $controllerDefinition, $bodies['map']);
+        $generated['autoload.php'] = $this->autoload($map, in_array('container', $config->passes, true), in_array('methods', $config->passes, true), in_array('controllers', $config->passes, true), $release, $origins, $sourcePlans, $controllerDefinition, $bodies['map'], $helperDefinitions !== []);
         $generated['.gitignore'] = "*\n";
         usort($diagnostics, static fn (Diagnostic $a, Diagnostic $b) => [$a->file, $a->line, $a->pass, $a->symbol] <=> [$b->file, $b->line, $b->pass, $b->symbol]);
         $inputs = array_map(static fn ($source) => hash('sha256', $source), $files);
@@ -227,7 +237,7 @@ final class Compiler
         $manifest = [
             'compiler' => self::VERSION,
             'format' => self::FORMAT,
-            'php' => PHP_VERSION,
+            'php' => PHP_VERSION, 'int_size' => PHP_INT_SIZE,
             'location' => hash('sha256', $config->root),
             'framework' => $this->framework(),
             'provenance' => $provenance,
@@ -268,7 +278,7 @@ final class Compiler
         return $hashes;
     }
 
-    private function autoload(array $map, bool $container, bool $methods, bool $controllers, ?array $release, array $origins, array $sourcePlans, array $controllerDefinition, array $bodyTraits): string
+    private function autoload(array $map, bool $container, bool $methods, bool $controllers, ?array $release, array $origins, array $sourcePlans, array $controllerDefinition, array $bodyTraits, bool $helpers): string
     {
         return "<?php\n\n// Require before application classes are loaded. Runtime services remain dynamic.\n".
             ($release === null ? '\\Anneal\\Runtime\\Artifact::activate(__DIR__);'
@@ -279,6 +289,7 @@ final class Compiler
             '        throw new \\RuntimeException(\'Generated application must load before original application classes.\');'."\n    }\n}\n".
             '\\Anneal\\Runtime\\DefinitionPlan::sources('.var_export($origins, true).', __DIR__, \\Anneal\\Generated\\PROJECT_ROOT);'."\n".
             '\\Anneal\\Runtime\\DefinitionPlan::compilerTraits('.var_export($bodyTraits, true).', __DIR__);'."\n".
+            ($helpers ? 'require_once __DIR__.\'/HelperGuards.php\';'."\n" : '').
             'require_once __DIR__.\'/Facades.php\';'."\n".
             'require_once __DIR__.\'/EloquentDispatch.php\';'."\n".
             'require_once __DIR__.\'/MacroDispatch.php\';'."\n".

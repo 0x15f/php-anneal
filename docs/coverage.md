@@ -44,6 +44,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Supported native scalar/float/JSON/object/collection/date/timestamp model casts with live decoder/date helpers, timezone and format behavior with custom-pipeline, cast-registry, cache and subclass fallback.
 - Optional plain scalar/array Spatie Data serializers with explicit contract and partial/additional/mapping/depth/subclass fallback.
 - Opted-in application-owned, capture-free Macroable recipes, including lazy generators with send/throw/return/finally parity, materialized with current-registration identity guards.
+- Stock canonical/imported app/resolve helper inlining with pure literal arguments, current-container access, signature/body proofs, function-identity guards and metadata fingerprints. Dynamic arguments, reference-sensitive uses, first-class callables and unqualified namespace resolution caches retain native syntax.
 - Explicit stock raw-expression intrinsic.
 - Diagnostic inventory for helper calls, instance calls, properties, macros, serializers and magic definitions.
 - Synchronous resolution profiling with separate boot/workload phases and nested, singleton-hit and failure accounting.

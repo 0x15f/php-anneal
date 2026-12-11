@@ -21,7 +21,7 @@ try {
         Filesystem::write($root.'/app/Service'.$index.'.php', '<?php namespace ActivationFixture; final class Service'.$index.' { public const PAYLOAD = '.var_export(str_repeat('x', 1024), true).'; }');
     }
     $manifest = (new Compiler)->run(new Configuration($root, passes: [], intrinsics: ['release.immutable']));
-    $header = array_intersect_key($manifest, array_flip(['compiler', 'format', 'php', 'location', 'project_depth', 'intrinsics']));
+    $header = array_intersect_key($manifest, array_flip(['compiler', 'format', 'php', 'int_size', 'location', 'project_depth', 'intrinsics']));
     $directory = $root.'/.anneal';
     $cases = [
         'Full artifact verification' => static fn () => Artifact::verify($directory),

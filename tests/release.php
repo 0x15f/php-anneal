@@ -64,11 +64,12 @@ try {
         } else {
             releaseCheck($code === 0 && $output === 'first', 'Immutable activation explicitly trusts the generated release instead of rereading source');
             releaseRejects(fn () => Artifact::activate($root.'/.anneal'), 'source changed');
-            $header = array_intersect_key($manifest, array_flip(['compiler', 'format', 'php', 'location', 'project_depth', 'intrinsics']));
+            $header = array_intersect_key($manifest, array_flip(['compiler', 'format', 'php', 'int_size', 'location', 'project_depth', 'intrinsics']));
             foreach (['compiler' => 'other', 'format' => 0, 'php' => '0.0.0'] as $key => $value) {
                 $changed = [...$header, $key => $value];
                 releaseRejects(fn () => Artifact::activateImmutable($root.'/.anneal', $changed), $key === 'php' ? 'PHP version' : 'format/compiler');
             }
+            releaseRejects(fn () => Artifact::activateImmutable($root.'/.anneal', [...$header, 'int_size' => PHP_INT_SIZE === 8 ? 4 : 8]), 'integer width');
             releaseRejects(fn () => Artifact::activateImmutable($root.'/moved/.anneal', $header), 'location changed');
             releaseRejects(fn () => Artifact::activateImmutable($root.'/.anneal', [...$header, 'intrinsics' => []]), 'explicit release.immutable');
         }

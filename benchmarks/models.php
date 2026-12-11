@@ -19,15 +19,19 @@ if (($argv[1] ?? '') === '--worker') {
         require $root.'/.anneal/autoload.php';
     }
     $model = new Metric;
-    $model->setRawAttributes(['hits' => '12', 'score' => '4.5', 'payload' => '{"a":1}', 'metadata' => '{"b":2}', 'records' => '[3,4]']);
+    $method = new ReflectionMethod($model, 'getAttribute');
+    if (($argv[3] === 'Anneal') !== str_starts_with($method->getFileName(), $root.'/.anneal/source/')) {
+        throw new RuntimeException('Benchmark loaded the wrong model implementation.');
+    }
+    $model->setRawAttributes(['hits' => '12', 'score' => '4.5', 'payload' => '{"a":1}', 'metadata' => '{"b":2}', 'records' => '[3,4]', 'scaled' => '5', 'instant' => '2024-05-06 12:34:56']);
     $changed = clone $model;
     $changed->mergeCasts(['hits' => 'string']);
     $cases = [];
-    foreach (['hits', 'score', 'payload', 'metadata', 'records'] as $field) {
+    foreach (['hits', 'score', 'payload', 'metadata', 'records', 'scaled', 'instant'] as $field) {
         $cases[$field] = static fn () => $model->$field;
     }
     $cases['changed cast'] = static fn () => $changed->hits;
-    $expected = ['hits' => 12, 'score' => 4.5, 'payload' => ['a' => 1], 'metadata' => (object) ['b' => 2], 'records' => [3, 4], 'changed cast' => '12'];
+    $expected = ['hits' => 12, 'score' => 4.5, 'payload' => ['a' => 1], 'metadata' => (object) ['b' => 2], 'records' => [3, 4], 'scaled' => 15, 'instant' => '2024-05-06 12:34:56', 'changed cast' => '12'];
     $samples = [];
     foreach ($cases as $name => $case) {
         for ($i = 0; $i < 512; $i++) {
@@ -43,6 +47,12 @@ if (($argv[1] ?? '') === '--worker') {
                 throw new RuntimeException('Collection cast changed result type.');
             }
             $result = $result->all();
+        }
+        if ($name === 'instant') {
+            if (! $result instanceof DateTimeInterface) {
+                throw new RuntimeException('Datetime cast changed result type.');
+            }
+            $result = $result->format('Y-m-d H:i:s');
         }
         if (serialize($result) !== serialize($expected[$name])) {
             throw new RuntimeException('Model benchmark result changed: '.$name);
@@ -63,7 +73,14 @@ try {
 namespace ModelWorkload;
 class Metric extends \Illuminate\Database\Eloquent\Model
 {
-    protected $casts = ['hits' => 'integer', 'score' => 'float', 'payload' => 'array', 'metadata' => 'object', 'records' => 'collection'];
+    protected $dateFormat = 'Y-m-d H:i:s';
+    protected $casts = ['hits' => 'integer', 'score' => 'float', 'payload' => 'array', 'metadata' => 'object', 'records' => 'collection', 'scaled' => ScaleCast::class.':3', 'instant' => 'datetime'];
+}
+class ScaleCast implements \Illuminate\Contracts\Database\Eloquent\CastsAttributes
+{
+    public function __construct(public int $factor = 2) {}
+    public function get($model, string $key, $value, array $attributes) { return (int) $value * $this->factor; }
+    public function set($model, string $key, $value, array $attributes) { return $value; }
 }
 SOURCE);
     Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if ($class === '.var_export('ModelWorkload\Metric', true).') { require_once __DIR__.\'/../app/Metric.php\'; } });');

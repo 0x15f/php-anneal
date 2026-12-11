@@ -14,7 +14,7 @@ use Anneal\Support\Filesystem;
 use Anneal\Tests\Fixtures\Leaf;
 use Illuminate\Container\Container;
 
-final class MethodWorkload
+class MethodWorkload
 {
     public static function staticHandle(Leaf $leaf, int $limit = 2): int
     {
@@ -27,10 +27,12 @@ final class MethodWorkload
     }
 }
 
+final class InheritedMethodWorkload extends MethodWorkload {}
+
 $directory = sys_get_temp_dir().'/anneal-method-bench-'.bin2hex(random_bytes(6));
 mkdir($directory, 0700);
 try {
-    Filesystem::write($directory.'/CallsServices.php', (new MethodCompiler)->compile([MethodWorkload::class]));
+    Filesystem::write($directory.'/CallsServices.php', (new MethodCompiler)->compile([MethodWorkload::class, InheritedMethodWorkload::class]));
     require $directory.'/CallsServices.php';
     $normal = new Container;
     $compiled = new class extends Container
@@ -38,11 +40,14 @@ try {
         use CallsServices;
     };
     $target = new MethodWorkload;
+    $inherited = new InheritedMethodWorkload;
     $leaf = new Leaf;
     $cases = [];
     foreach (['Laravel' => $normal, 'Anneal' => $compiled] as $name => $container) {
         $container->instance(Leaf::class, $leaf);
-        foreach (['object' => [$target, 'handle'], 'static array' => [MethodWorkload::class, 'staticHandle'], 'static string' => MethodWorkload::class.'::staticHandle'] as $shape => $callback) {
+        foreach (['object' => [$target, 'handle'], 'static array' => [MethodWorkload::class, 'staticHandle'], 'static string' => MethodWorkload::class.'::staticHandle',
+            'inherited object' => [$inherited, 'handle'], 'inherited static array' => [InheritedMethodWorkload::class, 'staticHandle'],
+            'inherited static string' => InheritedMethodWorkload::class.'::staticHandle'] as $shape => $callback) {
             foreach (['default' => [], 'named override' => ['limit' => 9]] as $kind => $parameters) {
                 $cases[$name.' '.$shape.' '.$kind] = static function (int $iterations) use ($container, $callback, $parameters): int {
                     $result = 0;
@@ -74,7 +79,7 @@ try {
         ($status['opcache_enabled'] ?? false) ? 'on' : 'off', ($status['jit']['on'] ?? false) ? 'on' : 'off');
     foreach ($samples as $name => $times) {
         sort($times);
-        printf("%-37s median %.1f ns/call; range %.1f–%.1f\n", $name, $times[4], min($times), max($times));
+        printf("%-47s median %.1f ns/call; range %.1f–%.1f\n", $name, $times[4], min($times), max($times));
     }
 } finally {
     Filesystem::remove($directory);

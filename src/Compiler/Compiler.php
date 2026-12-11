@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 11;
+    public const FORMAT = 12;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {

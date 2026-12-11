@@ -23,7 +23,8 @@ Container::getInstance()->bind(Port::class, Leaf::class);
 Container::getInstance()->instance('autoload-context', Container::getInstance()->bound('autoload-probe') ? Container::getInstance()->make('autoload-probe') : 'compile');
 interface Port {}
 final class Leaf implements Port {}
-final class Service { public function __construct(public Port $leaf) {} public static function handle(Port $leaf): string { return $leaf::class; } }
+class Service { public function __construct(public Port $leaf) {} public static function handle(Port $leaf): string { return $leaf::class; } }
+final class Child extends Service {}
 PHP);
     Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if (str_starts_with($class, '.var_export('ColdFixture\\', true).')) { require_once __DIR__.\'/../app/Types.php\'; } });');
     $config = new Configuration($root, passes: ['container', 'methods']);
@@ -42,12 +43,14 @@ $container->when(\ColdFixture\Service::class)->needs('autoload-probe')->give(fn 
 $resolved = match ($argv[2]) {
     'array' => $container->call([\ColdFixture\Service::class, 'handle']),
     'string' => $container->call(\ColdFixture\Service::class.'::handle'),
+    'inherited-array' => $container->call([\ColdFixture\Child::class, 'handle']),
+    'inherited-string' => $container->call(\ColdFixture\Child::class.'::handle'),
     default => $container->make(\ColdFixture\Service::class)->leaf::class,
 };
 echo json_encode([$resolved, $container->make('autoload-observed'), $container->make('autoload-context')], JSON_THROW_ON_ERROR);
 PHP);
     $results = [];
-    foreach (['constructor', 'array', 'string'] as $shape) {
+    foreach (['constructor', 'array', 'string', 'inherited-array', 'inherited-string'] as $shape) {
         foreach (['original', 'compiled'] as $mode) {
             $pipes = [];
             $process = proc_open([PHP_BINARY, $root.'/run.php', $mode, $shape], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);

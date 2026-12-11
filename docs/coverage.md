@@ -14,6 +14,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Canonical symlink source locations and mapped definition identities.
 - Structural source-load guards for injected model/serializer/macro methods: unresolved or substituted dependencies load original files without early dependency autoload.
 - Method injection for supported object and static array/string callbacks with named/type overrides, defaults, variadics, reference arguments, trailing arguments and matching missing-parameter errors.
+- Inherited instance/static/trait method injection with declaring-class context, late static binding, live parameter attributes and receiver-specific method bindings.
 - Controller parameter metadata for supported methods.
 - Real HTTP and serialized sync-queue parity tests, including validation/authorization, middleware/events, failure hooks, method rebinding and consecutive scope reset.
 - Concrete facade proxies preserving dynamic root behavior.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compile inherited instance/static methods with declaring-class injection context and receiver-specific method bindings; deduplicate method definition metadata per class.
+
 - Compile public static array/string container callbacks with Laravel method-binding distinctions, live attributes, cold-autoload order and version-specific exception cleanup.
 
 - Guard Eloquent/macro dispatch and macro registration against substituted definitions before argument evaluation; preserve lexical calls, references and cold registration autoload.

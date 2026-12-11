@@ -18,6 +18,7 @@ final class MethodCompiler
     public function compile(array $classes, ?string $root = null): string
     {
         $cases = [];
+        $definitions = [];
         $policy = new \ReflectionMethod('Illuminate\\Container\\BoundMethod', 'addDependencyForCallParameter');
         $policySource = implode('', array_slice(file($policy->getFileName()), $policy->getStartLine() - 1, $policy->getEndLine() - $policy->getStartLine() + 1));
         $optionalClassDefaults = preg_match('/isDefaultValueAvailable\\(\\)\\s*&&\\s*!\\s*\\$container->bound\\(/', $policySource) === 1;
@@ -35,10 +36,10 @@ final class MethodCompiler
 
                 continue;
             }
+            $definition = Definition::of($reflection, $root);
             foreach ($reflection->getMethods(\ReflectionMethod::IS_PUBLIC) as $method) {
                 if ($method->isConstructor() || $method->isDestructor()
                     || $method->isAbstract() || $method->returnsReference() || $method->getAttributes() !== []
-                    || $method->getDeclaringClass()->getName() !== $class
                     || (str_starts_with($method->getName(), '__') && $method->getName() !== '__invoke')) {
                     continue;
                 }
@@ -91,11 +92,14 @@ final class MethodCompiler
                     }
                 }
                 $key = $class.'::'.$method->getName();
-                Metadata::useClass($reflection);
+                if (! isset($definitions[$class])) {
+                    Metadata::useClass($reflection);
+                    $definitions[$class] = $definition;
+                }
                 $cases[$key] = '            case '.var_export($key, true).':'."\n".
                     ($method->isStatic() ? '' : '                if (! is_object($callback[0])) { return parent::call($annealOriginalCallback, $parameters, $defaultMethod); }'."\n").
-                    '                if (! \\Anneal\\Runtime\\DefinitionPlan::accepts($annealClass, '.var_export(Definition::of($reflection, $root), true).')) { return parent::call($annealOriginalCallback, $parameters, $defaultMethod); }'."\n".
-                    '                $class = \\'.$class.'::class;'."\n".
+                    '                if (! \\Anneal\\Runtime\\DefinitionPlan::accepts($annealClass, \\Anneal\\Generated\\MethodDefinitions::TYPES[$annealClass])) { return parent::call($annealOriginalCallback, $parameters, $defaultMethod); }'."\n".
+                    '                $class = \\'.$method->getDeclaringClass()->getName().'::class;'."\n".
                     '                $pushed = ! in_array($class, $this->buildStack, true);'."\n".
                     '                if ($pushed) { $this->buildStack[] = $class; }'."\n".
                     ($cleanupOnFailure ? '' : '                $completed = false;'."\n").
@@ -109,12 +113,14 @@ final class MethodCompiler
                     '                }'."\n".
                     '                finally { if ($pushed'.($cleanupOnFailure ? '' : ' && $completed').') { array_pop($this->buildStack); } }';
                 $this->diagnostics[] = new Diagnostic('methods', 'compiled', $key,
-                    'Method parameters compiled with named/type overrides, defaults and dynamic bindings; method bindings retain fallback.');
+                    'Method parameters compiled with declaring-class context, named/type overrides and defaults; receiver-specific method bindings remain dynamic.');
             }
         }
         ksort($cases);
+        ksort($definitions);
 
-        return "<?php\n\nnamespace Anneal\\Generated;\n\ntrait CallsServices\n{\n".
+        return "<?php\n\nnamespace Anneal\\Generated;\n\nfinal class MethodDefinitions\n{\n".
+            '    public const TYPES = '.var_export($definitions, true).";\n}\n\ntrait CallsServices\n{\n".
             '    public function call($callback, array $parameters = [], $defaultMethod = null)'."\n    {\n".
             '        $annealOriginalCallback = $callback; $annealStringCallback = false;'."\n".
             '        if (is_string($callback) && substr_count($callback, \'::\') === 1) {'."\n".

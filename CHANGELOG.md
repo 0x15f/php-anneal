@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compile typed model relation lookup while retaining native precedence, relation/lazy-loading helpers and caches; verify custom-classifier and namespace-helper fallback.
+
 - Benchmark traditional/Attribute accessor reads and warmed cached-accessor fallback, documenting gains and guard overhead.
 
 - Compile traditional/Attribute accessor lookup while preserving original helpers, precedence, raw-value timing, factory calls, caching and mutable-object writeback.

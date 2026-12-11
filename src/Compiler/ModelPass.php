@@ -99,6 +99,7 @@ final class ModelPass extends NodeVisitorAbstract
             $this->diagnostics[] = new Diagnostic('models', 'compiled', $class.'::$'.$key,
                 $native ? 'Cast lookup compiled; Laravel retains custom/enum/encryption/null policies, caster resolution and caching.' : 'Native cast specialized with exact-class, cast-registry and cached-cast fallback.', $this->file, $node->getStartLine());
         }
+        $body = [...$body, ...$this->relations($reflection)];
         if ($body === []) {
             return null;
         }
@@ -155,6 +156,35 @@ final class ModelPass extends NodeVisitorAbstract
             }
             $this->diagnostics[] = new Diagnostic('models', 'compiled', $class->getName().'::$'.$field,
                 'Accessor lookup compiled; original helpers retain raw-value timing, factories, caching and mutation behavior.', $this->file);
+        }
+
+        return $body;
+    }
+
+    private function relations(ReflectionClass $class): array
+    {
+        $base = new ReflectionClass('Illuminate\\Database\\Eloquent\\Model');
+        $body = [];
+        foreach ($class->getMethods() as $method) {
+            $type = $method->getReturnType();
+            $field = $method->getName();
+            if ($field === '0' || $base->hasMethod($field) || ! $type instanceof \ReflectionNamedType
+                || $type->isBuiltin() || in_array($type->getName(), ['self', 'static', 'parent'], true)
+                || ! is_a($type->getName(), 'Illuminate\\Database\\Eloquent\\Relations\\Relation', true)) {
+                continue;
+            }
+            if ($class->getMethod('isRelation')->getDeclaringClass()->getName() !== $base->getName()) {
+                $this->diagnostics[] = new Diagnostic('models', 'fallback', $class->getName().'::$'.$field,
+                    'Customized relation classification retains native property dispatch.', $this->file);
+
+                continue;
+            }
+            $literal = var_export($field, true);
+            $body[] = '        if ($key === '.$literal.' && ! \\function_exists(\'Illuminate\\\\Database\\\\Eloquent\\\\Concerns\\\\method_exists\') && ! $this->hasAttribute('.$literal.')) {'."\n".
+                '            return ($this->isRelation('.$literal.') || $this->relationLoaded('.$literal.'))'."\n".
+                '                ? $this->getRelationValue('.$literal.') : $this->throwMissingAttributeExceptionIfApplicable('.$literal.');'."\n        }";
+            $this->diagnostics[] = new Diagnostic('models', 'compiled', $class->getName().'::$'.$field,
+                'Typed relation lookup compiled; live attribute precedence, relation cache, lazy-loading and relationship helpers remain native.', $this->file);
         }
 
         return $body;

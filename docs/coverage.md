@@ -30,6 +30,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Nested if/elseif/else and switch/fallthrough candidate joins retain exact-class dispatch guards and original-call fallback.
 - Source-declared/promoted/inherited property and method-return receiver hints for local aliases, without evaluating members during compilation.
 - Guarded Eloquent forwarding for receiver candidates, including local aliases, native factories and lexical macro/scope/subclass fallback.
+- Typed relation lookup preserves native relation/lazy-loading helpers, attribute/cast precedence, cache identity and mutation; custom classification and framework namespace method-helper overrides retain fallback.
 - Traditional and Attribute accessor lookup with original helper invocation, raw capture before factory side effects, precedence, cached values and mutable-object writeback.
 - Direct custom/other model cast-pipeline entry with live caster arguments/factories/nulls, object caching and mutation writeback; compilation does not instantiate casters.
 - Supported native scalar/float/JSON/object/collection/date/timestamp model casts with live decoder/date helpers, timezone and format behavior with custom-pipeline, cast-registry, cache and subclass fallback.
@@ -48,7 +49,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 2. Complete source-overlay compatibility: Composer eager files, includes/requires, anonymous-class identity and source reflection. Source magic constants support constant-expression contexts; currently unsafe file-identity cases disable overlays rather than emitting misleading output.
 3. Expand local receiver hints into loop/exception-flow joins, trait/external-ancestor and dynamic property/method-return analysis, and use them for managers, model calls and helper specialization.
 4. Expand capture-free Macroable recipes into additional lexical forms and framework-owned macro call sites without snapshotting bound objects/resources. Retain registration identity guards and lexical scope.
-5. Deepen custom model cast/accessor resolution and expand relation dispatch only with equivalent missing-attribute, lazy-loading and mutation behavior.
+5. Deepen custom model cast/accessor resolution and expand untyped/dynamic relation dispatch only with equivalent missing-attribute, lazy-loading and mutation behavior.
 6. Expand the plain scalar/array DTO integration into documented/nested/enum/date serializers and validators with transformer/context/authorization parity.
 7. Specialize routes, middleware pipelines, event listeners, jobs and framework helper calls without losing ordering, hooks or request/job scope.
 8. Optimize Eloquent body specialization beyond its current guarded control without freezing mutable runtime behavior. Expand resolution profiling into dispatch attribution and budgeted pass selection; source inventory and instrumented timings are not end-to-end performance evidence.

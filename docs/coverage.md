@@ -26,6 +26,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Concrete facade proxies preserving dynamic root behavior.
 - Guarded stock database/cache manager forwarding.
 - Definition-aware Eloquent/macro dispatch and macro registration, with original reference binding, lexical visibility, return values and cold autoload fallback.
+- Source-declared/promoted property and method-return receiver hints for local aliases, without evaluating members during compilation.
 - Guarded Eloquent forwarding for receiver candidates, including local aliases, native factories and lexical macro/scope/subclass fallback.
 - Supported native scalar model casts with custom-pipeline, cast-registry, cache and subclass fallback.
 - Optional plain scalar Spatie Data serializers with explicit contract and partial/additional/mapping/depth/subclass fallback.
@@ -40,7 +41,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 
 1. Expand unsupported default-expression policies; reduce reflective policy work only under equivalent metadata contracts. Match Laravel's exact version-specific policies.
 2. Complete source-overlay compatibility: Composer eager files, includes/requires, anonymous-class identity and source reflection. Source magic constants support constant-expression contexts; currently unsafe file-identity cases disable overlays rather than emitting misleading output.
-3. Expand local receiver hints into control-flow joins, property and method-return analysis, and use them for managers, model calls and helper specialization.
+3. Expand local receiver hints into control-flow joins, inherited and dynamic property/method-return analysis, and use them for managers, model calls and helper specialization.
 4. Expand capture-free Macroable recipes into additional lexical forms and framework-owned macro call sites without snapshotting bound objects/resources. Retain registration identity guards and lexical scope.
 5. Expand native scalar model casts into custom casts/accessors and relation dispatch only with equivalent missing-attribute, lazy-loading and mutation behavior.
 6. Expand the plain scalar DTO integration into nested/array/enum/date serializers and validators with transformer/context/authorization parity.

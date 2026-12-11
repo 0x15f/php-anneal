@@ -19,10 +19,33 @@ final class ReceiverHints extends NodeVisitorAbstract
 
     private array $returns = [];
 
+    private array $members = [];
+
     public function __construct(array $files)
     {
         $finder = new NodeFinder;
         foreach ($files as $nodes) {
+            foreach ($finder->findInstanceOf($nodes, Node\Stmt\ClassLike::class) as $class) {
+                if (! isset($class->namespacedName)) {
+                    continue;
+                }
+                $name = $class->namespacedName->toString();
+                foreach ($class->getProperties() as $property) {
+                    foreach ($property->props as $item) {
+                        $this->members[strtolower($name)]['property'][$item->name->toString()] = self::types($property->type, $name);
+                    }
+                }
+                foreach ($class->getMethods() as $method) {
+                    $this->members[strtolower($name)]['method'][strtolower($method->name->toString())] = self::types($method->returnType, $name);
+                    if (strtolower($method->name->toString()) === '__construct') {
+                        foreach ($method->params as $parameter) {
+                            if ($parameter->flags !== 0 && is_string($parameter->var->name)) {
+                                $this->members[strtolower($name)]['property'][$parameter->var->name] = self::types($parameter->type, $name);
+                            }
+                        }
+                    }
+                }
+            }
             foreach ($finder->findInstanceOf($nodes, Node\Stmt\Function_::class) as $function) {
                 if (isset($function->namespacedName)) {
                     $this->returns[strtolower($function->namespacedName->toString())] = self::types($function->returnType);
@@ -90,6 +113,14 @@ final class ReceiverHints extends NodeVisitorAbstract
                 $types = self::reflectedTypes((new \ReflectionFunction($node->name->toString()))->getReturnType());
             }
             $node->setAttribute('annealReceivers', $types ?? []);
+        } elseif (($node instanceof Node\Expr\PropertyFetch || $node instanceof Node\Expr\MethodCall) && $node->name instanceof Node\Identifier) {
+            $kind = $node instanceof Node\Expr\PropertyFetch ? 'property' : 'method';
+            $member = $kind === 'method' ? strtolower($node->name->toString()) : $node->name->toString();
+            $types = [];
+            foreach ($node->var->getAttribute('annealReceivers', []) as $class) {
+                $types = [...$types, ...($this->members[strtolower($class)][$kind][$member] ?? [])];
+            }
+            $node->setAttribute('annealReceivers', array_values(array_unique($types)));
         } elseif ($node instanceof Node\Expr\Assign && $node->var instanceof Node\Expr\Variable && is_string($node->var->name)) {
             $types = $node->expr->getAttribute('annealReceivers', []);
             $this->scopes[array_key_last($this->scopes)]['types'][$node->var->name] = $types;

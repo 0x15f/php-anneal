@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Track source-declared/promoted property and method result types through local aliases into guarded dispatch candidates.
+
 - Compile conditional default expressions without evaluating their branches during compilation; parenthesize embedded defaults to preserve precedence.
 
 - Compile recursive SelfBuilding constructor wiring while retaining native factory hooks, reflection metadata and failure cleanup.

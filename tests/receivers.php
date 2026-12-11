@@ -62,6 +62,15 @@ class OtherCounter {
     use \Illuminate\Support\Traits\Macroable;
     public function __construct(private int $base = 11) {}
 }
+class Holder {
+    public int $reads = 0;
+    public Counter $plain;
+    public function __construct(public Counter|OtherCounter $counter) { $this->plain = new Counter; }
+    public function get(): Counter|OtherCounter { $this->reads++; return $this->counter; }
+}
+function propertyAlias(Holder $holder): int { $counter = $holder->counter; $number = 3; return $counter->add($number); }
+function declaredPropertyAlias(Holder $holder): int { $counter = $holder->plain; return $counter->add(3); }
+function methodAlias(Holder $holder): int { $counter = $holder->get(); $number = 3; return $counter->add($number); }
 class ReferenceCounter extends Counter {
     public function add(int &$number): int { $number += 100; return $number; }
 }
@@ -119,7 +128,7 @@ PHP);
     Project::load($config, false);
     (new Compiler)->run($config);
     $nodes = (new ParserFactory)->createForNewestSupportedVersion()->parse(file_get_contents($root.'/.anneal/source/app/Types.php'));
-    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference'] as $function) {
+    foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias'] as $function) {
         if (! receiverHasPath($nodes, $function, 'Anneal\Generated\MacroDispatch')) {
             throw new RuntimeException('Missing compiled macro receiver path: '.$function);
         }
@@ -196,6 +205,13 @@ $results[] = ReceiverFixture\queryLimit($hot);
 $GLOBALS['rewriteMethod'] = false;
 $hot->macro('limit', function ($builder, $limit) { return 'after-hot-'.$limit; });
 $results[] = ReceiverFixture\queryLimit($hot);
+$holder = new ReceiverFixture\Holder(new ReceiverFixture\OtherCounter);
+$memberResults = [ReceiverFixture\propertyAlias($holder), ReceiverFixture\declaredPropertyAlias($holder), ReceiverFixture\methodAlias($holder), $holder->reads];
+$holder->counter = new ReceiverFixture\ReferenceCounter;
+$memberResults[] = ReceiverFixture\propertyAlias($holder);
+$memberResults[] = ReceiverFixture\methodAlias($holder);
+$memberResults[] = $holder->reads;
+if ($memberResults !== [14, 8, 14, 1, 103, 103, 2]) { throw new RuntimeException('Member hint dispatch changed evaluation or subclass fallback.'); }
 restore_error_handler();
 $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
 echo json_encode([$results, $warnings, ['cache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false]], JSON_THROW_ON_ERROR);
@@ -220,7 +236,7 @@ PHP);
     if ((($parent['opcache_enabled'] ?? false) && ! $runtime['cache']) || (($parent['jit']['on'] ?? false) && ! $runtime['jit'])) {
         throw new RuntimeException('Child receiver checks did not retain the requested OPcache/JIT runtime.');
     }
-    echo "PASS: local/new/factory/closure receiver hints, union candidates, lexical fallbacks, subclass references and reference-sensitive syntax.\n";
+    echo "PASS: local/new/factory/closure/property/method-result receiver hints, union candidates, lexical fallbacks, subclass references and reference-sensitive syntax.\n";
 } finally {
     Filesystem::remove($root);
 }

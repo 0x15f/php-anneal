@@ -11,6 +11,7 @@ use Anneal\Generated\CallsServices;
 use Anneal\Support\Filesystem;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Container\SelfBuilding;
+use Illuminate\Foundation\Application;
 
 if (! interface_exists(SelfBuilding::class)) {
     echo "SKIP: installed Laravel has no SelfBuilding contract.\n";
@@ -79,7 +80,7 @@ try {
         $results[] = [$first->label, $override->label, $message, $last->label, $container->factories, $first !== $last];
     }
     // Laravel 12 retains callable context after failure; 13 unwinds it.
-    $factoryCount = version_compare(\Illuminate\Foundation\Application::VERSION, '13.0.0', '<') ? 3 : 4;
+    $factoryCount = version_compare(Application::VERSION, '13.0.0', '<') ? 3 : 4;
     if ($results[0] !== $results[1] || $results[0] !== ['context', 'context', 'factory failed', 'context', $factoryCount, true]) {
         throw new RuntimeException('Self-building factory, recursion or cleanup diverged: '.json_encode($results));
     }

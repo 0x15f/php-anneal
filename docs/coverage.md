@@ -31,7 +31,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Guarded Eloquent forwarding for receiver candidates, including local aliases, native factories and lexical macro/scope/subclass fallback.
 - Supported native scalar model casts with custom-pipeline, cast-registry, cache and subclass fallback.
 - Optional plain scalar Spatie Data serializers with explicit contract and partial/additional/mapping/depth/subclass fallback.
-- Opted-in application-owned, capture-free Macroable recipe materialization with current-registration identity guards.
+- Opted-in application-owned, capture-free Macroable recipes, including lazy generators with send/throw/return/finally parity, materialized with current-registration identity guards.
 - Explicit stock raw-expression intrinsic.
 - Diagnostic inventory for helper calls, instance calls, properties, macros, serializers and magic definitions.
 - Synchronous resolution profiling with separate boot/workload phases and nested, singleton-hit and failure accounting.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Compile capture-free generator macros with deferred execution, send/throw/return/finally behavior and live registration guards.
+
 - Join receiver candidates across if/elseif/else and nested branches, retaining guarded dispatch and lexical fallback.
 
 - Follow source-declared parent classes and interface inheritance for cached member receiver candidates without autoloading or evaluating members.

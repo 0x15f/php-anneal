@@ -62,13 +62,12 @@ final class MacroCompiler
                         }
                     }
                     $unsafe = $finder->findFirst($closure->stmts, static fn (Node $n) => $n instanceof Node\Stmt\Static_ || $n instanceof Node\Stmt\Function_ || $n instanceof Node\Stmt\ClassLike
-                        || $n instanceof Node\Expr\Yield_ || $n instanceof Node\Expr\YieldFrom
                         || ($n instanceof Node\Scalar\MagicConst && ! $n instanceof Node\Scalar\MagicConst\File
                             && ! $n instanceof Node\Scalar\MagicConst\Dir && ! $n instanceof Node\Scalar\MagicConst\Line)
                         || ($n instanceof Node\Expr\FuncCall && (! $n->name instanceof Node\Name\FullyQualified))
                         || ($n instanceof Node\Name && in_array($n->toString(), ['self', 'parent', 'static'], true)));
                     if ($unsafe !== null) {
-                        throw new \LogicException('Macro lexical/static/generator behavior requires the original closure.');
+                        throw new \LogicException('Macro lexical/static behavior requires the original closure.');
                     }
                     foreach ($closure->params as $parameter) {
                         if ($parameter->byRef || $parameter->attrGroups !== []

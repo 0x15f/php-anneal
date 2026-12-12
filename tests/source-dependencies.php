@@ -44,6 +44,7 @@ if (ini_get('opcache.enable_cli')) {
     $status = opcache_get_status(false);
     if (!($status['opcache_enabled'] ?? false) || (ini_get('opcache.jit') === 'tracing' && !($status['jit']['on'] ?? false))) { throw new RuntimeException('Requested opcode cache/JIT was not active.'); }
 }
+if ($argv[2] === 'preloaded') { class_exists(DependencyFixture\ParentCounter::class); trait_exists(DependencyFixture\Fields::class); interface_exists(DependencyFixture\Tag::class); }
 if ($argv[1] === 'compiled') { require __DIR__.'/.anneal/autoload.php'; }
 $GLOBALS['events'] = [];
 if (in_array($argv[2], ['hot', 'trait', 'interface'], true)) { class_exists(DependencyFixture\ParentCounter::class); }
@@ -55,7 +56,7 @@ $counter = new DependencyFixture\Counter;
 DependencyFixture\register();
 echo json_encode([$GLOBALS['events'], $counter->add(3), str_contains((new ReflectionClass($counter))->getFileName(), '/.anneal/source/')], JSON_THROW_ON_ERROR);
 SOURCE);
-    foreach (['cold', 'hot', 'alternative', 'trait', 'interface'] as $mode) {
+    foreach (['cold', 'hot', 'alternative', 'trait', 'interface', 'preloaded'] as $mode) {
         $results = [];
         foreach (['original', 'compiled'] as $type) {
             $pipes = [];
@@ -76,7 +77,7 @@ SOURCE);
             $results[$type] = json_decode($out, true, flags: JSON_THROW_ON_ERROR);
         }
         if (array_slice($results['original'], 0, 2) !== array_slice($results['compiled'], 0, 2)
-            || $results['compiled'][2] !== ($mode === 'hot')) {
+            || $results['compiled'][2] !== in_array($mode, ['hot', 'preloaded'], true)) {
             throw new RuntimeException('Source dependency fallback or autoload ordering changed: '.$mode.' '.json_encode($results));
         }
     }

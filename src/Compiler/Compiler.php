@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 72;
+    public const FORMAT = 73;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -394,14 +394,19 @@ final class Compiler
 
     private function autoload(array $map, bool $container, bool $resolution, bool $graphs, bool $methods, bool $controllers, ?array $release, array $origins, array $sourcePlans, array $controllerDefinition, array $bodyTraits, bool $helpers, bool $serializers, array $frameworkOverlays, bool $scopedSerializers): string
     {
-        return "<?php\n\n// Require before application classes are loaded. Runtime services remain dynamic.\n".
+        return "<?php\n\n// Cold files use overlays; already-loaded original files retain native source. Runtime services remain dynamic.\n(static function (): void {\n".
             ($release === null ? '\\Anneal\\Runtime\\Artifact::activate(__DIR__, autoloadFramework: '.($frameworkOverlays === [] ? 'true' : 'false').');'
                 : '\\Anneal\\Runtime\\Artifact::activateImmutable(__DIR__, '.var_export($release, true).');')."\n".
             '$map = '.var_export($map, true).";\n".
-            'foreach ($map as $class => $_) {'."\n".
+            '$origins = '.var_export($origins, true).";\n".
+            '$native = [];'."\n".
+            'foreach ($map as $class => $file) {'."\n".
             '    if (class_exists($class, false) || interface_exists($class, false) || trait_exists($class, false)) {'."\n".
-            '        throw new \\RuntimeException(\'Generated application must load before original application classes.\');'."\n    }\n}\n".
-            '\\Anneal\\Runtime\\DefinitionPlan::sources('.var_export($origins, true).', __DIR__, \\Anneal\\Generated\\PROJECT_ROOT);'."\n".
+            '        if ((new \\ReflectionClass($class))->getFileName() !== \\realpath(\\Anneal\\Generated\\PROJECT_ROOT.\'/\'.$origins[$file])) {'."\n".
+            '            throw new \\RuntimeException(\'Loaded application declaration does not match original source ownership.\');'."\n        }\n".
+            '        $native[$file] = true;'."\n    }\n}\n".
+            'foreach ($map as $class => $file) { if (isset($native[$file])) { unset($map[$class]); } }'."\n".
+            '\\Anneal\\Runtime\\DefinitionPlan::sources($origins, __DIR__, \\Anneal\\Generated\\PROJECT_ROOT, $native);'."\n".
             '\\Anneal\\Runtime\\DefinitionPlan::compilerTraits('.var_export($bodyTraits, true).', __DIR__);'."\n".
             ($frameworkOverlays !== [] ? '\\Anneal\\Runtime\\FrameworkOverlay::install('.var_export($frameworkOverlays, true).', __DIR__);'."\n" : '').
             ($serializers && $scopedSerializers ? 'require_once __DIR__.\'/SerializerPlans.php\';'."\n" : '').
@@ -426,6 +431,6 @@ final class Compiler
             '    if (isset($map[$class])) { \\Anneal\\Runtime\\DefinitionPlan::load($map[$class], $plans[$map[$class]] ?? [], __DIR__); }'."\n".
             ($container ? '    elseif ($class === \'Anneal\\Generated\\Container\') { require_once __DIR__.\'/Container.php\'; }'."\n".
                 '    elseif ($class === \'Anneal\\Generated\\Application\') { require_once __DIR__.\'/Application.php\'; }'."\n" : '').
-            '}, true, true);'."\n";
+            '}, true, true);'."\n})();\n";
     }
 }

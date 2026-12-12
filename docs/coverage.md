@@ -13,6 +13,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 - Cold class autoload before dependency/context resolution, including top-level service-binding side effects.
 - Cached definition-identity checks for constructor/method/controller plans, alternative-definition fallback and source-ownership rejection.
 - Canonical symlink source locations and mapped definition identities.
+- Activation preserves whole original files already loaded by Composer, including transitive eager-file includes, while retaining cold source overlays and active DI plans across both origins. Real Composer-generated autoloaders verify shared-file classes/interfaces/traits, unchanged side-effect order, cold inherited graphs, ownership rejection and repeated-activation rejection. Loader locals remain isolated from the caller.
 - Structural source-load guards for injected model/serializer/macro methods: unresolved or substituted dependencies load original files without early dependency autoload.
 - Method injection for supported object and static array/string callbacks with named/type overrides, defaults, variadics, reference arguments, trailing arguments and matching missing-parameter errors.
 - Inherited instance/static/trait method injection with declaring-class context, late static binding, live parameter attributes and receiver-specific method bindings.
@@ -75,7 +76,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 ## Next compiler work
 
 1. Prioritize complete DI service-graph and facade/manager chain elimination over small dispatch rewrites. Warm purely structural graphs can now flatten; user-code and dynamic graph boundaries still retain nested resolution. Expand unsupported default-expression policies; reduce reflective policy work only under equivalent metadata contracts. Match Laravel's exact version-specific policies.
-2. Complete source-overlay compatibility: Composer eager files, includes/requires, anonymous-class identity and source reflection. Source magic constants support constant-expression contexts; currently unsafe file-identity cases disable overlays rather than emitting misleading output.
+2. Complete source-overlay compilation for Composer eager files, includes/requires, anonymous-class identity and source reflection. Verified preloaded originals now retain native source while allowing DI plans; rewriting their already-loaded bodies remains unsupported. Source magic constants support constant-expression contexts; currently unsafe file-identity cases disable overlays rather than emitting misleading output.
 3. Expand local receiver analysis with unloaded external-ancestor, unknown-consumer and dynamic property/method-return analysis, and use them for managers, model calls and helper specialization.
 4. Expand capture-free Macroable recipes into additional lexical forms and framework-owned macro call sites without snapshotting bound objects/resources. Retain registration identity guards and lexical scope.
 5. Deepen custom model cast/accessor resolution and expand untyped/dynamic relation dispatch only with equivalent missing-attribute, lazy-loading and mutation behavior.

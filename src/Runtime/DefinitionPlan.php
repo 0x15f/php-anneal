@@ -57,12 +57,13 @@ final class DefinitionPlan
             && self::$compilerTraits[$trait->getName()] === $trait->getFileName();
     }
 
-    public static function sources(array $map, string $directory, string $root): void
+    /** Preloaded original files stay native; cold files may use source overlays. */
+    public static function sources(array $map, string $directory, string $root, array $native = []): void
     {
         self::$root = $root;
         self::$originals = $map;
         foreach ($map as $generated => $original) {
-            self::$sources[$original] = $directory.'/'.$generated;
+            self::$sources[$original] = isset($native[$generated]) ? $root.'/'.$original : $directory.'/'.$generated;
         }
     }
 

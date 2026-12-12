@@ -33,7 +33,7 @@ final class ValidationWildcardRecipe
         if (! ValidationState::plain($validator) || $validator->hasMethod('__get') || $validator->hasMethod('__isset') || $validator->hasMethod('__set') || ! $validator->hasMethod('addRules') || ! $validator->hasProperty('implicitAttributeKeys')) {
             return false;
         }
-        if (hash('sha256', (new Standard)->prettyPrint([NativeMethod::read($validator->getName(), 'addRules')])) !== '666aaed163af631298a6e9e384804b11db331fff6738770738aa60c10230163c') {
+        if (! NativeExecutionPolicy::method($validator->getMethod('addRules')) || hash('sha256', (new Standard)->prettyPrint([NativeMethod::read($validator->getName(), 'addRules')])) !== '666aaed163af631298a6e9e384804b11db331fff6738770738aa60c10230163c') {
             return false;
         }
         if (! ValidationSetupRecipe::collectionSupported()) {

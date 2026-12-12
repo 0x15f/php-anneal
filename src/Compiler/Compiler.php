@@ -20,9 +20,9 @@ use RuntimeException;
 
 final class Compiler
 {
-    public const VERSION = '0.1.0-alpha.2-dev';
+    public const VERSION = '0.1.0-alpha.2';
 
-    public const FORMAT = 81;
+    public const FORMAT = 82;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {

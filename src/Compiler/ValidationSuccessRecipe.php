@@ -71,11 +71,11 @@ final class ValidationSuccessRecipe
         }
         $validator = new ReflectionClass('Illuminate\\Validation\\Validator');
         foreach (self::METHODS as $name => $digest) {
-            if (! $validator->hasMethod($name) || ! in_array(hash('sha256', (new Standard)->prettyPrint([NativeMethod::read($validator->getName(), $name)])), (array) $digest, true)) {
+            if (! $validator->hasMethod($name) || ! NativeExecutionPolicy::method($validator->getMethod($name)) || ! in_array(hash('sha256', (new Standard)->prettyPrint([NativeMethod::read($validator->getName(), $name)])), (array) $digest, true)) {
                 return false;
             }
         }
-        if ($validator->hasMethod('isNumeric') && hash('sha256', (new Standard)->prettyPrint([NativeMethod::read($validator->getName(), 'isNumeric')])) !== 'f2b0d77dd618f7d467a9c965e68a3369687fde6b3c10cf99c7a9079909cfb108') {
+        if ($validator->hasMethod('isNumeric') && (! NativeExecutionPolicy::method($validator->getMethod('isNumeric')) || hash('sha256', (new Standard)->prettyPrint([NativeMethod::read($validator->getName(), 'isNumeric')])) !== 'f2b0d77dd618f7d467a9c965e68a3369687fde6b3c10cf99c7a9079909cfb108')) {
             return false;
         }
 
@@ -91,24 +91,28 @@ final class ValidationSuccessRecipe
             $proofs[] = '\\Elide\\Runtime\\DefinitionPlan::accepts('.$name.', '.var_export(Definition::of(new ReflectionClass($class), $root), true).')';
         }
         $guard = 'static $__elide_sdk; if (!('.implode(' && ', $warm).') || !($__elide_sdk ??= ('.implode(' && ', $proofs).'))) { return false; }';
+        $helpers = [];
+        foreach ([
+            'Illuminate\\Validation\\Concerns\\' => ['is_numeric', 'is_array', 'count', 'mb_strlen', 'is_null', 'is_string', 'trim', 'is_countable', 'filter_var', 'is_int', 'strpbrk'],
+            'Illuminate\\Support\\' => ['is_array', 'is_null', 'is_float', 'is_int', 'array_key_exists', 'str_contains', 'explode', 'value', 'preg_split', 'mb_split', 'array_map', 'implode', 'mb_ucfirst', 'mb_strtoupper', 'mb_substr', 'str_replace', 'mb_strtolower', 'is_iterable', 'array_reverse'],
+            'Illuminate\\Validation\\' => ['is_array', 'str_contains', 'explode', 'trim', 'str_getcsv', 'in_array', 'strtolower'],
+        ] as $namespace => $names) {
+            foreach ($names as $name) {
+                $helpers[] = \strtolower($namespace.$name);
+            }
+        }
         $dependent = (new ReflectionClass('Illuminate\\Validation\\Validator'))->getDefaultProperties()['dependentRules'];
 
-        return GeneratedSyntax::method(str_replace(['__SDK_CHECK__', '__DEPENDENT_DEFAULT__'], [$guard, var_export($dependent, true)], <<<'SOURCE'
+        return GeneratedSyntax::method(str_replace(['__SDK_CHECK__', '__DEPENDENT_DEFAULT__', '__HELPER_NAMES__'], [$guard, var_export($dependent, true), var_export($helpers, true)], <<<'SOURCE'
 private function __elide_builtinSuccess()
 {
     if (\get_class($this) !== self::class || isset($this->messages) || $this->extensions !== [] || $this->excludeAttributes !== [] || $this->ensureExponentWithinAllowedRangeUsing !== null || $this->rules === [] || $this->defaultNumericRules !== ['Numeric', 'Integer', 'Decimal'] || $this->numericRules !== $this->defaultNumericRules || $this->dependentRules !== __DEPENDENT_DEFAULT__) {
         return false;
     }
     __SDK_CHECK__
-    // The native getSize body lives in its trait's helper namespace.
-    foreach (['is_numeric', 'is_array', 'count', 'mb_strlen', 'is_null', 'is_string', 'trim', 'is_countable', 'filter_var', 'is_int', 'strpbrk'] as $helper) {
-        if (\function_exists('Illuminate\\Validation\\Concerns\\'.$helper)) { return false; }
-    }
-    foreach (['is_array', 'is_null', 'is_float', 'is_int', 'array_key_exists', 'str_contains', 'explode', 'value', 'preg_split', 'mb_split', 'array_map', 'implode', 'mb_ucfirst', 'mb_strtoupper', 'mb_substr', 'str_replace', 'mb_strtolower', 'is_iterable', 'array_reverse'] as $helper) {
-        if (\function_exists('Illuminate\\Support\\'.$helper)) { return false; }
-    }
-    foreach (['is_array', 'str_contains', 'explode', 'trim', 'str_getcsv', 'in_array', 'strtolower'] as $helper) {
-        if (\function_exists('Illuminate\\Validation\\'.$helper)) { return false; }
+    // Keep checks live; PHP function names are case-insensitive and folded at compile time.
+    foreach (__HELPER_NAMES__ as $helper) {
+        if (\function_exists($helper)) { return false; }
     }
     // Read live derived cache state, never retain its contents between calls.
     // A Str subclass can expose a setter for this inherited protected property.

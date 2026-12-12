@@ -15,6 +15,7 @@ Changes are recorded here before they are tagged. Elide is experimental; an impl
 - PHP 8.6 partial-application syntax preservation; the parser dependency now requires `nikic/php-parser:^5.9`.
 - Owned container callback-body compilation skips irrelevant live callback maps while retaining native dispatch for matching callbacks and unsupported receivers.
 - Source-targeted method dispatch avoids expanding untargeted inherited external methods; bounded validation rule-path metadata reduces repeated extraction work without caching data or results.
+- Validation helper names are assembled and lowercased at compile time; the same 37 ordered helper-existence checks remain live on every validation.
 
 ### Fixed
 
@@ -23,8 +24,9 @@ Changes are recorded here before they are tagged. Elide is experimental; an impl
 - Ordinary constructor and method calls retain inherited SDK execution to preserve namespace helper effects and first-call binding. Their specialization and dependent graph factories require the explicit `framework.stock-helpers` contract.
 - Model plans decline private storage shadows and uninitialized storage before generated reads, preserving magic, warnings and lazy-object behavior.
 - Validation success paths preserve MessageBag constructor and replacement lifecycle effects; FormRequest overlays reject unsupported lexical execution hooks and unrelated declaration injection.
+- Method-digest validation recipes now also reject lexical execution hooks in SDK traits and files, preserving tick callbacks through native fallback.
 
-Development identity is `0.1.0-alpha.2-dev` with artifact format 81. The PHP requirement is now `^8.2`; supported combinations follow upstream maintenance: Laravel 12 on PHP 8.2–8.5 and Laravel 13 on PHP 8.3–8.6. All eight combinations passed the recorded [compatibility checkpoint](docs/experiments/compatibility-expansion.md); this development candidate still requires its own full matrix run.
+Unreleased candidate identity is `0.1.0-alpha.2` with artifact format 82. The PHP requirement is `^8.2`; supported combinations follow upstream maintenance: Laravel 12 on PHP 8.2–8.5 and Laravel 13 on PHP 8.3–8.6. FORMAT 81 passed all eight combinations at the recorded [compatibility checkpoint](docs/experiments/compatibility-expansion.md); this new candidate requires its own full matrix run and confirmation before release.
 
 The FORMAT 81 [fixed confirmation](docs/experiments/elide-60-attempt1.md) measured
 +61.42% socket throughput with conservative lower bound +59.80%, failing the new

@@ -33,7 +33,7 @@ final class ValidationPlaceholderRecipe
             'replacePlaceholders' => 'befd5b9420c362c008cf74842458f546277516e35e09e0b0e36742e4a2b9795e',
             'replacePlaceholderInString' => '2f258bc915286347ad710414ad9513cb38441dec8c5e5b86f49c09dd44512274',
         ] as $name => $digest) {
-            if (! $class->hasMethod($name) || ($file = $class->getMethod($name)->getFileName()) === false || ! is_file($file)) {
+            if (! $class->hasMethod($name) || ! NativeExecutionPolicy::method($class->getMethod($name)) || ($file = $class->getMethod($name)->getFileName()) === false || ! is_file($file)) {
                 return false;
             }
             if (hash('sha256', (new Standard)->prettyPrint([NativeMethod::read($class->getName(), $name)])) !== $digest) {

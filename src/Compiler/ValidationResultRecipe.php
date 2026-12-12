@@ -29,7 +29,7 @@ final class ValidationResultRecipe
             'getData' => '0625404bb6873e94f0a963501cb8b648be42959e58ae57b18b0f11a64d4b86d7',
             'getRules' => '59236cc4293a4e6d3656a96609c7737eba9cbe2e7c8c5b6c00bd81c955e2df64',
         ] as $method => $digest) {
-            if (! $validator->hasMethod($method) || ($file = $validator->getMethod($method)->getFileName()) === false || ! is_file($file)) {
+            if (! $validator->hasMethod($method) || ! NativeExecutionPolicy::method($validator->getMethod($method)) || ($file = $validator->getMethod($method)->getFileName()) === false || ! is_file($file)) {
                 return false;
             }
             if (hash('sha256', (new Standard)->prettyPrint([NativeMethod::read('Illuminate\\Validation\\Validator', $method)])) !== $digest) {

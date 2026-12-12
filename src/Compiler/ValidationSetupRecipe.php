@@ -23,7 +23,7 @@ final class ValidationSetupRecipe
             'setRules' => ['f36088b2a9456dc01cde78076b9123ddda7093ca2e8afef6fa35fc4dbdd36fd0', '75930742af928cbcddff3fc2ce831a1ebd84da15128365840cfb0d9022621d69'],
             'encodeAttributeWithPlaceholder' => ['7ee576af30a1d2bcd9233c9f6c32b841258e08a59528ee03602396d44a05fbf2', 'c9d547e15f50a91e2d2242bec6c90ef19964a35a278d8adb595b45071f57a63d'],
         ] as $name => $digests) {
-            if (! $validator->hasMethod($name) || ! in_array(hash('sha256', (new Standard)->prettyPrint([NativeMethod::read($validator->getName(), $name)])), $digests, true)) {
+            if (! $validator->hasMethod($name) || ! NativeExecutionPolicy::method($validator->getMethod($name)) || ! in_array(hash('sha256', (new Standard)->prettyPrint([NativeMethod::read($validator->getName(), $name)])), $digests, true)) {
                 return false;
             }
         }

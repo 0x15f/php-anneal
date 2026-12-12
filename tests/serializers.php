@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 
 $package = dirname(__DIR__);
-$root = sys_get_temp_dir().'/anneal-serializers-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-serializers-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
@@ -80,7 +80,7 @@ PHP);
     Filesystem::write($root.'/run.php', <<<'PHP'
 <?php
 require __DIR__.'/vendor/autoload.php';
-if (($argv[1] ?? '') === 'compiled') { require __DIR__.'/.anneal/autoload.php'; }
+if (($argv[1] ?? '') === 'compiled') { require __DIR__.'/.elide/autoload.php'; }
 $app = new \Illuminate\Foundation\Application(__DIR__);
 $app->instance('env', 'testing');
 $dataConfig = dirname((new ReflectionClass(\Spatie\LaravelData\Data::class))->getFileName(), 2).'/config/data.php';
@@ -96,8 +96,8 @@ $results = [];
 $probe = new SerializerFixture\Score(0, 'Probe');
 $probe->toArray();
 if (($argv[1] ?? '') === 'compiled') {
-    if ((new ReflectionMethod($probe, 'toArray'))->getFileName() !== __DIR__.'/.anneal/source/app/Score.php'
-        || ! \Anneal\Runtime\SerializerPolicy::accepts(\Anneal\Runtime\SerializerPolicy::config(), $probe::class, ['id', 'displayName', 'score'], get_object_vars($probe))) {
+    if ((new ReflectionMethod($probe, 'toArray'))->getFileName() !== __DIR__.'/.elide/source/app/Score.php'
+        || ! \Elide\Runtime\SerializerPolicy::accepts(\Elide\Runtime\SerializerPolicy::config(), $probe::class, ['id', 'displayName', 'score'], get_object_vars($probe))) {
         throw new RuntimeException('Plain serializer fast path was not activated.');
     }
 }

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 
 function verificationChild(string $script, string $mode): array
 {
@@ -20,7 +20,7 @@ function verificationChild(string $script, string $mode): array
     return [proc_close($process), $output, $error];
 }
 
-$root = sys_get_temp_dir().'/anneal-verification-loading-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-verification-loading-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 try {
@@ -38,7 +38,7 @@ try {
 require __DIR__.'/vendor/autoload.php';
 $mode = $argv[1];
 if ($mode === 'loaded') { require __DIR__.'/fake.php'; }
-$manifest = json_decode(file_get_contents(__DIR__.'/.anneal/manifest.json'), true, flags: JSON_THROW_ON_ERROR);
+$manifest = json_decode(file_get_contents(__DIR__.'/.elide/manifest.json'), true, flags: JSON_THROW_ON_ERROR);
 $cold = array_filter(array_keys($manifest['framework']), fn ($class) => ! class_exists($class, false) && ! trait_exists($class, false));
 if ($cold === []) { throw new RuntimeException('No cold framework declarations were available.'); }
 $attempts = [];
@@ -46,24 +46,24 @@ spl_autoload_register(static function ($class) use ($manifest, &$attempts) {
     if (isset($manifest['framework'][$class])) { $attempts[] = $class; throw new RuntimeException('framework-autoload'); }
 }, true, true);
 if ($mode === 'default') {
-    try { \Anneal\Runtime\Artifact::verify(__DIR__.'/.anneal'); throw new LogicException('Default autoload control was not exercised.'); }
+    try { \Elide\Runtime\Artifact::verify(__DIR__.'/.elide'); throw new LogicException('Default autoload control was not exercised.'); }
     catch (RuntimeException $error) { if ($error->getMessage() !== 'framework-autoload' || $attempts === []) { throw $error; } }
     echo 'default'; exit;
 }
 if ($mode === 'loaded') {
-    try { \Anneal\Runtime\Artifact::verify(__DIR__.'/.anneal', autoloadFramework: false); throw new LogicException('Substituted framework definition was accepted.'); }
+    try { \Elide\Runtime\Artifact::verify(__DIR__.'/.elide', autoloadFramework: false); throw new LogicException('Substituted framework definition was accepted.'); }
     catch (RuntimeException $error) { if ($error->getMessage() !== 'Build is stale: framework implementation changed.') { throw $error; } }
 } elseif ($mode === 'activate') {
-    \Anneal\Runtime\Artifact::activate(__DIR__.'/.anneal', autoloadFramework: false);
-    if (constant('Anneal\Generated\PROJECT_ROOT') !== __DIR__) { throw new RuntimeException('Activation root was not installed.'); }
+    \Elide\Runtime\Artifact::activate(__DIR__.'/.elide', autoloadFramework: false);
+    if (constant('Elide\Generated\PROJECT_ROOT') !== __DIR__) { throw new RuntimeException('Activation root was not installed.'); }
 } elseif ($mode === 'cli' || $mode === 'explain') {
-    ob_start(); $code = (new \Anneal\Console\Application)->run(['anneal', $mode === 'explain' ? 'explain' : 'verify', '--no-autoload', '--project='.__DIR__]); $output = ob_get_clean();
+    ob_start(); $code = (new \Elide\Console\Application)->run(['elide', $mode === 'explain' ? 'explain' : 'verify', '--no-autoload', '--project='.__DIR__]); $output = ob_get_clean();
     if ($code !== 0 || ! str_contains($output, '1 files')) { throw new RuntimeException('CLI non-loading verification failed.'); }
 } elseif ($mode === 'stale') {
-    try { \Anneal\Runtime\Artifact::verify(__DIR__.'/.anneal', autoloadFramework: false); throw new LogicException('Changed framework source was accepted.'); }
+    try { \Elide\Runtime\Artifact::verify(__DIR__.'/.elide', autoloadFramework: false); throw new LogicException('Changed framework source was accepted.'); }
     catch (RuntimeException $error) { if ($error->getMessage() !== 'Build is stale: framework implementation changed.') { throw $error; } }
 } else {
-    \Anneal\Runtime\Artifact::verify(__DIR__.'/.anneal', autoloadFramework: false);
+    \Elide\Runtime\Artifact::verify(__DIR__.'/.elide', autoloadFramework: false);
 }
 if ($attempts !== []) { throw new RuntimeException('Verification invoked a framework autoloader.'); }
 foreach ($cold as $class) { if (class_exists($class, false) || trait_exists($class, false)) { throw new RuntimeException('Verification declared a cold framework symbol.'); } }
@@ -81,7 +81,7 @@ SOURCE);
     $file = isset($source['project']) ? $root.'/'.$source['project'] : $source['external'];
     Filesystem::write($root.'/vendor/Framework.php', file_get_contents($file));
     $manifest['framework_sources'][$class] = ['project' => 'vendor/Framework.php'];
-    Filesystem::write($root.'/.anneal/manifest.json', json_encode($manifest, JSON_THROW_ON_ERROR));
+    Filesystem::write($root.'/.elide/manifest.json', json_encode($manifest, JSON_THROW_ON_ERROR));
     [$code, $output, $error] = verificationChild($root.'/run.php', 'verify');
     if ($code !== 0 || $output !== 'verify' || $error !== '') {
         throw new RuntimeException('Pinned project-relative framework source failed: '.$output.$error);

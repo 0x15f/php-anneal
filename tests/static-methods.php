@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\MethodCompiler;
-use Anneal\Generated\CallsServices;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\MethodCompiler;
+use Elide\Generated\CallsServices;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Container\ContextualAttribute;
 
@@ -101,7 +101,7 @@ class StaticNative extends Container
     }
 }
 
-$root = sys_get_temp_dir().'/anneal-static-methods-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-static-methods-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $count = 0;
 try {

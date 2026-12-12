@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 
-$root = sys_get_temp_dir().'/anneal-facades-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-facades-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 try {
@@ -40,7 +40,7 @@ SOURCE);
     $config = new Configuration($root, passes: ['facades', 'managers']);
     Project::load($config, false);
     $manifest = (new Compiler)->run($config);
-    if (! is_file($root.'/.anneal/framework/Facade.php')) {
+    if (! is_file($root.'/.elide/framework/Facade.php')) {
         throw new RuntimeException('Facade overlay was not emitted: '.json_encode($manifest['diagnostics']));
     }
     Filesystem::write($root.'/run.php', <<<'SOURCE'
@@ -48,8 +48,8 @@ SOURCE);
 require __DIR__.'/vendor/autoload.php';
 $mode = $argv[1];
 if ($mode === 'preloaded') { class_exists(\Illuminate\Support\Facades\Facade::class); }
-if ($mode !== 'native') { require __DIR__.'/.anneal/autoload.php'; }
-$owned = str_contains((new ReflectionMethod(\Illuminate\Support\Facades\Facade::class, '__callStatic'))->getFileName(), '/.anneal/');
+if ($mode !== 'native') { require __DIR__.'/.elide/autoload.php'; }
+$owned = str_contains((new ReflectionMethod(\Illuminate\Support\Facades\Facade::class, '__callStatic'))->getFileName(), '/.elide/');
 if ($owned !== ($mode === 'compiled')) { throw new RuntimeException('Incorrect facade implementation selected.'); }
 class_exists(\FacadeFixture\Target::class);
 $GLOBALS['events'] = [];
@@ -82,7 +82,7 @@ $macros->setValue(null, $registry);
 $result[] = \FacadeFixture\macro();
 \Illuminate\Database\DatabaseManager::flushMacros();
 try { $result[] = \FacadeFixture\macro(); } catch (Throwable $e) { $result[] = [$e::class, $e->getMessage()]; }
-if ($mode === 'compiled' && \Anneal\Generated\FacadePlans::$database !== true) { throw new RuntimeException('Compiled manager forwarding was not active.'); }
+if ($mode === 'compiled' && \Elide\Generated\FacadePlans::$database !== true) { throw new RuntimeException('Compiled manager forwarding was not active.'); }
 $events = $GLOBALS['events'];
 $timings = [];
 if (($argv[2] ?? '') === '--benchmark') {

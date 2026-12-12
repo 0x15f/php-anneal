@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Generated\HelperGuards;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Generated\HelperGuards;
+use Elide\Project;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 
-$root = sys_get_temp_dir().'/anneal-helper-benchmark-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-helper-benchmark-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 try {
@@ -28,9 +28,9 @@ SOURCE;
     $config = new Configuration($root, passes: ['helpers']);
     Project::load($config, false);
     (new Compiler)->run($config);
-    require $root.'/.anneal/autoload.php';
+    require $root.'/.elide/autoload.php';
     require $root.'/Native.php';
-    require $root.'/.anneal/source/app/Calls.php';
+    require $root.'/.elide/source/app/Calls.php';
     $container = new Container;
     $leaf = new stdClass;
     $container->instance('leaf', $leaf);

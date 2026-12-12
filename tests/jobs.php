@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 
 function jobChild(string $script, string $mode, bool $ignore = false): array
 {
@@ -25,7 +25,7 @@ function jobChild(string $script, string $mode, bool $ignore = false): array
 }
 
 $stock = in_array('--stock-helpers', $argv, true);
-$root = sys_get_temp_dir().'/anneal-jobs-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-jobs-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 try {
@@ -63,7 +63,7 @@ SOURCE);
 <?php
 require __DIR__.'/vendor/autoload.php';
 $compiled = $argv[1] !== 'native';
-if ($compiled) { require __DIR__.'/.anneal/autoload.php'; $container = new \Anneal\Generated\Container; }
+if ($compiled) { require __DIR__.'/.elide/autoload.php'; $container = new \Elide\Generated\Container; }
 else { $container = new \Illuminate\Container\Container; }
 $container->instance(\Illuminate\Contracts\Container\Container::class, $container);
 $container->instance(\Illuminate\Container\Container::class, $container);
@@ -95,13 +95,13 @@ $weak = WeakReference::create($failedBus);
 try { $failedBus->dispatchNow(new JobFixture\Failure); }
 catch (RuntimeException $retained) { if ($retained->getMessage() !== 'job-failure') { throw $retained; } }
 if ($compiled) {
-    if ((new ReflectionClass($bus))->getFileName() !== __DIR__.'/.anneal/framework/BusDispatcher.php'
-        || \Anneal\Generated\BusPlans::$helpers !== true || (\Anneal\Generated\BusPlans::$accepted[JobFixture\Plain::class] ?? null) !== true
-        || (\Anneal\Generated\BusPlans::$accepted[JobFixture\SelfJob::class] ?? null) !== true) { throw new RuntimeException('Verified job trait path did not activate.'); }
+    if ((new ReflectionClass($bus))->getFileName() !== __DIR__.'/.elide/framework/BusDispatcher.php'
+        || \Elide\Generated\BusPlans::$helpers !== true || (\Elide\Generated\BusPlans::$accepted[JobFixture\Plain::class] ?? null) !== true
+        || (\Elide\Generated\BusPlans::$accepted[JobFixture\SelfJob::class] ?? null) !== true) { throw new RuntimeException('Verified job trait path did not activate.'); }
     foreach ([JobFixture\Plain::class, JobFixture\SelfJob::class] as $class) {
-        if (\Anneal\Generated\BusPlans::TRAITS[$class] !== \class_uses_recursive($class)) { throw new RuntimeException('Trait order or parent/nested trait expansion changed.'); }
+        if (\Elide\Generated\BusPlans::TRAITS[$class] !== \class_uses_recursive($class)) { throw new RuntimeException('Trait order or parent/nested trait expansion changed.'); }
     }
-    \Anneal\Runtime\Artifact::verify(__DIR__.'/.anneal');
+    \Elide\Runtime\Artifact::verify(__DIR__.'/.elide');
 }
 if ($argv[1] === 'helper') {
     eval('namespace Illuminate\\Bus; function class_uses_recursive($class) { return []; }');
@@ -128,11 +128,11 @@ SOURCE);
     Filesystem::write($root.'/substituted.php', <<<'SOURCE'
 <?php
 require __DIR__.'/vendor/autoload.php';
-if ($argv[1] === 'compiled') { require __DIR__.'/.anneal/autoload.php'; }
+if ($argv[1] === 'compiled') { require __DIR__.'/.elide/autoload.php'; }
 eval('namespace JobFixture; class Plain { use \\Illuminate\\Queue\\InteractsWithQueue, \\Illuminate\\Bus\\Queueable; public function handle() { return $this->job instanceof \\Illuminate\\Queue\\Jobs\\SyncJob; } }');
 $bus = new \Illuminate\Bus\Dispatcher(new \Illuminate\Container\Container);
 $result = $bus->dispatchNow(new JobFixture\Plain);
-if ($argv[1] === 'compiled' && (\Anneal\Generated\BusPlans::$accepted[JobFixture\Plain::class] ?? null) !== false) { throw new RuntimeException('Alternative job definition was accepted.'); }
+if ($argv[1] === 'compiled' && (\Elide\Generated\BusPlans::$accepted[JobFixture\Plain::class] ?? null) !== false) { throw new RuntimeException('Alternative job definition was accepted.'); }
 echo json_encode($result, JSON_THROW_ON_ERROR);
 SOURCE);
     foreach (['native', 'compiled'] as $mode) {
@@ -145,7 +145,7 @@ SOURCE);
 <?php
 if (false) { function resolve($name, array $parameters = []) { return app($name, $parameters); } } else { function resolve($name, array $parameters = []) { return 'custom'; } }
 require __DIR__.'/vendor/autoload.php';
-try { \Anneal\Compiler\HelperRecipe::make('resolve', __DIR__); throw new RuntimeException('Ambiguous helper source was accepted.'); }
+try { \Elide\Compiler\HelperRecipe::make('resolve', __DIR__); throw new RuntimeException('Ambiguous helper source was accepted.'); }
 catch (\LogicException $error) { if ($error->getMessage() !== 'Helper declaration identity is ambiguous.') { throw $error; } }
 echo 'ambiguous';
 SOURCE);
@@ -158,19 +158,19 @@ SOURCE);
         Filesystem::write($root.'/custom.php', $custom.<<<'SOURCE'
 require __DIR__.'/vendor/autoload.php';
 if ($argv[1] === 'compile') {
-    $config = new \Anneal\Configuration(__DIR__, output: '.custom', passes: ['jobs']);
-    \Anneal\Project::load($config, false);
-    $manifest = (new \Anneal\Compiler\Compiler)->run($config);
+    $config = new \Elide\Configuration(__DIR__, output: '.custom', passes: ['jobs']);
+    \Elide\Project::load($config, false);
+    $manifest = (new \Elide\Compiler\Compiler)->run($config);
     if (is_file(__DIR__.'/.custom/BusPlans.php') || isset($GLOBALS['helperCalls'])) { throw new RuntimeException('Custom helpers were executed or compiled.'); }
     echo 'fallback'; exit;
 }
-if ($argv[1] === 'compiled') { require __DIR__.'/.anneal/autoload.php'; }
+if ($argv[1] === 'compiled') { require __DIR__.'/.elide/autoload.php'; }
 $container = new \Illuminate\Container\Container;
 $bus = new \Illuminate\Bus\Dispatcher($container);
 $GLOBALS['helperCalls'] = 0;
 $GLOBALS['log'] = [];
 $results = [$bus->dispatchNow(new JobFixture\Plain), $bus->dispatchNow(new JobFixture\Plain)];
-if ($argv[1] === 'compiled' && \Anneal\Generated\BusPlans::$helpers !== false) { throw new RuntimeException('Custom helper identity was accepted.'); }
+if ($argv[1] === 'compiled' && \Elide\Generated\BusPlans::$helpers !== false) { throw new RuntimeException('Custom helper identity was accepted.'); }
 echo json_encode([$results, $GLOBALS['helperCalls'], $GLOBALS['log']], JSON_THROW_ON_ERROR);
 SOURCE);
         [$nativeCode, $native, $nativeError] = jobChild($root.'/custom.php', 'native');

@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 
-$root = sys_get_temp_dir().'/anneal-class-attributes-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-class-attributes-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 try {
@@ -31,7 +31,7 @@ SOURCE);
     Filesystem::write($root.'/Cold.php', '<?php namespace AttributePlanFixture; $GLOBALS["events"][] = "cold-autoload"; #[\\Attribute(\\Attribute::TARGET_CLASS)] class Cold {}');
     Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if ($class === "AttributePlanFixture\\\\Cold") { require_once __DIR__."/../Cold.php"; } elseif (str_starts_with($class, "AttributePlanFixture\\\\")) { require_once __DIR__."/../app/Targets.php"; } });');
     foreach (['baseline' => [], 'noop' => ['attributes.noop']] as $mode => $intrinsics) {
-        $config = new Configuration($root, output: '.anneal-'.$mode, passes: ['container'], intrinsics: $intrinsics);
+        $config = new Configuration($root, output: '.elide-'.$mode, passes: ['container'], intrinsics: $intrinsics);
         Project::load($config, false);
         $manifest = (new Compiler)->run($config);
         if ($mode === 'noop' && count(array_filter($manifest['diagnostics'], static fn ($d) => $d->pass === 'attributes' && $d->status === 'compiled' && in_array($d->symbol, ['AttributePlanFixture\\Tagged', 'AttributePlanFixture\\ColdTarget', 'AttributePlanFixture\\Contextual'], true))) !== 3) {
@@ -46,13 +46,13 @@ SOURCE);
 require __DIR__.'/vendor/autoload.php';
 $mode = $argv[1];
 $early = ($argv[3] ?? 'late') === 'early';
-if ($mode !== 'native') { require __DIR__.'/.anneal-'.$mode.'/autoload.php'; }
-$container = $mode === 'native' ? new \Illuminate\Container\Container : new \Anneal\Generated\Container;
+if ($mode !== 'native') { require __DIR__.'/.elide-'.$mode.'/autoload.php'; }
+$container = $mode === 'native' ? new \Illuminate\Container\Container : new \Elide\Generated\Container;
 $GLOBALS['events'] = [];
 if ($early) { eval('namespace Illuminate\\Container; function is_a(...$args) { $GLOBALS["events"][] = "namespace-is-a"; return \\is_a(...$args); }'); }
 foreach ([\AttributePlanFixture\Tagged::class, \AttributePlanFixture\Tagged::class, \AttributePlanFixture\ColdTarget::class, \AttributePlanFixture\ColdTarget::class, \AttributePlanFixture\Contextual::class, \AttributePlanFixture\Contextual::class] as $class) { $container->build($class); }
 if ($mode === 'noop' && ! $early) {
-    $inert = (new ReflectionClass(\Anneal\Runtime\ClassAttributePlan::class))->getStaticPropertyValue('inert');
+    $inert = (new ReflectionClass(\Elide\Runtime\ClassAttributePlan::class))->getStaticPropertyValue('inert');
     if (($inert[\AttributePlanFixture\Tagged::class] ?? null) !== true || ($inert[\AttributePlanFixture\ColdTarget::class] ?? null) !== true || ($inert[\AttributePlanFixture\Contextual::class] ?? null) !== false) { throw new RuntimeException('No-op metadata paths were not active.'); }
 }
 $container->afterResolvingAttribute(\AttributePlanFixture\Passive::class, static function ($attribute, $object) { $GLOBALS['events'][] = 'live-callback'; });
@@ -74,7 +74,7 @@ if (($argv[2] ?? '') === '--benchmark' && ! $early) {
 }
 if (! $early) { eval('namespace Illuminate\\Container; function is_a(...$args) { $GLOBALS["events"][] = "namespace-is-a"; return \\is_a(...$args); }'); }
 $container->build(\AttributePlanFixture\Tagged::class);
-$parent = $mode === 'native' ? '\\Illuminate\\Container\\Container' : '\\Anneal\\Generated\\Container';
+$parent = $mode === 'native' ? '\\Illuminate\\Container\\Container' : '\\Elide\\Generated\\Container';
 eval('class CustomAttributeContainer extends '.$parent.' { protected function getCallbacksForType($abstract, $object, array $callbacksPerType) { $GLOBALS["events"][] = "custom-callback-query"; return parent::getCallbacksForType($abstract, $object, $callbacksPerType); } }');
 $custom = new CustomAttributeContainer;
 $custom->build(\AttributePlanFixture\Tagged::class);
@@ -117,10 +117,10 @@ class PendingAttribute implements PendingAttributeContract {}
 class PendingTarget {}
 $autoloads = [];
 spl_autoload_register(static function ($class) use (&$autoloads) { $autoloads[] = $class; });
-\Anneal\Runtime\ClassAttributePlan::warm();
-if (interface_exists('Illuminate\Contracts\Container\ContextualAttribute', false) || ! \Anneal\Runtime\ClassAttributePlan::inert(PendingTarget::class, [PendingAttribute::class]) || $autoloads !== []) { throw new RuntimeException('Cold marker query autoloaded or rejected inert metadata.'); }
+\Elide\Runtime\ClassAttributePlan::warm();
+if (interface_exists('Illuminate\Contracts\Container\ContextualAttribute', false) || ! \Elide\Runtime\ClassAttributePlan::inert(PendingTarget::class, [PendingAttribute::class]) || $autoloads !== []) { throw new RuntimeException('Cold marker query autoloaded or rejected inert metadata.'); }
 class_alias(PendingAttributeContract::class, 'Illuminate\Contracts\Container\ContextualAttribute', false);
-if (\Anneal\Runtime\ClassAttributePlan::inert(PendingTarget::class, [PendingAttribute::class])) { throw new RuntimeException('A stale negative marker relationship survived alias declaration.'); }
+if (\Elide\Runtime\ClassAttributePlan::inert(PendingTarget::class, [PendingAttribute::class])) { throw new RuntimeException('A stale negative marker relationship survived alias declaration.'); }
 echo 'marker';
 SOURCE);
     $process = proc_open([PHP_BINARY, $root.'/marker.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);

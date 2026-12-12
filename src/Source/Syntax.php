@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Source;
+namespace Elide\Source;
 
 use LogicException;
 use PhpParser\Node\Scalar\Int_;

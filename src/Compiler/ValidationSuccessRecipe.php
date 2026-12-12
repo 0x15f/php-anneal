@@ -2,9 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Source\Metadata;
+use Elide\Source\Definition;
+use Elide\Source\Metadata;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\PrettyPrinter\Standard;
 use ReflectionClass;
@@ -44,6 +45,10 @@ final class ValidationSuccessRecipe
 
     public static function supported(): bool
     {
+        $dependent = (new ReflectionClass('Illuminate\\Validation\\Validator'))->getDefaultProperties()['dependentRules'] ?? null;
+        if (! is_array($dependent) || array_intersect(['Required', 'String', 'Array', 'Integer', 'Min', 'Max'], $dependent) !== []) {
+            return false;
+        }
         foreach ([
             // ParameterizedRule additions affect objects, which never enter this path.
             'Illuminate\\Validation\\ValidationRuleParser' => ['adc35ea5a1f9ac5f7738d8dd75948c715651b25d615ba8e6e0f4bcb558778ffe', 'd4d5dc49796144e57da95fe08ebe9b6e76af1964538212cc96aab928a01b2df4'],
@@ -70,14 +75,24 @@ final class ValidationSuccessRecipe
         return true;
     }
 
-    public static function method(): ClassMethod
+    public static function method(string $root): ClassMethod
     {
-        return GeneratedSyntax::method(<<<'SOURCE'
-private function __anneal_builtinSuccess()
+        $warm = $proofs = [];
+        foreach (['Illuminate\\Support\\Str', 'Illuminate\\Support\\Arr', 'Illuminate\\Validation\\ValidationRuleParser'] as $class) {
+            $name = var_export($class, true);
+            $warm[] = '\\class_exists('.$name.', false)';
+            $proofs[] = '\\Elide\\Runtime\\DefinitionPlan::accepts('.$name.', '.var_export(Definition::of(new ReflectionClass($class), $root), true).')';
+        }
+        $guard = 'static $__elide_sdk; if (!('.implode(' && ', $warm).') || !($__elide_sdk ??= ('.implode(' && ', $proofs).'))) { return false; }';
+        $dependent = (new ReflectionClass('Illuminate\\Validation\\Validator'))->getDefaultProperties()['dependentRules'];
+
+        return GeneratedSyntax::method(str_replace(['__SDK_CHECK__', '__DEPENDENT_DEFAULT__'], [$guard, var_export($dependent, true)], <<<'SOURCE'
+private function __elide_builtinSuccess()
 {
-    if (\get_class($this) !== self::class || $this->extensions !== [] || $this->excludeAttributes !== [] || $this->ensureExponentWithinAllowedRangeUsing !== null || $this->rules === [] || $this->defaultNumericRules !== ['Numeric', 'Integer', 'Decimal'] || $this->numericRules !== $this->defaultNumericRules) {
+    if (\get_class($this) !== self::class || $this->extensions !== [] || $this->excludeAttributes !== [] || $this->ensureExponentWithinAllowedRangeUsing !== null || $this->rules === [] || $this->defaultNumericRules !== ['Numeric', 'Integer', 'Decimal'] || $this->numericRules !== $this->defaultNumericRules || $this->dependentRules !== __DEPENDENT_DEFAULT__) {
         return false;
     }
+    __SDK_CHECK__
     // The native getSize body lives in its trait's helper namespace.
     foreach (['is_numeric', 'is_array', 'count', 'mb_strlen', 'is_null', 'is_string', 'trim', 'is_countable', 'filter_var', 'is_int', 'strpbrk'] as $helper) {
         if (\function_exists('Illuminate\\Validation\\Concerns\\'.$helper)) { return false; }
@@ -112,6 +127,9 @@ private function __anneal_builtinSuccess()
             }
         }
         if (\is_object($value) || \is_resource($value)) { return false; }
+        // PHP 8.5 reports nonfinite float coercions. Do not speculate and then
+        // repeat an observable native warning when falling back.
+        if (\is_float($value) && !\is_finite($value)) { return false; }
         $integer = \in_array('integer', $rules, true);
         $size = null;
         foreach ($rules as $rule) {
@@ -149,6 +167,6 @@ private function __anneal_builtinSuccess()
     $this->currentRule = $lastRule;
     return true;
 }
-SOURCE);
+SOURCE));
     }
 }

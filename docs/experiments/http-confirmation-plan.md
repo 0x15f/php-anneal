@@ -8,7 +8,7 @@ The selected candidate is **stock**. The baseline is native Laravel. The runtime
 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M
 ```
 
-The first kernel confirmation is retained, including its failure to satisfy the acceptance criterion. Its geometric mean throughput ratio was **1.4240985736627243**, its one-sided lower bound was **1.26512046522813**, and `accepted` was **false**. The original is `/private/tmp/anneal-stock-confirmation.json`; the retained repository copy is `docs/experiments/results/http-kernel-initial-confirmation-php84-laravel13.json`.
+The first kernel confirmation is retained, including its failure to satisfy the acceptance criterion. Its geometric mean throughput ratio was **1.4240985736627243**, its one-sided lower bound was **1.26512046522813**, and `accepted` was **false**. The original is `/private/tmp/elide-stock-confirmation.json`; the retained repository copy is `docs/experiments/results/http-kernel-initial-confirmation-php84-laravel13.json`.
 
 The next confirmation uses revised compiler source and a longer, fixed measurement batch. Request content and application work stay the same: request construction, Laravel HTTP kernel handling, FormRequest validation, controller dependency injection, middleware, events, sync jobs, termination, and scoped-instance reset. Response verification remains outside timing. Source changes and measurement changes must be reported alongside both outcomes.
 

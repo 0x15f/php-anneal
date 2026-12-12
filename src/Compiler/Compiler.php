@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Configuration;
-use Anneal\Diagnostic;
-use Anneal\Source\ApplicationMetadata;
-use Anneal\Source\Definition;
-use Anneal\Source\Index;
-use Anneal\Source\Metadata;
-use Anneal\Support\BuildStore;
-use Anneal\Support\Filesystem;
+use Elide\Configuration;
+use Elide\Diagnostic;
+use Elide\Source\ApplicationMetadata;
+use Elide\Source\Definition;
+use Elide\Source\Index;
+use Elide\Source\Metadata;
+use Elide\Support\BuildStore;
+use Elide\Support\Filesystem;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 76;
+    public const FORMAT = 77;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -79,8 +79,8 @@ final class Compiler
             }
             $generated['BuildsServices.php'] = $container->compile($constructorClasses, $config->root, in_array('attributes.noop', $config->intrinsics, true), $stockHelpers);
             $diagnostics = [...$diagnostics, ...$container->diagnostics];
-            $generated['Container.php'] = "<?php\n\nnamespace Anneal\\Generated;\n\nclass Container extends \\Illuminate\\Container\\Container\n{\n    use BuildsServices;\n}\n";
-            $generated['Application.php'] = "<?php\n\nnamespace Anneal\\Generated;\n\nclass Application extends \\Illuminate\\Foundation\\Application\n{\n    use BuildsServices;\n}\n";
+            $generated['Container.php'] = "<?php\n\nnamespace Elide\\Generated;\n\nclass Container extends \\Illuminate\\Container\\Container\n{\n    use BuildsServices;\n}\n";
+            $generated['Application.php'] = "<?php\n\nnamespace Elide\\Generated;\n\nclass Application extends \\Illuminate\\Foundation\\Application\n{\n    use BuildsServices;\n}\n";
         }
         if (in_array('graphs.stages', $config->intrinsics, true) && ! in_array('graphs', $config->passes, true)) {
             throw new RuntimeException('The graphs.stages intrinsic requires the graphs pass.');
@@ -213,7 +213,7 @@ final class Compiler
             }
             $dependencies = [];
             foreach ($finder->findInstanceOf($nodes, Node\Stmt\Class_::class) as $declaration) {
-                if (! $declaration->getAttribute('annealStructural', false)) {
+                if (! $declaration->getAttribute('elideStructural', false)) {
                     continue;
                 }
                 $reflection = new \ReflectionClass($declaration->namespacedName->toString());
@@ -290,7 +290,7 @@ final class Compiler
         $frameworkOverlays['map'] += $facadeFiles['map'];
         $generated += $facadeFiles['files'];
         $diagnostics = [...$diagnostics, ...$facades->diagnostics];
-        $generated['Facades.php'] = "<?php\nnamespace Anneal\\Generated\\Facades;\n// Source facade calls retain their original PHP call site.\n";
+        $generated['Facades.php'] = "<?php\nnamespace Elide\\Generated\\Facades;\n// Source facade calls retain their original PHP call site.\n";
         $generated['EloquentDispatch.php'] = EloquentPass::generate($eloquentMethods, $config->root);
         $generated['MacroDispatch.php'] = MacroPass::generate($macros->recipes, $config->root);
         $bodies = MacroPass::bodies($macros->recipes);
@@ -404,20 +404,20 @@ final class Compiler
     private function autoload(array $map, bool $container, bool $resolution, bool $graphs, bool $methods, bool $controllers, ?array $release, array $origins, array $sourcePlans, array $controllerDefinition, array $bodyTraits, bool $helpers, bool $serializers, array $frameworkOverlays, bool $scopedSerializers): string
     {
         return "<?php\n\n// Cold files use overlays; already-loaded original files retain native source. Runtime services remain dynamic.\n(static function (): void {\n".
-            ($release === null ? '\\Anneal\\Runtime\\Artifact::activate(__DIR__, autoloadFramework: '.($frameworkOverlays === [] ? 'true' : 'false').');'
-                : '\\Anneal\\Runtime\\Artifact::activateImmutable(__DIR__, '.var_export($release, true).');')."\n".
+            ($release === null ? '\\Elide\\Runtime\\Artifact::activate(__DIR__, autoloadFramework: '.($frameworkOverlays === [] ? 'true' : 'false').');'
+                : '\\Elide\\Runtime\\Artifact::activateImmutable(__DIR__, '.var_export($release, true).');')."\n".
             '$map = '.var_export($map, true).";\n".
             '$origins = '.var_export($origins, true).";\n".
             '$native = [];'."\n".
             'foreach ($map as $class => $file) {'."\n".
             '    if (class_exists($class, false) || interface_exists($class, false) || trait_exists($class, false)) {'."\n".
-            '        if ((new \\ReflectionClass($class))->getFileName() !== \\realpath(\\Anneal\\Generated\\PROJECT_ROOT.\'/\'.$origins[$file])) {'."\n".
+            '        if ((new \\ReflectionClass($class))->getFileName() !== \\realpath(\\Elide\\Generated\\PROJECT_ROOT.\'/\'.$origins[$file])) {'."\n".
             '            throw new \\RuntimeException(\'Loaded application declaration does not match original source ownership.\');'."\n        }\n".
             '        $native[$file] = true;'."\n    }\n}\n".
             'foreach ($map as $class => $file) { if (isset($native[$file])) { unset($map[$class]); } }'."\n".
-            '\\Anneal\\Runtime\\DefinitionPlan::sources($origins, __DIR__, \\Anneal\\Generated\\PROJECT_ROOT, $native);'."\n".
-            '\\Anneal\\Runtime\\DefinitionPlan::compilerTraits('.var_export($bodyTraits, true).', __DIR__);'."\n".
-            ($frameworkOverlays !== [] ? '\\Anneal\\Runtime\\FrameworkOverlay::install('.var_export($frameworkOverlays, true).', __DIR__);'."\n" : '').
+            '\\Elide\\Runtime\\DefinitionPlan::sources($origins, __DIR__, \\Elide\\Generated\\PROJECT_ROOT, $native);'."\n".
+            '\\Elide\\Runtime\\DefinitionPlan::compilerTraits('.var_export($bodyTraits, true).', __DIR__);'."\n".
+            ($frameworkOverlays !== [] ? '\\Elide\\Runtime\\FrameworkOverlay::install('.var_export($frameworkOverlays, true).', __DIR__);'."\n" : '').
             ($serializers && $scopedSerializers ? 'require_once __DIR__.\'/SerializerPlans.php\';'."\n" : '').
             (isset($frameworkOverlays['Illuminate\\Pipeline\\Pipeline']) ? 'require_once __DIR__.\'/PipelinePlans.php\';'."\n" : '').
             (isset($frameworkOverlays['Illuminate\\Bus\\Dispatcher']) ? 'require_once __DIR__.\'/BusPlans.php\';'."\n" : '').
@@ -432,14 +432,14 @@ final class Compiler
             ($graphs ? 'require_once __DIR__.\'/GraphFactories.php\';'."\n" : '').
             ($resolution ? 'require_once __DIR__.\'/ResolvesServices.php\';'."\n" : '').
             ($methods ? 'require_once __DIR__.\'/CallsServices.php\';'."\n" : '').
-            ($controllers ? 'if (! \\Anneal\\Runtime\\DefinitionPlan::accepts(\\Illuminate\\Routing\\ControllerDispatcher::class, '.var_export($controllerDefinition, true).')) {'."\n".
+            ($controllers ? 'if (! \\Elide\\Runtime\\DefinitionPlan::accepts(\\Illuminate\\Routing\\ControllerDispatcher::class, '.var_export($controllerDefinition, true).')) {'."\n".
                 '    throw new \\RuntimeException(\'Generated controller dispatcher requires its compiled framework definition.\');'."\n}\n".
                 'require_once __DIR__.\'/ControllerDispatcher.php\';'."\n" : '').
             '$plans = '.var_export($sourcePlans, true).";\n".
             'spl_autoload_register(static function (string $class) use ($map, $plans): void {'."\n".
-            '    if (isset($map[$class])) { \\Anneal\\Runtime\\DefinitionPlan::load($map[$class], $plans[$map[$class]] ?? [], __DIR__); }'."\n".
-            ($container ? '    elseif ($class === \'Anneal\\Generated\\Container\') { require_once __DIR__.\'/Container.php\'; }'."\n".
-                '    elseif ($class === \'Anneal\\Generated\\Application\') { require_once __DIR__.\'/Application.php\'; }'."\n" : '').
+            '    if (isset($map[$class])) { \\Elide\\Runtime\\DefinitionPlan::load($map[$class], $plans[$map[$class]] ?? [], __DIR__); }'."\n".
+            ($container ? '    elseif ($class === \'Elide\\Generated\\Container\') { require_once __DIR__.\'/Container.php\'; }'."\n".
+                '    elseif ($class === \'Elide\\Generated\\Application\') { require_once __DIR__.\'/Application.php\'; }'."\n" : '').
             '}, true, true);'."\n})();\n";
     }
 }

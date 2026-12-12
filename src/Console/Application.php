@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Console;
+namespace Elide\Console;
 
-use Anneal\BuildContext;
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Profiling\Container;
-use Anneal\Profiling\Session;
-use Anneal\Project;
-use Anneal\Runtime\Artifact;
-use Anneal\Support\BuildStore;
-use Anneal\Support\Filesystem;
+use Elide\BuildContext;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Profiling\Container;
+use Elide\Profiling\Session;
+use Elide\Project;
+use Elide\Runtime\Artifact;
+use Elide\Support\BuildStore;
+use Elide\Support\Filesystem;
 use RuntimeException;
 
 final class Application
@@ -24,9 +24,9 @@ final class Application
             $command = $argv[1] ?? 'help';
             $options = $this->options(array_slice($argv, 2));
             if ($command === 'help' || $command === '--help') {
-                echo "Anneal — compile Laravel's dynamic wiring into PHP.\n\n".
+                echo "Elide — Ahead-of-time transpilation for Laravel applications.\n\n".
                     "Commands: init, analyze, compile, verify, explain, profile, clean, version\n".
-                    "Options: --project=PATH --config=anneal.php --json --boot --strict --runner=FILE --no-autoload\n\n".
+                    "Options: --project=PATH --config=elide.php --json --boot --strict --runner=FILE --no-autoload\n\n".
                     "--no-autoload verifies framework source files without loading cold declarations (verify/explain only).\n".
                     "--boot executes the project's bootstrap and service providers.\n".
                     "Generated application source is private to the project; do not publish it.\n";
@@ -34,14 +34,14 @@ final class Application
                 return 0;
             }
             if ($command === 'version') {
-                echo 'Anneal '.Compiler::VERSION."\n";
+                echo 'Elide '.Compiler::VERSION."\n";
 
                 return 0;
             }
             BuildContext::enter($command === 'profile' ? 'profile' : 'compile');
             $context = true;
             $root = realpath($options['project'] ?? getcwd()) ?: throw new RuntimeException('Project does not exist.');
-            $file = $options['config'] ?? 'anneal.php';
+            $file = $options['config'] ?? 'elide.php';
             if (str_contains($file, '/') || str_contains($file, '\\') || $file === '') {
                 throw new RuntimeException('Configuration must be a filename in the project root.');
             }
@@ -49,8 +49,8 @@ final class Application
                 if (file_exists($root.'/'.$file)) {
                     throw new RuntimeException('Configuration already exists.');
                 }
-                Filesystem::write($root.'/'.$file, "<?php\n\nreturn [\n    'sources' => ['app'],\n    'output' => '.anneal',\n    'passes' => ['container', 'facades'],\n    'classes' => [],\n    'intrinsics' => [],\n];\n");
-                echo "Created $file. Add /.anneal/ to your project's .gitignore.\n";
+                Filesystem::write($root.'/'.$file, "<?php\n\nreturn [\n    'sources' => ['app'],\n    'output' => '.elide',\n    'passes' => ['container', 'facades'],\n    'classes' => [],\n    'intrinsics' => [],\n];\n");
+                echo "Created $file. Add /.elide/ to your project's .gitignore.\n";
 
                 return 0;
             }
@@ -67,8 +67,8 @@ final class Application
                 try {
                     $application = Project::load($config, true);
                     $boot = Session::stopReport();
-                    if (! $application instanceof Container && ! $application instanceof \Anneal\Profiling\Application) {
-                        throw new RuntimeException('Use Anneal\\Profiling\\Application or Container in your profiling bootstrap.');
+                    if (! $application instanceof Container && ! $application instanceof \Elide\Profiling\Application) {
+                        throw new RuntimeException('Use Elide\\Profiling\\Application or Container in your profiling bootstrap.');
                     }
                     $runner = require Filesystem::within($root, $options['runner']);
                     if (! is_callable($runner)) {
@@ -124,7 +124,7 @@ final class Application
 
             return 0;
         } catch (\Throwable $error) {
-            fwrite(STDERR, 'Anneal: '.$error->getMessage()."\n");
+            fwrite(STDERR, 'Elide: '.$error->getMessage()."\n");
 
             return 1;
         } finally {

@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Support\Filesystem;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Attributes\Scoped;
 use Illuminate\Container\Container;
@@ -79,7 +79,7 @@ class GraphAttributeScopeEntry
     public function __construct(public GraphAttributeScope $scope) {}
 }
 
-$root = sys_get_temp_dir().'/anneal-graph-attributes-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-graph-attributes-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 mkdir($root.'/app');
 try {
@@ -94,11 +94,11 @@ try {
     if (GraphAttributeLog::$constructed !== 0) {
         throw new RuntimeException('Planning instantiated an attribute.');
     }
-    require $root.'/.anneal/autoload.php';
+    require $root.'/.elide/autoload.php';
     $rows = [];
     $containers = [];
     $frames = [];
-    foreach ([new Container, new Anneal\Generated\Container] as $container) {
+    foreach ([new Container, new Elide\Generated\Container] as $container) {
         $containers[] = WeakReference::create($container);
         GraphAttributeLog::$events = GraphAttributeLog::$parameters = [];
         GraphAttributeLog::$constructed = 0;
@@ -151,8 +151,8 @@ try {
     if ($frames[1][1] >= $frames[0][1] || $rows[0][0][5] !== [true, true]) {
         throw new RuntimeException('Attributed graphs did not remove native frames or preserve callback binding mutations.');
     }
-    $policies = (new ReflectionClass(Anneal\Generated\Container::class))->getStaticPropertyValue('__annealGraphPolicies');
-    if (($policies[Anneal\Generated\Container::class] ?? null) !== true) {
+    $policies = (new ReflectionClass(Elide\Generated\Container::class))->getStaticPropertyValue('__elideGraphPolicies');
+    if (($policies[Elide\Generated\Container::class] ?? null) !== true) {
         throw new RuntimeException('Attributed factory policy was not active.');
     }
     echo "PASS attributed graph wiring, fresh parameter reflection, live handlers/configuration, scopes, exceptions and container lifetime\n";

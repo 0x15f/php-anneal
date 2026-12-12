@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Source\Definition;
-use Anneal\Source\Metadata;
-use Anneal\Source\Syntax;
+use Elide\Source\Definition;
+use Elide\Source\Metadata;
+use Elide\Source\Syntax;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
 use ReflectionClass;
@@ -198,7 +198,7 @@ final class PureGraphCompiler
             return $this->recursiveMethod($name, $plan, $branches, $policy);
         }
         $keys = array_values(array_unique($plan['dependencies']));
-        $guard = ['! (self::$__annealGraphPolicies[$this::class] ??= \\Anneal\\Runtime\\GraphPolicy::accepts($this, GraphDefinition::POLICY))'];
+        $guard = ['! (self::$__elideGraphPolicies[$this::class] ??= \\Elide\\Runtime\\GraphPolicy::accepts($this, GraphDefinition::POLICY))'];
         foreach (['instances', 'aliases', 'with', 'buildStack', 'contextual', 'globalBeforeResolvingCallbacks', 'beforeResolvingCallbacks'] as $property) {
             $guard[] = '! isset($this->'.$property.') || ! \\is_array($this->'.$property.')';
         }
@@ -212,8 +212,8 @@ final class PureGraphCompiler
             $missing = 'true';
             $guard[] = '(isset($this->instances['.$key.']) ? ('.$typeGuard.') : '.$missing.')';
         }
-        $guard[] = '$this->beforeResolvingCallbacks !== [] && ! \\Anneal\\Runtime\\PureCallbacks::irrelevant($this->beforeResolvingCallbacks, '.var_export($keys, true).', '.var_export(hash('sha256', implode("\0", $keys)), true).')';
-        $guard[] = '! \\class_exists('.var_export($plan['root'], true).', false) || ! \\Anneal\\Runtime\\DefinitionPlan::accepts('.var_export($plan['root'], true).', '.var_export($plan['definition'], true).')';
+        $guard[] = '$this->beforeResolvingCallbacks !== [] && ! \\Elide\\Runtime\\PureCallbacks::irrelevant($this->beforeResolvingCallbacks, '.var_export($keys, true).', '.var_export(hash('sha256', implode("\0", $keys)), true).')';
+        $guard[] = '! \\class_exists('.var_export($plan['root'], true).', false) || ! \\Elide\\Runtime\\DefinitionPlan::accepts('.var_export($plan['root'], true).', '.var_export($plan['definition'], true).')';
         $arguments = array_map(static fn ($dependency) => '$this->instances['.var_export($dependency, true).']', $plan['dependencies']);
         $writes = '';
 
@@ -282,7 +282,7 @@ final class PureGraphCompiler
         $keys[$abstract] = true;
         $key = var_export($abstract, true);
         $cached = '$this->instances['.$key.']';
-        $before = '$this->beforeResolvingCallbacks !== [] && ! \\Anneal\\Runtime\\PureCallbacks::irrelevant($this->beforeResolvingCallbacks, '.var_export([$abstract], true).', '.var_export(hash('sha256', $abstract), true).')';
+        $before = '$this->beforeResolvingCallbacks !== [] && ! \\Elide\\Runtime\\PureCallbacks::irrelevant($this->beforeResolvingCallbacks, '.var_export([$abstract], true).', '.var_export(hash('sha256', $abstract), true).')';
         $cachedBad = '(! \\class_exists('.$key.', false) && ! \\interface_exists('.$key.', false)) || ! ('.$cached.' instanceof \\'.$abstract.') || ('.$before.')';
         $missingBad = 'true';
         $expression = $cached;
@@ -303,7 +303,7 @@ final class PureGraphCompiler
             foreach ($node['plan']['resolved'] as $resolved) {
                 $writes .= '$this->resolved['.var_export($resolved, true).'] = true;';
             }
-            $writes .= '$annealTransient = true;}';
+            $writes .= '$elideTransient = true;}';
         }
         $bad = '(isset($this->aliases['.$key.']) || (isset('.$cached.') ? ('.$cachedBad.') : '.$missingBad.'))';
 
@@ -312,14 +312,14 @@ final class PureGraphCompiler
 
     private function recursiveMethod(string $name, array $plan, array $nodes, array $policy): string
     {
-        $guard = ['! (self::$__annealGraphPolicies[$this::class] ??= \\Anneal\\Runtime\\GraphPolicy::accepts($this, GraphDefinition::POLICY))'];
+        $guard = ['! (self::$__elideGraphPolicies[$this::class] ??= \\Elide\\Runtime\\GraphPolicy::accepts($this, GraphDefinition::POLICY))'];
         foreach (['instances', 'aliases', 'with', 'buildStack', 'contextual', 'globalBeforeResolvingCallbacks', 'beforeResolvingCallbacks'] as $property) {
             $guard[] = '! isset($this->'.$property.') || ! \\is_array($this->'.$property.')';
         }
         $guard[] = '$this->contextual !== [] || $this->globalBeforeResolvingCallbacks !== []';
         $guard[] = '($this->with === [] ? [] : $this->with[\\array_key_last($this->with)]) !== []';
         $guard[] = '($this instanceof \\Illuminate\\Foundation\\Application && (! isset($this->deferredServices) || ! \\is_array($this->deferredServices)))';
-        $guard[] = '! \\class_exists('.var_export($plan['root'], true).', false) || ! \\Anneal\\Runtime\\DefinitionPlan::accepts('.var_export($plan['root'], true).', '.var_export($plan['definition'], true).')';
+        $guard[] = '! \\class_exists('.var_export($plan['root'], true).', false) || ! \\Elide\\Runtime\\DefinitionPlan::accepts('.var_export($plan['root'], true).', '.var_export($plan['definition'], true).')';
         $keys = $lowered = [];
         foreach ($nodes as $abstract => $node) {
             $lowered[$abstract] = $this->recursiveNode($node, $policy, $keys);
@@ -333,12 +333,12 @@ final class PureGraphCompiler
             $writes .= $lowered[$dependency]['writes'];
         }
 
-        return 'private function '.$name.'() { if ('.implode(' || ', $guard).') { return null; } $annealTransient = false; $object = new \\'.$plan['root'].'('.implode(', ', $arguments).'); '.$writes.' \\reset($this->buildStack); if ($annealTransient) { \\reset($this->with); } return $object; }';
+        return 'private function '.$name.'() { if ('.implode(' || ', $guard).') { return null; } $elideTransient = false; $object = new \\'.$plan['root'].'('.implode(', ', $arguments).'); '.$writes.' \\reset($this->buildStack); if ($elideTransient) { \\reset($this->with); } return $object; }';
     }
 
     private function guards(array $plan, array $policy): array
     {
-        $guard = ['! (self::$__annealGraphPolicies[$this::class] ??= \\Anneal\\Runtime\\GraphPolicy::accepts($this, GraphDefinition::POLICY))'];
+        $guard = ['! (self::$__elideGraphPolicies[$this::class] ??= \\Elide\\Runtime\\GraphPolicy::accepts($this, GraphDefinition::POLICY))'];
         foreach (['bindings', 'instances', 'aliases', 'extenders', 'with', 'buildStack', 'resolved', 'checkedForAttributeBindings', 'checkedForSingletonOrScopedAttributes'] as $property) {
             $guard[] = '! \\is_array($this->'.$property.')';
         }
@@ -348,7 +348,7 @@ final class PureGraphCompiler
         $guard[] = '($this->with === [] ? [] : $this->with[\\array_key_last($this->with)]) !== []';
         foreach ($plan['definitions'] as $class => $definition) {
             $key = var_export($class, true);
-            $guard[] = '! \\class_exists('.$key.', false) || ! \\Anneal\\Runtime\\DefinitionPlan::accepts('.$key.', '.var_export($definition, true).')';
+            $guard[] = '! \\class_exists('.$key.', false) || ! \\Elide\\Runtime\\DefinitionPlan::accepts('.$key.', '.var_export($definition, true).')';
             if ($class === $plan['root']) {
                 continue;
             }
@@ -358,7 +358,7 @@ final class PureGraphCompiler
         }
         foreach ($plan['bindings'] as $abstract => $concrete) {
             $key = var_export($abstract, true);
-            $guard[] = '! isset($this->bindings['.$key.']) || ! \\is_array($this->bindings['.$key.']) || ($this->bindings['.$key.'][\'shared\'] ?? null) !== false || ! ($this->bindings['.$key.'][\'concrete\'] ?? null) instanceof \\Closure || ! \\Anneal\\Runtime\\BindingRecipe::matches($this->bindings['.$key.'][\'concrete\'], '.$key.', '.var_export($concrete, true).', GraphDefinition::POLICY[\'binding\'])';
+            $guard[] = '! isset($this->bindings['.$key.']) || ! \\is_array($this->bindings['.$key.']) || ($this->bindings['.$key.'][\'shared\'] ?? null) !== false || ! ($this->bindings['.$key.'][\'concrete\'] ?? null) instanceof \\Closure || ! \\Elide\\Runtime\\BindingRecipe::matches($this->bindings['.$key.'][\'concrete\'], '.$key.', '.var_export($concrete, true).', GraphDefinition::POLICY[\'binding\'])';
         }
         $keys = array_values(array_diff(array_unique([...array_keys($plan['definitions']), ...array_keys($plan['bindings'])]), [$plan['root']]));
         foreach ($keys as $abstract) {
@@ -370,7 +370,7 @@ final class PureGraphCompiler
             }
         }
         foreach (['beforeResolvingCallbacks', 'resolvingCallbacks', 'afterResolvingCallbacks'] as $property) {
-            $guard[] = '! \\is_array($this->'.$property.') || ($this->'.$property.' !== [] && ! \\Anneal\\Runtime\\PureCallbacks::irrelevant($this->'.$property.', '.var_export($keys, true).', '.var_export(hash('sha256', implode("\0", $keys)), true).'))';
+            $guard[] = '! \\is_array($this->'.$property.') || ($this->'.$property.' !== [] && ! \\Elide\\Runtime\\PureCallbacks::irrelevant($this->'.$property.', '.var_export($keys, true).', '.var_export(hash('sha256', implode("\0", $keys)), true).'))';
         }
         foreach (array_unique($plan['resolved']) as $abstract) {
             $key = var_export($abstract, true);

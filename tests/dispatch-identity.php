@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 
-$root = sys_get_temp_dir().'/anneal-dispatch-identity-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-dispatch-identity-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 try {
@@ -107,12 +107,12 @@ if ($argv[2] === 'eloquent') {
     echo json_encode($result, JSON_THROW_ON_ERROR);
     exit;
 }
-if ($argv[1] === 'compiled') { require __DIR__.'/.anneal/autoload.php'; }
+if ($argv[1] === 'compiled') { require __DIR__.'/.elide/autoload.php'; }
 if (in_array($argv[2], ['alternative', 'private'], true)) { require __DIR__.'/'.$argv[2].'.php'; }
 if ($argv[2] !== 'cold') { class_exists(DispatchIdentity\Counter::class); }
 $result = DispatchIdentity\Calls::register();
 $counter = new DispatchIdentity\Counter;
-if ($argv[1] === 'compiled' && $argv[2] === 'hot' && !array_filter(get_class_methods($counter), static fn ($name) => str_starts_with($name, '__anneal_body_'))) { throw new RuntimeException('Hot macro fixture did not load the compiled methods.'); }
+if ($argv[1] === 'compiled' && $argv[2] === 'hot' && !array_filter(get_class_methods($counter), static fn ($name) => str_starts_with($name, '__elide_body_'))) { throw new RuntimeException('Hot macro fixture did not load the compiled methods.'); }
 try {
     for ($i = 0; $i < 512; $i++) { $call = $argv[2] === 'private' ? DispatchIdentity\Calls::hidden($counter) : DispatchIdentity\Calls::execute($counter); }
 } catch (Throwable $error) { $call = [$error::class, $error->getMessage()]; }

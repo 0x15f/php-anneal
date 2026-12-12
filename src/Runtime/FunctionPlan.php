@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Runtime;
+namespace Elide\Runtime;
 
 final class FunctionPlan
 {
@@ -13,7 +13,7 @@ final class FunctionPlan
             return false;
         }
         $function = new \ReflectionFunction($name);
-        $file = isset($expected['project']) ? constant('Anneal\\Generated\\PROJECT_ROOT').'/'.$expected['project'] : $expected['external'];
+        $file = isset($expected['project']) ? constant('Elide\\Generated\\PROJECT_ROOT').'/'.$expected['project'] : $expected['external'];
 
         return $function->getName() === $name && $function->getFileName() === $file
             && $function->getStartLine() === $expected['start'] && $function->getEndLine() === $expected['end'];

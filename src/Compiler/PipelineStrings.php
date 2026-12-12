@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
 use LogicException;
 use PhpParser\Node;
@@ -64,7 +64,7 @@ PHP);
                 continue;
             }
             $key = var_export($class, true);
-            $proof = '(\\Anneal\\Generated\\PipelinePlans::$accepted['.$key.'] ??= \\Anneal\\Runtime\\DefinitionPlan::accepts('.$key.', \\Anneal\\Generated\\PipelinePlans::PIPELINES['.$key.']))';
+            $proof = '(\\Elide\\Generated\\PipelinePlans::$accepted['.$key.'] ??= \\Elide\\Runtime\\DefinitionPlan::accepts('.$key.', \\Elide\\Generated\\PipelinePlans::PIPELINES['.$key.']))';
             $arms[] = $key.' => '.$proof.$guard.' ? [$pipe, []] : '.$native;
         }
         if ($arms === []) {

@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Source\Metadata;
-use Anneal\Source\Syntax;
+use Elide\Source\Metadata;
+use Elide\Source\Syntax;
 use LogicException;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
@@ -55,7 +55,7 @@ final class NativeSerializerRecipe
 
             return $name;
         };
-        $snapshot = $fresh('__anneal_properties');
+        $snapshot = $fresh('__elide_properties');
         $loopFound = false;
         foreach ($fieldPlan['node']->stmts as $index => $loop) {
             if (! $loop instanceof Node\Stmt\Foreach_) {
@@ -93,11 +93,11 @@ final class NativeSerializerRecipe
                 $blocks[] = new Node\Stmt\Do_(new Node\Expr\ConstFetch(new Node\Name('false')), $statements);
             }
             $proof = new Node\Expr\AssignOp\Coalesce(
-                new Node\Expr\StaticPropertyFetch(new Node\Name\FullyQualified('Anneal\\Generated\\SerializerPlans'), 'shapes'),
-                new Node\Expr\StaticCall(new Node\Name\FullyQualified('Anneal\\Runtime\\SerializerFields'), 'accepts', [
-                    new Node\Arg(new Node\Expr\ClassConstFetch(new Node\Name\FullyQualified('Anneal\\Generated\\SerializerPlans'), 'SHAPES'))]),
+                new Node\Expr\StaticPropertyFetch(new Node\Name\FullyQualified('Elide\\Generated\\SerializerPlans'), 'shapes'),
+                new Node\Expr\StaticCall(new Node\Name\FullyQualified('Elide\\Runtime\\SerializerFields'), 'accepts', [
+                    new Node\Arg(new Node\Expr\ClassConstFetch(new Node\Name\FullyQualified('Elide\\Generated\\SerializerPlans'), 'SHAPES'))]),
             );
-            $capture = new Node\Expr\StaticCall(new Node\Name\FullyQualified('Anneal\\Runtime\\SerializerFields'), 'capture', [
+            $capture = new Node\Expr\StaticCall(new Node\Name\FullyQualified('Elide\\Runtime\\SerializerFields'), 'capture', [
                 new Node\Arg($loop->expr->var),
                 new Node\Arg(new Node\Expr\Array_(array_map(static fn (string $field) => new Node\ArrayItem(new Node\Scalar\String_($field)), $fields))),
             ]);
@@ -127,7 +127,7 @@ final class NativeSerializerRecipe
             {
                 return $node === $this->target && $node instanceof Node\Expr\MethodCall
                     ? new Node\Expr\FuncCall(new Node\Expr\StaticCall(new Node\Name\FullyQualified('Closure'), 'bind', [
-                        new Node\Arg(new Node\Expr\StaticPropertyFetch(new Node\Name\FullyQualified('Anneal\\Generated\\SerializerPlans'), 'fields_'.$this->key)),
+                        new Node\Arg(new Node\Expr\StaticPropertyFetch(new Node\Name\FullyQualified('Elide\\Generated\\SerializerPlans'), 'fields_'.$this->key)),
                         new Node\Arg(new Node\Expr\Variable('this')), new Node\Arg(new Node\Expr\ClassConstFetch(new Node\Name\FullyQualified(NativeSerializerRecipe::RESOLVER), 'class'))]), $node->args) : null;
             }
         }))->traverse([$execute['node']]);
@@ -139,9 +139,9 @@ final class NativeSerializerRecipe
         $call = $returns[0]->expr;
         $returns[0]->expr = new Node\Expr\Ternary(new Node\Expr\BinaryOp\BooleanAnd(
             new Node\Expr\BinaryOp\Identical(new Node\Expr\ClassConstFetch($call->var, 'class'), new Node\Expr\ClassConstFetch(new Node\Name\FullyQualified(self::RESOLVER), 'class')),
-            GuardedCall::definition(self::RESOLVER, 'Anneal\\Generated\\SerializerPlans', 'DEFINITION')),
+            GuardedCall::definition(self::RESOLVER, 'Elide\\Generated\\SerializerPlans', 'DEFINITION')),
             new Node\Expr\FuncCall(new Node\Expr\StaticCall(new Node\Name\FullyQualified('Closure'), 'bind', [
-                new Node\Arg(new Node\Expr\StaticPropertyFetch(new Node\Name\FullyQualified('Anneal\\Generated\\SerializerPlans'), 'execute_'.$key)),
+                new Node\Arg(new Node\Expr\StaticPropertyFetch(new Node\Name\FullyQualified('Elide\\Generated\\SerializerPlans'), 'execute_'.$key)),
                 new Node\Arg($call->var), new Node\Arg(new Node\Expr\ClassConstFetch(new Node\Name\FullyQualified(self::RESOLVER), 'class'))]), $call->args), $call);
 
         return ['root' => $root, 'execute' => $execute, 'fields' => $fieldPlan];

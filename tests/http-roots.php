@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Compiler\GeneratedSyntax;
-use Anneal\Compiler\HttpRoots;
-use Anneal\Configuration;
-use Anneal\Generated\Container;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Compiler\GeneratedSyntax;
+use Elide\Compiler\HttpRoots;
+use Elide\Configuration;
+use Elide\Generated\Container;
+use Elide\Support\Filesystem;
 use Fruitcake\Cors\CorsService;
 use Illuminate\Foundation\Http\Middleware\PreventRequestsDuringMaintenance;
 use Illuminate\Http\Middleware\HandleCors;
@@ -54,7 +54,7 @@ foreach ([
         throw new RuntimeException('Unknown SDK default middleware source did not decline discovery.');
     }
 }
-$root = sys_get_temp_dir().'/anneal-http-roots-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-http-roots-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
     mkdir($root.'/app');
@@ -73,13 +73,13 @@ try {
         throw new RuntimeException('Default constructor roots unexpectedly expanded.');
     }
     (new Compiler)->run(new Configuration($root, passes: ['container'], intrinsics: ['http.middleware']));
-    $compiled = file_get_contents($root.'/.anneal/BuildsServices.php');
+    $compiled = file_get_contents($root.'/.elide/BuildsServices.php');
     foreach ($roots as $name) {
         if (! str_contains($compiled, 'case \\'.$name.'::class:')) {
             throw new RuntimeException('Opt-in HTTP constructor root was omitted: '.$name);
         }
     }
-    require $root.'/.anneal/autoload.php';
+    require $root.'/.elide/autoload.php';
     $container = new Container;
     $container->instance(Illuminate\Contracts\Container\Container::class, $container);
     $cors = new CorsService([]);

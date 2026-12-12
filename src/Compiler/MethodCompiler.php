@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
-use Anneal\Source\Definition;
-use Anneal\Source\Metadata;
-use Anneal\Source\StableClass;
+use Elide\Diagnostic;
+use Elide\Source\Definition;
+use Elide\Source\Metadata;
+use Elide\Source\StableClass;
 use ReflectionClass;
 use ReflectionNamedType;
 
@@ -54,7 +54,7 @@ final class MethodCompiler
                     $type = $parameter->getType();
                     if ($parameter->getAttributes() !== []) {
                         $attributed = true;
-                        $instructions[] = '                    \\Anneal\\Runtime\\MethodParameters::append($this, $annealParameters['.$parameter->getPosition().'], $remaining, $arguments);';
+                        $instructions[] = '                    \\Elide\\Runtime\\MethodParameters::append($this, $elideParameters['.$parameter->getPosition().'], $remaining, $arguments);';
 
                         continue;
                     }
@@ -102,17 +102,17 @@ final class MethodCompiler
                     $definitions[$class] = $definition;
                 }
                 $cases[$key] = '            case '.var_export($key, true).':'."\n".
-                    ($method->isStatic() ? '' : '                if (! is_object($callback[0])) { return $this->__annealCallFallback($annealOriginalCallback, $callback, $parameters, $defaultMethod, $annealMode === 1); }'."\n").
-                    '                if (! \\Anneal\\Runtime\\DefinitionPlan::accepts($annealClass, \\Anneal\\Generated\\MethodDefinitions::TYPES[$annealClass])) { return $this->__annealCallFallback($annealOriginalCallback, $callback, $parameters, $defaultMethod, $annealMode === 1); }'."\n".
+                    ($method->isStatic() ? '' : '                if (! is_object($callback[0])) { return $this->__elideCallFallback($elideOriginalCallback, $callback, $parameters, $defaultMethod, $elideMode === 1); }'."\n").
+                    '                if (! \\Elide\\Runtime\\DefinitionPlan::accepts($elideClass, \\Elide\\Generated\\MethodDefinitions::TYPES[$elideClass])) { return $this->__elideCallFallback($elideOriginalCallback, $callback, $parameters, $defaultMethod, $elideMode === 1); }'."\n".
                     '                $class = \\'.$method->getDeclaringClass()->getName().'::class;'."\n".
-                    '                $pushed = $annealMode !== 1 && ! in_array($class, $this->buildStack, true);'."\n".
+                    '                $pushed = $elideMode !== 1 && ! in_array($class, $this->buildStack, true);'."\n".
                     '                if ($pushed) { $this->buildStack[] = $class; }'."\n".
                     ($cleanupOnFailure ? '' : '                $completed = false;'."\n").
                     '                try {'."\n".
                     '                    $remaining = $parameters; $arguments = [];'."\n".
-                    ($attributed ? '                    $annealParameters = (new \\ReflectionMethod(\\'.$class.'::class, '.var_export($method->getName(), true).'))->getParameters();'."\n" : '').
+                    ($attributed ? '                    $elideParameters = (new \\ReflectionMethod(\\'.$class.'::class, '.var_export($method->getName(), true).'))->getParameters();'."\n" : '').
                     implode("\n", $instructions)."\n".
-                    ($attributed ? '                    unset($annealParameters);'."\n" : '').
+                    ($attributed ? '                    unset($elideParameters);'."\n" : '').
                     '                    '.($cleanupOnFailure ? 'return ' : '$result = ').'$callback[0]'.($method->isStatic() ? '::' : '->').$method->getName().'(...array_values(array_merge($arguments, array_values($remaining))));'."\n".
                     ($cleanupOnFailure ? '' : '                    $completed = true; return $result;'."\n").
                     '                }'."\n".
@@ -124,39 +124,39 @@ final class MethodCompiler
         ksort($cases);
         ksort($definitions);
 
-        return "<?php\n\nnamespace Anneal\\Generated;\n\nfinal class MethodDefinitions\n{\n".
+        return "<?php\n\nnamespace Elide\\Generated;\n\nfinal class MethodDefinitions\n{\n".
             '    public const TYPES = '.var_export($definitions, true).";\n".
             '    public const CALLBACKS = '.var_export($callbackPolicy, true).";\n}\n\ntrait CallsServices\n{\n".
-            '    private static array $__annealCallCallbacks = [];'."\n".
+            '    private static array $__elideCallCallbacks = [];'."\n".
             '    public function call($callback, array $parameters = [], $defaultMethod = null)'."\n    {\n".
-            '        if (! (self::$__annealCallCallbacks[$this::class] ??= \\Anneal\\Runtime\\AttributeCallbacks::stock($this, MethodDefinitions::CALLBACKS))) { return parent::call($callback, $parameters, $defaultMethod); }'."\n".
-            '        $annealOriginalCallback = $callback; $annealMode = 0;'."\n".
+            '        if (! (self::$__elideCallCallbacks[$this::class] ??= \\Elide\\Runtime\\AttributeCallbacks::stock($this, MethodDefinitions::CALLBACKS))) { return parent::call($callback, $parameters, $defaultMethod); }'."\n".
+            '        $elideOriginalCallback = $callback; $elideMode = 0;'."\n".
             '        // Modes: original/array=0, resolved factory=1, invokable object=2, static string=3.'."\n".
             '        if (! is_array($callback)) {'."\n".
             '            if (is_object($callback) && $defaultMethod === null && ! $callback instanceof \\Closure) {'."\n".
-            '                $callback = [$callback, \'__invoke\']; $annealMode = 2;'."\n".
+            '                $callback = [$callback, \'__invoke\']; $elideMode = 2;'."\n".
             '            } elseif (is_string($callback) && ! str_contains($callback, \'::\')'."\n".
             '                && (substr_count($callback, \'@\') === 1 || ($defaultMethod && ! str_contains($callback, \'@\'))'."\n".
             '                    || (! $defaultMethod && isset(MethodDefinitions::TYPES[$callback]) && class_exists($callback, false) && method_exists($callback, \'__invoke\')))) {'."\n".
-            '                $annealDefault = $defaultMethod;'."\n".
-            '                if (! $annealDefault && method_exists($callback, \'__invoke\')) { $annealDefault = \'__invoke\'; }'."\n".
-            '                $annealSegments = explode(\'@\', $callback);'."\n".
-            '                $annealMethod = count($annealSegments) === 2 ? $annealSegments[1] : $annealDefault;'."\n".
-            '                $callback = [$this->make($annealSegments[0]), $annealMethod];'."\n".
-            '                $annealMode = 1; $defaultMethod = null;'."\n            }\n".
+            '                $elideDefault = $defaultMethod;'."\n".
+            '                if (! $elideDefault && method_exists($callback, \'__invoke\')) { $elideDefault = \'__invoke\'; }'."\n".
+            '                $elideSegments = explode(\'@\', $callback);'."\n".
+            '                $elideMethod = count($elideSegments) === 2 ? $elideSegments[1] : $elideDefault;'."\n".
+            '                $callback = [$this->make($elideSegments[0]), $elideMethod];'."\n".
+            '                $elideMode = 1; $defaultMethod = null;'."\n            }\n".
 
             '            if (is_string($callback) && substr_count($callback, \'::\') === 1) {'."\n".
-            '                $callback = explode(\'::\', $callback); $annealMode = 3;'."\n            }\n".
+            '                $callback = explode(\'::\', $callback); $elideMode = 3;'."\n            }\n".
             '        }'."\n".
             '        if (! is_array($callback) || count($callback) !== 2 || ! isset($callback[0], $callback[1])'."\n".
             '            || (! is_object($callback[0]) && ! is_string($callback[0])) || ! is_string($callback[1]) || $defaultMethod !== null) {'."\n".
-            '            return $this->__annealCallFallback($annealOriginalCallback, $callback, $parameters, $defaultMethod, $annealMode === 1);'."\n        }\n".
-            '        $annealClass = is_object($callback[0]) ? $callback[0]::class : $callback[0];'."\n".
-            '        if ($annealMode < 2 && $this->hasMethodBinding($annealClass.\'@\'.$callback[1])) {'."\n".
-            '            return $this->__annealCallFallback($annealOriginalCallback, $callback, $parameters, $defaultMethod, $annealMode === 1);'."\n        }\n".
-            '        switch ($annealClass.\'::\'.$callback[1]) {'."\n".implode("\n", $cases)."\n        }\n".
-            '        return $this->__annealCallFallback($annealOriginalCallback, $callback, $parameters, $defaultMethod, $annealMode === 1);'."\n    }\n".
-            '    private function __annealCallFallback($original, $callback, array $parameters, $defaultMethod, bool $factory)'."\n    {\n".
+            '            return $this->__elideCallFallback($elideOriginalCallback, $callback, $parameters, $defaultMethod, $elideMode === 1);'."\n        }\n".
+            '        $elideClass = is_object($callback[0]) ? $callback[0]::class : $callback[0];'."\n".
+            '        if ($elideMode < 2 && $this->hasMethodBinding($elideClass.\'@\'.$callback[1])) {'."\n".
+            '            return $this->__elideCallFallback($elideOriginalCallback, $callback, $parameters, $defaultMethod, $elideMode === 1);'."\n        }\n".
+            '        switch ($elideClass.\'::\'.$callback[1]) {'."\n".implode("\n", $cases)."\n        }\n".
+            '        return $this->__elideCallFallback($elideOriginalCallback, $callback, $parameters, $defaultMethod, $elideMode === 1);'."\n    }\n".
+            '    private function __elideCallFallback($original, $callback, array $parameters, $defaultMethod, bool $factory)'."\n    {\n".
             '        return $factory ? \\Illuminate\\Container\\BoundMethod::call($this, $callback, $parameters)'."\n".
             '            : parent::call($original, $parameters, $defaultMethod);'."\n    }\n}\n";
     }

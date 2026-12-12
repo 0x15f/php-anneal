@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
 use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
@@ -17,7 +17,7 @@ final class SourceLocationPass extends NodeVisitorAbstract
             $relative = $node instanceof Node\Scalar\MagicConst\Dir ? dirname($this->file) : $this->file;
 
             return new Node\Expr\BinaryOp\Concat(
-                new Node\Expr\ConstFetch(new Node\Name\FullyQualified('Anneal\\Generated\\PROJECT_ROOT')),
+                new Node\Expr\ConstFetch(new Node\Name\FullyQualified('Elide\\Generated\\PROJECT_ROOT')),
                 new Node\Scalar\String_($relative === '.' ? '' : '/'.$relative),
             );
         }

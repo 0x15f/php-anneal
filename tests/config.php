@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Support\Filesystem;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
 
-$root = sys_get_temp_dir().'/anneal-config-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-config-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 mkdir($root.'/app');
 try {
@@ -40,13 +40,13 @@ PHP);
         throw new RuntimeException('Facade lowering hid the original configuration key.');
     }
     foreach (['ConfigPlans.php', 'framework/ConfigRepository.php', 'manifest.json'] as $file) {
-        if (is_file($root.'/.anneal/'.$file) && str_contains(file_get_contents($root.'/.anneal/'.$file), $marker)) {
+        if (is_file($root.'/.elide/'.$file) && str_contains(file_get_contents($root.'/.elide/'.$file), $marker)) {
             throw new RuntimeException('Configuration compilation captured a runtime value.');
         }
     }
     $compiled = isset($manifest['framework_overlays']['Illuminate\\Config\\Repository']);
     Filesystem::write($root.'/run.php', '<?php require '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).';'.<<<'PHP'
-if ($argv[1] === 'compiled') { require __DIR__.'/.anneal/autoload.php'; }
+if ($argv[1] === 'compiled') { require __DIR__.'/.elide/autoload.php'; }
 class ConfigEvents { public static array $events = []; }
 class ConfigObject implements \ArrayAccess {
     public function __construct(private array $values) {}
@@ -87,8 +87,8 @@ if ($argv[2] === 'guarded') {
     eval('namespace Illuminate\\Support; function is_null($value) { \\ConfigEvents::$events[] = "support-null"; return \\is_null($value); }');
     $values[] = $config->get('demo.path', 'still-null');
 }
-$flags = class_exists('Anneal\\Generated\\ConfigPlans', false) ? \Anneal\Generated\ConfigPlans::$accepted : [];
-$owned = (new ReflectionClass(\Illuminate\Config\Repository::class))->getFileName() === __DIR__.'/.anneal/framework/ConfigRepository.php';
+$flags = class_exists('Elide\\Generated\\ConfigPlans', false) ? \Elide\Generated\ConfigPlans::$accepted : [];
+$owned = (new ReflectionClass(\Illuminate\Config\Repository::class))->getFileName() === __DIR__.'/.elide/framework/ConfigRepository.php';
 echo json_encode(['values' => $values, 'events' => ConfigEvents::$events, 'owned' => $owned, 'active' => $flags[\Illuminate\Config\Repository::class] ?? null, 'magic' => $flags[ConfigMagic::class] ?? null], JSON_THROW_ON_ERROR);
 PHP);
     $results = [];

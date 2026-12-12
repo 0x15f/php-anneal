@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 use RelationFixture\Record;
 
 function relationChild(string $script, bool $compiled, bool $shadow = false): array
@@ -25,7 +25,7 @@ function relationChild(string $script, bool $compiled, bool $shadow = false): ar
     return [proc_close($process), $output, $error];
 }
 
-$root = sys_get_temp_dir().'/anneal-relations-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-relations-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 mkdir($root.'/app');
 $root = realpath($root);
@@ -76,7 +76,7 @@ SOURCE);
 require __DIR__.'/vendor/autoload.php';
 $GLOBALS['relationHelperCalls'] = 0;
 if (($argv[2] ?? '') === 'shadow') { require __DIR__.'/helpers.php'; }
-if ($argv[1] === 'compiled') { require __DIR__.'/.anneal/autoload.php'; }
+if ($argv[1] === 'compiled') { require __DIR__.'/.elide/autoload.php'; }
 $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
 if (ini_get('opcache.enable_cli') && ! ($status['opcache_enabled'] ?? false)) { throw new RuntimeException('Requested OPcache is inactive.'); }
 if (ini_get('opcache.enable_cli') && ini_get('opcache.jit_buffer_size') !== '0' && ! in_array(ini_get('opcache.jit'), ['', '0', 'off', 'disable'], true) && ! ($status['jit']['on'] ?? false)) { throw new RuntimeException('Requested JIT is inactive.'); }

@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Support\Filesystem;
+use Elide\Support\Filesystem;
 
 $package = dirname(__DIR__);
-$root = sys_get_temp_dir().'/anneal-bootstrap-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-bootstrap-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
@@ -36,15 +36,15 @@ try {
     Filesystem::write($root.'/composer.json', json_encode(['name' => 'demo/application', 'autoload' => ['psr-4' => ['Demo\\' => 'app/']]], JSON_THROW_ON_ERROR));
     Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export($package.'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if ($class === \'Demo\\Greeting\') { require __DIR__.\'/../app/Greeting.php\'; } });');
     Filesystem::write($root.'/app/Greeting.php', '<?php namespace Demo; final class Greeting { public function hello(): string { return \'first\'; } }');
-    Filesystem::write($root.'/anneal.php', "<?php return ['sources' => ['app'], 'passes' => ['container']];\n");
-    Filesystem::write($root.'/bootstrap/app.php', '<?php $application = \\Anneal\\Laravel\\Bootstrap::application(dirname(__DIR__)); return $application::configure(basePath: dirname(__DIR__))->create();');
-    Filesystem::write($root.'/activate.php', '<?php require __DIR__.\'/vendor/autoload.php\'; $class = \\Anneal\\Laravel\\Bootstrap::application(__DIR__); echo $class;');
-    $cli = [PHP_BINARY, '-d', 'memory_limit=512M', $package.'/bin/anneal'];
+    Filesystem::write($root.'/elide.php', "<?php return ['sources' => ['app'], 'passes' => ['container']];\n");
+    Filesystem::write($root.'/bootstrap/app.php', '<?php $application = \\Elide\\Laravel\\Bootstrap::application(dirname(__DIR__)); return $application::configure(basePath: dirname(__DIR__))->create();');
+    Filesystem::write($root.'/activate.php', '<?php require __DIR__.\'/vendor/autoload.php\'; $class = \\Elide\\Laravel\\Bootstrap::application(__DIR__); echo $class;');
+    $cli = [PHP_BINARY, '-d', 'memory_limit=512M', $package.'/bin/elide'];
     [$code, $out, $err] = bootstrapCommand([...$cli, 'compile', '--project='.$root, '--boot']);
     bootstrapCheck($code === 0, 'Initial booted build: '.$err);
     [$code, $out, $err] = bootstrapCommand([PHP_BINARY, $root.'/activate.php']);
-    bootstrapCheck($code === 0 && $out === 'Anneal\\Generated\\Application', 'Generated application selection: '.$err);
-    foreach (['anneal.php', 'bootstrap/app.php'] as $metadataFile) {
+    bootstrapCheck($code === 0 && $out === 'Elide\\Generated\\Application', 'Generated application selection: '.$err);
+    foreach (['elide.php', 'bootstrap/app.php'] as $metadataFile) {
         $original = file_get_contents($root.'/'.$metadataFile);
         Filesystem::write($root.'/'.$metadataFile, $original."\n// metadata changed\n");
         [$code, $out, $err] = bootstrapCommand([PHP_BINARY, $root.'/activate.php']);

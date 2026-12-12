@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
-use Anneal\Source\Definition;
-use Anneal\Source\Metadata;
-use Anneal\Source\StableClass;
-use Anneal\Source\Syntax;
+use Elide\Diagnostic;
+use Elide\Source\Definition;
+use Elide\Source\Metadata;
+use Elide\Source\StableClass;
+use Elide\Source\Syntax;
 use LogicException;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
@@ -79,20 +79,20 @@ final class ConfigCompiler
                 $arms[] = $number.' => \\array_key_exists('.$whole.', $this->items) ? $this->items['.$whole.'] : ('.implode(' && ', $tests).' ? '.$path.' : '.$fallback.')';
                 $this->diagnostics[] = new Diagnostic('config', 'compiled', $key, 'Literal array path in the native repository frame; current values, dotted-key precedence, defaults and object-backed paths remain live.');
             }
-            $guard = '\\is_string($key) && ($__annealConfigKey = \\Anneal\\Generated\\ConfigPlans::KEYS[$key] ?? null) !== null';
-            $guard .= ' && (\\Anneal\\Generated\\ConfigPlans::$accepted[$this::class] ?? (\\class_exists(\\Illuminate\\Support\\Arr::class, false) ? (\\Anneal\\Generated\\ConfigPlans::$accepted[$this::class] = \\Anneal\\Runtime\\ConfigStorage::accepts($this, \\Anneal\\Generated\\ConfigPlans::ARR)) : false))';
+            $guard = '\\is_string($key) && ($__elideConfigKey = \\Elide\\Generated\\ConfigPlans::KEYS[$key] ?? null) !== null';
+            $guard .= ' && (\\Elide\\Generated\\ConfigPlans::$accepted[$this::class] ?? (\\class_exists(\\Illuminate\\Support\\Arr::class, false) ? (\\Elide\\Generated\\ConfigPlans::$accepted[$this::class] = \\Elide\\Runtime\\ConfigStorage::accepts($this, \\Elide\\Generated\\ConfigPlans::ARR)) : false))';
             $guard .= ' && isset($this->items) && \\is_array($this->items)';
             if (! $stockHelpers) {
                 foreach ($helpers as $helper) {
                     $guard .= ' && ! \\function_exists('.var_export('Illuminate\\Support\\'.$helper, true).')';
                 }
             }
-            $fast = GeneratedSyntax::method('public function literal() { if ('.$guard.') { return match ($__annealConfigKey) {'.implode(', ', $arms).'}; } }')->stmts;
+            $fast = GeneratedSyntax::method('public function literal() { if ('.$guard.') { return match ($__elideConfigKey) {'.implode(', ', $arms).'}; } }')->stmts;
             $get->stmts = [$get->stmts[0], ...$fast, $get->stmts[1]];
             Metadata::useClass($reflection);
             Metadata::useClass(new ReflectionClass($repository));
             $result = $framework->generate();
-            $result['files']['ConfigPlans.php'] = '<?php namespace Anneal\\Generated; final class ConfigPlans { public static array $accepted = []; public const KEYS = '.var_export($dispatch, true).'; public const ARR = '.var_export(Definition::of($reflection, $root), true)."; }\n";
+            $result['files']['ConfigPlans.php'] = '<?php namespace Elide\\Generated; final class ConfigPlans { public static array $accepted = []; public const KEYS = '.var_export($dispatch, true).'; public const ARR = '.var_export(Definition::of($reflection, $root), true)."; }\n";
 
             return $result;
         } catch (LogicException|\ReflectionException $error) {

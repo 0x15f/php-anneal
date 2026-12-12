@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Runtime;
+namespace Elide\Runtime;
 
-use Anneal\Compiler\Compiler;
-use Anneal\Support\Filesystem;
 use Composer\Autoload\ClassLoader;
+use Elide\Compiler\Compiler;
+use Elide\Support\Filesystem;
 use RuntimeException;
 
 final class Artifact
@@ -132,11 +132,11 @@ final class Artifact
 
     private static function activateRoot(string $root): void
     {
-        if (defined('Anneal\\Generated\\PROJECT_ROOT') && constant('Anneal\\Generated\\PROJECT_ROOT') !== $root) {
+        if (defined('Elide\\Generated\\PROJECT_ROOT') && constant('Elide\\Generated\\PROJECT_ROOT') !== $root) {
             throw new RuntimeException('A different generated application is already active.');
         }
-        if (! defined('Anneal\\Generated\\PROJECT_ROOT')) {
-            define('Anneal\\Generated\\PROJECT_ROOT', $root);
+        if (! defined('Elide\\Generated\\PROJECT_ROOT')) {
+            define('Elide\\Generated\\PROJECT_ROOT', $root);
         }
     }
 

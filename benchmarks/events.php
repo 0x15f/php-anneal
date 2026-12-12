@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Generated\Container;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Generated\Container;
+use Elide\Project;
+use Elide\Support\Filesystem;
 use EventBenchmark\Dependency;
 use EventBenchmark\Listener;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -17,7 +17,7 @@ use Illuminate\Events\Dispatcher;
 $measuring = ($argv[1] ?? '') === 'measure';
 $stock = $measuring ? ($argv[4] ?? '') === 'stock' : in_array('--stock-helpers', $argv, true);
 $di = $measuring ? ($argv[5] ?? '') === 'di' : in_array('--container', $argv, true);
-$root = $measuring ? $argv[2] : sys_get_temp_dir().'/anneal-event-benchmark-'.bin2hex(random_bytes(6));
+$root = $measuring ? $argv[2] : sys_get_temp_dir().'/elide-event-benchmark-'.bin2hex(random_bytes(6));
 if (! $measuring) {
     mkdir($root, 0700);
 }
@@ -48,7 +48,7 @@ try {
         require $root.'/vendor/autoload.php';
         $mode = $argv[3];
         if ($mode === 'compiled') {
-            require $root.'/.anneal/autoload.php';
+            require $root.'/.elide/autoload.php';
         }
         $container = $di && $mode === 'compiled' ? new Container : new Illuminate\Container\Container;
         $container->instance(Dependency::class, new Dependency);
@@ -60,12 +60,12 @@ try {
                 $dispatcher->dispatch($event, [1]);
             }
         }
-        if ($mode === 'compiled' && ((new ReflectionClass($dispatcher))->getFileName() !== $root.'/.anneal/framework/Dispatcher.php'
+        if ($mode === 'compiled' && ((new ReflectionClass($dispatcher))->getFileName() !== $root.'/.elide/framework/Dispatcher.php'
             || ! class_exists(Listener::class, false) || ! interface_exists(ShouldQueue::class, false))) {
             throw new RuntimeException('Event metadata fast path did not activate.');
         }
         if ($di && $mode === 'compiled') {
-            $policy = (new ReflectionClass($container))->getStaticPropertyValue('__annealBuildCallbacks');
+            $policy = (new ReflectionClass($container))->getStaticPropertyValue('__elideBuildCallbacks');
             if (($policy[$container::class] ?? null) !== true) {
                 throw new RuntimeException('Constructor policy did not activate.');
             }

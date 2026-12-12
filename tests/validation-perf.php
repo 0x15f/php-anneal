@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Compiler\ValidationSuccessRecipe;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Compiler\ValidationSuccessRecipe;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 
-$root = sys_get_temp_dir().'/anneal-validation-perf-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-validation-perf-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 try {
@@ -20,13 +20,13 @@ try {
     Project::load($config, false);
     (new Compiler)->run($config);
     $supported = ValidationSuccessRecipe::supported();
-    if (str_contains(file_get_contents($root.'/.anneal/framework/Validator.php'), '__anneal_builtinSuccess') !== $supported) {
+    if (str_contains(file_get_contents($root.'/.elide/framework/Validator.php'), '__elide_builtinSuccess') !== $supported) {
         throw new RuntimeException('Builtin protocol activation disagrees with the exact SDK proof.');
     }
     Filesystem::write($root.'/run.php', <<<'SOURCE'
 <?php
 require __DIR__.'/vendor/autoload.php';
-if ($argv[1] === 'compiled') { require __DIR__.'/.anneal/autoload.php'; }
+if ($argv[1] === 'compiled') { require __DIR__.'/.elide/autoload.php'; }
 $translator = new Illuminate\Translation\Translator(new Illuminate\Translation\ArrayLoader, 'en');
 $factory = new Illuminate\Validation\Factory($translator);
 mt_srand(820116);
@@ -115,8 +115,8 @@ SOURCE);
         }
     }
     if ($outputs['native'] !== $outputs['compiled']) {
-        file_put_contents('/private/tmp/anneal-validation-native.json', $outputs['native']);
-        file_put_contents('/private/tmp/anneal-validation-compiled.json', $outputs['compiled']);
+        file_put_contents('/private/tmp/elide-validation-native.json', $outputs['native']);
+        file_put_contents('/private/tmp/elide-validation-compiled.json', $outputs['compiled']);
         throw new RuntimeException('Fresh-process builtin validation differential mismatch.');
     }
     echo 'PASS: '.($supported ? 'proved builtin fast path' : 'unsupported SDK native fallback').", 540 fresh-process validation states, callbacks, live rules/data, subclass and namespace helper guards.\n";

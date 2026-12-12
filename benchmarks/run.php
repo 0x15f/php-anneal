@@ -8,17 +8,17 @@ ini_set('opcache.file_update_protection', '0');
 require dirname(__DIR__).'/vendor/autoload.php';
 require dirname(__DIR__).'/tests/Fixtures/Services.php';
 
-use Anneal\Compiler\ContainerCompiler;
-use Anneal\Generated\BuildsServices;
-use Anneal\Support\Filesystem;
-use Anneal\Tests\Fixtures\Leaf;
-use Anneal\Tests\Fixtures\Left;
-use Anneal\Tests\Fixtures\Port;
-use Anneal\Tests\Fixtures\Right;
-use Anneal\Tests\Fixtures\Root;
+use Elide\Compiler\ContainerCompiler;
+use Elide\Generated\BuildsServices;
+use Elide\Support\Filesystem;
+use Elide\Tests\Fixtures\Leaf;
+use Elide\Tests\Fixtures\Left;
+use Elide\Tests\Fixtures\Port;
+use Elide\Tests\Fixtures\Right;
+use Elide\Tests\Fixtures\Root;
 use Illuminate\Container\Container;
 
-$directory = sys_get_temp_dir().'/anneal-bench-'.bin2hex(random_bytes(6));
+$directory = sys_get_temp_dir().'/elide-bench-'.bin2hex(random_bytes(6));
 mkdir($directory, 0700);
 try {
     $compiler = new ContainerCompiler;
@@ -40,7 +40,7 @@ try {
 
             return $root;
         },
-        'Anneal generated builds' => static function (int $n) use ($compiled) {
+        'Elide generated builds' => static function (int $n) use ($compiled) {
             for ($i = 0; $i < $n; $i++) {
                 $root = $compiled->make(Root::class);
             }

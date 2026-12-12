@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
-use Anneal\Source\Metadata;
-use Anneal\Source\StableClass;
+use Elide\Diagnostic;
+use Elide\Source\Metadata;
+use Elide\Source\StableClass;
 use Illuminate\Support\Str;
 use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
@@ -110,7 +110,7 @@ final class ModelPass extends NodeVisitorAbstract
             '        return parent::getAttribute($key);'."\n    }";
         Metadata::useClass($reflection);
         $node->stmts[] = GeneratedSyntax::method($method);
-        $node->setAttribute('annealStructural', true);
+        $node->setAttribute('elideStructural', true);
 
         return $node;
     }

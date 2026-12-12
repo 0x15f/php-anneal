@@ -5,9 +5,9 @@ declare(strict_types=1);
 ini_set('opcache.file_update_protection', '0');
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Support\Filesystem;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Attributes\Config;
 use Illuminate\Container\Container;
@@ -48,13 +48,13 @@ final class ControllerWorkload
     }
 }
 
-$root = sys_get_temp_dir().'/anneal-controller-bench-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-controller-bench-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 mkdir($root.'/app');
 $root = realpath($root);
 try {
     (new Compiler)->run(new Configuration($root, classes: [ControllerWorkload::class], passes: ['controllers']));
-    require $root.'/.anneal/autoload.php';
+    require $root.'/.elide/autoload.php';
     $normal = new Container;
     $compiled = new Container;
     foreach ([$normal, $compiled] as $container) {
@@ -63,7 +63,7 @@ try {
     }
     $target = new ControllerWorkload;
     $cases = [];
-    foreach (['Laravel' => new ControllerDispatcher($normal), 'Anneal' => new Anneal\Generated\ControllerDispatcher($compiled)] as $name => $dispatcher) {
+    foreach (['Laravel' => new ControllerDispatcher($normal), 'Elide' => new Elide\Generated\ControllerDispatcher($compiled)] as $name => $dispatcher) {
         foreach (['plain' => 2, 'attributed' => 2, 'bound' => 9, 'union' => 2, 'variadic' => 2] as $method => $expected) {
             $route = new Route(['GET'], '/', []);
             $route->bind(Request::create('/'));

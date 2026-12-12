@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 
 interface CachedPort {}
@@ -72,7 +72,7 @@ class CachedDeepRoot
     public function __construct(public CachedRecursiveTwig $twig) {}
 }
 
-$root = sys_get_temp_dir().'/anneal-cached-graphs-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-cached-graphs-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
     mkdir($root.'/app');
@@ -89,15 +89,15 @@ try {
     if (($manifest['pure_graphs'][CachedMixedRoot::class]['mixed_transient_dependencies'] ?? null) !== [CachedTwig::class]) {
         throw new RuntimeException('Planning omitted the eligible mixed transient branch.');
     }
-    require $root.'/.anneal/autoload.php';
+    require $root.'/.elide/autoload.php';
     $rows = [];
-    foreach ([Container::class, Anneal\Generated\Container::class] as $type) {
+    foreach ([Container::class, Elide\Generated\Container::class] as $type) {
         $c = new $type;
         $port = new CachedOpaque;
         $rich = new CachedRich('live');
         $c->instance(CachedPort::class, $port);
         $c->instance(CachedRich::class, $rich);
-        $name = '__annealCached_'.substr(hash('sha256', CachedRoot::class), 0, 20);
+        $name = '__elideCached_'.substr(hash('sha256', CachedRoot::class), 0, 20);
         if ($type !== Container::class && ! (new ReflectionMethod($c, $name))->invoke($c) instanceof CachedRoot) {
             throw new RuntimeException('Cached dependency path did not activate.');
         }
@@ -126,7 +126,7 @@ try {
     }
     foreach (['replacement', 'missing', 'before', 'unrelated-before', 'after', 'context', 'alias'] as $scenario) {
         $observations = [];
-        foreach ([Container::class, Anneal\Generated\Container::class] as $type) {
+        foreach ([Container::class, Elide\Generated\Container::class] as $type) {
             $c = new $type;
             $port = new CachedOpaque;
             $rich = new CachedRich('initial');
@@ -175,7 +175,7 @@ try {
         }
     }
     $errors = [];
-    foreach ([Container::class, Anneal\Generated\Container::class] as $type) {
+    foreach ([Container::class, Elide\Generated\Container::class] as $type) {
         $c = new $type;
         $c->instance(CachedPort::class, new CachedOpaque);
         $c->instance(CachedRich::class, new stdClass);
@@ -195,7 +195,7 @@ try {
     foreach ([CachedMixedRoot::class, CachedInheritedRoot::class] as $mixedRoot) {
         foreach (['warm', 'cold', 'callback', 'replacement', 'all-cached', 'primitive-context'] as $scenario) {
             $states = [];
-            foreach ([Container::class, Anneal\Generated\Container::class] as $type) {
+            foreach ([Container::class, Elide\Generated\Container::class] as $type) {
                 $c = new $type;
                 $port = new CachedOpaque;
                 $c->instance(CachedPort::class, $port);
@@ -221,7 +221,7 @@ try {
                 $with = [[], []];
                 end($with);
                 (new ReflectionProperty(Container::class, 'with'))->setValue($c, $with);
-                $name = '__annealMixed_'.substr(hash('sha256', $mixedRoot), 0, 20);
+                $name = '__elideMixed_'.substr(hash('sha256', $mixedRoot), 0, 20);
                 if ($type !== Container::class) {
                     $before = [];
                     foreach (['resolved', 'with', 'buildStack'] as $property) {
@@ -270,7 +270,7 @@ try {
         {
             return $parameter->getName() === 'enabled' ? false : parent::resolvePrimitive($parameter);
         }
-    }, new class extends Anneal\Generated\Container
+    }, new class extends Elide\Generated\Container
     {
         protected function resolvePrimitive(ReflectionParameter $parameter)
         {
@@ -284,13 +284,13 @@ try {
         }
     }
     foreach ([CachedParentRoot::class, CachedInheritedParentRoot::class] as $parentRoot) {
-        foreach ([Container::class, Anneal\Generated\Container::class] as $type) {
+        foreach ([Container::class, Elide\Generated\Container::class] as $type) {
             $c = new $type;
             $base = new CachedEmptyParent;
             $c->instance(CachedEmptyParent::class, $base);
             $c->make(CachedTwig::class);
             if ($type !== Container::class) {
-                $method = '__annealMixed_'.substr(hash('sha256', $parentRoot), 0, 20);
+                $method = '__elideMixed_'.substr(hash('sha256', $parentRoot), 0, 20);
                 if (! (new ReflectionMethod($c, $method))->invoke($c) instanceof $parentRoot) {
                     throw new RuntimeException('Declaring-scope parent dependency did not activate.');
                 }
@@ -305,7 +305,7 @@ try {
     foreach ([CachedRecursiveRoot::class, CachedDeepRoot::class] as $recursiveRoot) {
         foreach (['warm', 'cold', 'before-port', 'after-port', 'after-twig', 'cached-parent', 'replace'] as $scenario) {
             $rows = [];
-            foreach ([Container::class, Anneal\Generated\Container::class] as $type) {
+            foreach ([Container::class, Elide\Generated\Container::class] as $type) {
                 $c = new $type;
                 $oldPort = $port = new CachedOpaque;
                 $c->instance(CachedPort::class, $port);
@@ -336,7 +336,7 @@ try {
                     (new ReflectionProperty(Container::class, $property))->setValue($c, $value);
                 }
                 if ($type !== Container::class) {
-                    $method = '__annealMixed_'.substr(hash('sha256', $recursiveRoot), 0, 20);
+                    $method = '__elideMixed_'.substr(hash('sha256', $recursiveRoot), 0, 20);
                     $eligible = (new ReflectionMethod($c, $method))->invoke($c) instanceof $recursiveRoot;
                     if ($eligible !== in_array($scenario, ['warm', 'replace', 'after-port', 'cached-parent'], true)) {
                         throw new RuntimeException('Recursive cached path eligibility differs: '.$scenario);
@@ -359,14 +359,14 @@ try {
         }
     }
     $failures = [];
-    foreach ([Container::class, Anneal\Generated\Container::class] as $type) {
+    foreach ([Container::class, Elide\Generated\Container::class] as $type) {
         $c = new $type;
         $c->instance(CachedPort::class, new CachedOpaque);
         $c->make(CachedRecursiveTwig::class);
         $c->instance(CachedPort::class, new stdClass);
         (new ReflectionProperty(Container::class, 'resolved'))->setValue($c, []);
         if ($type !== Container::class) {
-            $method = '__annealMixed_'.substr(hash('sha256', CachedDeepRoot::class), 0, 20);
+            $method = '__elideMixed_'.substr(hash('sha256', CachedDeepRoot::class), 0, 20);
             if ((new ReflectionMethod($c, $method))->invoke($c) !== null) {
                 throw new RuntimeException('An incompatible deep cache entry passed preflight.');
             }

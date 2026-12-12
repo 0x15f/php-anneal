@@ -11,9 +11,9 @@ if (ini_get('opcache.enable_cli')) {
     }
 }
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 use Illuminate\Http\Request;
 use Illuminate\Routing\ControllerDispatcher;
@@ -72,7 +72,7 @@ class ReturnAction
 }
 final class ReturnChild extends ReturnAction {}
 
-$root = sys_get_temp_dir().'/anneal-reference-returns-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-reference-returns-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 mkdir($root.'/app');
 $root = realpath($root);
@@ -85,8 +85,8 @@ try {
             }
         }
     }
-    require $root.'/.anneal/autoload.php';
-    $containers = [new Container, new Anneal\Generated\Container];
+    require $root.'/.elide/autoload.php';
+    $containers = [new Container, new Elide\Generated\Container];
     $rows = [];
     foreach ($containers as $container) {
         $target = new ReturnChild;
@@ -135,7 +135,7 @@ try {
         throw new RuntimeException('Container wrapper leaked a reference or detached an existing nested/object reference.');
     }
     $rows = [];
-    foreach ([new ControllerDispatcher($containers[0]), new Anneal\Generated\ControllerDispatcher($containers[1])] as $dispatcher) {
+    foreach ([new ControllerDispatcher($containers[0]), new Elide\Generated\ControllerDispatcher($containers[1])] as $dispatcher) {
         $target = new ReturnChild;
         $route = new Route(['GET'], '/', []);
         $route->bind(Request::create('/'));

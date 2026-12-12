@@ -1,6 +1,6 @@
 # Architecture
 
-Anneal specializes runtime discovery into ordinary PHP. It is not a PHP-to-native compiler and does not serialize an application object graph.
+Elide specializes runtime discovery into ordinary PHP. It is not a PHP-to-native compiler and does not serialize an application object graph.
 
 ## Compilation
 
@@ -32,7 +32,7 @@ No daemon, telemetry endpoint, external compilation service or remote artifact u
 
 ## Integration boundaries
 
-Generated application classes must be selected before the application is constructed. Anneal does not copy an already-booted container into a replacement. Source overlays must load before original application classes. A custom Application or controller dispatcher requires explicit integration; automatically replacing it could discard user behavior.
+Generated application classes must be selected before the application is constructed. Elide does not copy an already-booted container into a replacement. Source overlays must load before original application classes. A custom Application or controller dispatcher requires explicit integration; automatically replacing it could discard user behavior.
 
 Default semantics favor dynamic fallback. A future frozen-production mode can eliminate more guards only under explicit, testable immutability contracts. It must never quietly promote scoped/request dependencies to process-wide singletons.
 
@@ -40,7 +40,7 @@ Metadata provenance includes source files used by accepted recipes, including pa
 
 Parameter defaults are compiled from syntax rather than evaluated through reflection. Supported constant expressions remain runtime expressions; object initializers and inaccessible class constants use Laravel fallback. Conditional or runtime-created class declarations cannot become unconditional construction recipes.
 
-`Anneal\Laravel\Bootstrap` selects the generated application during normal execution, the stock application while compiling, and an instrumented application while profiling. Selection happens before construction, so stale builds do not prevent rebuilding.
+`Elide\Laravel\Bootstrap` selects the generated application during normal execution, the stock application while compiling, and an instrumented application while profiling. Selection happens before construction, so stale builds do not prevent rebuilding.
 
 Generated constructor and facade dispatch files deliberately use weak scalar call semantics, matching Laravel reflection and magic dispatch even when the application caller uses `strict_types=1`. Source overlays retain the original file declaration.
 

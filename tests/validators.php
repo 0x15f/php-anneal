@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 use Illuminate\Validation\Validator;
 
 function validationChild(string $script, string $mode, bool $ignore = false): array
@@ -26,7 +26,7 @@ function validationChild(string $script, string $mode, bool $ignore = false): ar
 }
 
 $stock = in_array('--stock-helpers', $argv, true);
-$root = sys_get_temp_dir().'/anneal-validators-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-validators-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 try {
@@ -52,7 +52,7 @@ SOURCE);
     Project::load($config, false);
     $manifest = (new Compiler)->run($config);
     $compiled = array_filter($manifest['diagnostics'], static fn ($entry) => $entry->pass === 'validators' && $entry->status === 'compiled');
-    $source = file_get_contents($root.'/.anneal/framework/Validator.php');
+    $source = file_get_contents($root.'/.elide/framework/Validator.php');
     if (count($compiled) !== 1 || isset($GLOBALS['log']) || ! str_contains($source, "'validateRequired' => \$this->validateRequired(") || ! str_contains($source, 'default => $this->{$method}(')) {
         throw new RuntimeException('Literal validation targets were not compiled without constructors.');
     }
@@ -60,7 +60,7 @@ SOURCE);
 <?php
 require __DIR__.'/vendor/autoload.php';
 $compiled = $argv[1] !== 'native';
-if ($compiled) { require __DIR__.'/.anneal/autoload.php'; }
+if ($compiled) { require __DIR__.'/.elide/autoload.php'; }
 $loader = new \Illuminate\Translation\ArrayLoader;
 $loader->addMessages('en', 'validation', ['required' => ':attribute required', 'string' => ':attribute string', 'integer' => ':attribute integer', 'min' => ['string' => ':attribute minimum :min', 'numeric' => ':attribute minimum :min']]);
 $translator = new \Illuminate\Translation\Translator($loader, 'en');
@@ -113,8 +113,8 @@ try { $failed->passes(); }
 catch (RuntimeException $retained) { if ($retained->getMessage() !== 'rule-failure') { throw $retained; } }
 unset($failed); gc_collect_cycles(); $results[] = $weak->get() !== null;
 if ($compiled) {
-    if ((new ReflectionClass(\Illuminate\Validation\Validator::class))->getFileName() !== __DIR__.'/.anneal/framework/Validator.php') { throw new RuntimeException('Validator SDK overlay did not activate.'); }
-    \Anneal\Runtime\Artifact::verify(__DIR__.'/.anneal');
+    if ((new ReflectionClass(\Illuminate\Validation\Validator::class))->getFileName() !== __DIR__.'/.elide/framework/Validator.php') { throw new RuntimeException('Validator SDK overlay did not activate.'); }
+    \Elide\Runtime\Artifact::verify(__DIR__.'/.elide');
 }
 if ($argv[1] === 'helper') {
     eval('namespace Illuminate\\Validation; function is_array($value) { return \\is_array($value); }');
@@ -148,9 +148,9 @@ SOURCE);
 require __DIR__.'/vendor/autoload.php';
 spl_autoload_register(static function ($class) use ($variant) { if ($class === 'Illuminate\\Validation\\Validator') { require __DIR__.'/sdk-'.$variant.'.php'; } }, true, true);
 if ($argv[1] === 'compile') {
-    $config = new \Anneal\Configuration(__DIR__, output: '.sdk-'.$variant, passes: ['validators'], intrinsics: $stock ? ['framework.stock-helpers'] : []);
-    \Anneal\Project::load($config, false);
-    $manifest = (new \Anneal\Compiler\Compiler)->run($config);
+    $config = new \Elide\Configuration(__DIR__, output: '.sdk-'.$variant, passes: ['validators'], intrinsics: $stock ? ['framework.stock-helpers'] : []);
+    \Elide\Project::load($config, false);
+    $manifest = (new \Elide\Compiler\Compiler)->run($config);
     $status = $variant === 'unpack' ? 'compiled' : 'fallback';
     $diagnostics = array_filter($manifest['diagnostics'], static fn ($entry) => $entry->pass === 'validators' && $entry->status === $status);
     if (count($diagnostics) !== 1 || is_file(__DIR__.'/.sdk-'.$variant.'/framework/Validator.php') !== ($variant === 'unpack')) { throw new RuntimeException('Unsupported SDK layout was not handled explicitly.'); }

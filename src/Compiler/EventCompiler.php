@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
-use Anneal\Source\Metadata;
+use Elide\Diagnostic;
+use Elide\Source\Metadata;
 use LogicException;
 use PhpParser\Node;
 use PhpParser\NodeTraverser;

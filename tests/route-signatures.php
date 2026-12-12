@@ -11,9 +11,9 @@ if (ini_get('opcache.enable_cli')) {
     }
 }
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 use Illuminate\Http\Request;
 use Illuminate\Routing\ControllerDispatcher;
@@ -170,7 +170,7 @@ final class SignatureReferenceRoute extends Route
     }
 }
 
-$root = sys_get_temp_dir().'/anneal-route-signatures-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-route-signatures-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 mkdir($root.'/app');
 $root = realpath($root);
@@ -184,8 +184,8 @@ try {
     if (! array_filter($manifest['diagnostics'], static fn ($d) => $d->status === 'fallback' && str_contains($d->reason, 'parent constant'))) {
         throw new RuntimeException('Unresolved parent constant must report native fallback.');
     }
-    require $root.'/.anneal/autoload.php';
-    $containers = [new Container, new Anneal\Generated\Container];
+    require $root.'/.elide/autoload.php';
+    $containers = [new Container, new Elide\Generated\Container];
     $hits = 0;
     foreach ($containers as $container) {
         $container->bind(SignaturePort::class, static function () use (&$hits) {
@@ -194,7 +194,7 @@ try {
             return new SignatureLeaf;
         });
     }
-    $dispatchers = [new ControllerDispatcher($containers[0]), new Anneal\Generated\ControllerDispatcher($containers[1])];
+    $dispatchers = [new ControllerDispatcher($containers[0]), new Elide\Generated\ControllerDispatcher($containers[1])];
     $warm = new Route(['GET'], '/', []);
     $warm->bind(Request::create('/'));
     $warm->setParameter('value', new SignatureBoth);
@@ -239,7 +239,7 @@ try {
     $callbackRows = [];
     foreach ([false, true] as $generated) {
         $container = new SignatureCallbackContainer;
-        $dispatcher = $generated ? new Anneal\Generated\ControllerDispatcher($container) : new ControllerDispatcher($container);
+        $dispatcher = $generated ? new Elide\Generated\ControllerDispatcher($container) : new ControllerDispatcher($container);
         $route = new Route(['GET'], '/', []);
         $route->bind(Request::create('/'));
         $route->setParameter('label', 'callbacks');

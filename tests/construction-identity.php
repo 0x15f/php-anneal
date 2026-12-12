@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 
-$root = sys_get_temp_dir().'/anneal-construction-identity-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-construction-identity-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
@@ -42,14 +42,14 @@ try {
 require __DIR__.'/vendor/autoload.php';
 if (($argv[1] ?? '') === 'misowned') {
     require __DIR__.'/alternative/Simple.php';
-    try { (new \Anneal\Compiler\Compiler)->run(new \Anneal\Configuration(__DIR__, output: '.misowned', passes: ['container', 'methods', 'controllers'])); }
+    try { (new \Elide\Compiler\Compiler)->run(new \Elide\Configuration(__DIR__, output: '.misowned', passes: ['container', 'methods', 'controllers'])); }
     catch (RuntimeException $error) {
         if (str_contains($error->getMessage(), 'source ownership') && !is_dir(__DIR__.'/.misowned')) { echo '"rejected"'; exit; }
         throw $error;
     }
     throw new RuntimeException('Conflicting source ownership was accepted.');
 }
-if (($argv[1] ?? '') === 'compiled') { require __DIR__.'/.anneal/autoload.php'; $container = new \Anneal\Generated\Container; }
+if (($argv[1] ?? '') === 'compiled') { require __DIR__.'/.elide/autoload.php'; $container = new \Elide\Generated\Container; }
 else { $container = new \Illuminate\Container\Container; }
 $mode = $argv[2];
 if ($mode !== 'original') {
@@ -64,7 +64,7 @@ $two = $container->make('IdentityFixture\\'.$target);
 $route = new \Illuminate\Routing\Route(['GET'], '/', []);
 $route->bind(\Illuminate\Http\Request::create('/'));
 $dispatcher = ($argv[1] ?? '') === 'compiled'
-    ? new \Anneal\Generated\ControllerDispatcher($container) : new \Illuminate\Routing\ControllerDispatcher($container);
+    ? new \Elide\Generated\ControllerDispatcher($container) : new \Illuminate\Routing\ControllerDispatcher($container);
 echo json_encode([$one::class, $one->value, $two->value, $container->call([$one, 'handle']), $dispatcher->dispatch($route, $one, 'handle'), $container->call($one::class.'::action')], JSON_THROW_ON_ERROR);
 PHP);
     $results = [];

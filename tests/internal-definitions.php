@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Runtime\DefinitionPlan;
-use Anneal\Source\Definition;
+use Elide\Runtime\DefinitionPlan;
+use Elide\Source\Definition;
 
 foreach ([ArrayAccess::class, stdClass::class, DateTimeImmutable::class] as $class) {
     $schema = Definition::of(new ReflectionClass($class), null);

@@ -6,7 +6,7 @@ The benchmark client requires PHP's curl extension.
 
 ```sh
 php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M benchmarks/http.php --smoke
-php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M benchmarks/http.php --mode=stock > /tmp/anneal-http.json
+php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M benchmarks/http.php --mode=stock > /tmp/elide-http.json
 ```
 
 The server is a custom, single persistent PHP worker: application and kernel objects survive requests, and kernel execution is serial. A small socket loop handles concurrent connections. It is **not FPM, Octane, or a production web server**. Its results establish performance for this worker lifecycle and workload only. Network parsing, response transfer, and the socket loop are identical in both modes.

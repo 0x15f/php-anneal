@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Support;
+namespace Elide\Support;
 
-use Anneal\Runtime\Artifact;
+use Elide\Runtime\Artifact;
 use RuntimeException;
 
 final class BuildStore
 {
-    public const MARKER = "Anneal generated artifact\n";
+    public const MARKER = "Elide generated artifact\n";
 
     public static function publish(string $root, string $output, array $files, array $manifest): void
     {
@@ -18,7 +18,7 @@ final class BuildStore
             if (file_exists($target) || is_link($target)) {
                 throw new RuntimeException('Output exists; verify it or clean it explicitly before rebuilding.');
             }
-            $stage = $root.'/.anneal-staging-'.bin2hex(random_bytes(8));
+            $stage = $root.'/.elide-staging-'.bin2hex(random_bytes(8));
             if (! mkdir($stage, 0700)) {
                 throw new RuntimeException('Cannot create staging directory.');
             }
@@ -30,7 +30,7 @@ final class BuildStore
                     Filesystem::write($stage.'/'.$path, $source);
                 }
                 Filesystem::write($stage.'/manifest.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n");
-                Filesystem::write($stage.'/.anneal-build', self::MARKER);
+                Filesystem::write($stage.'/.elide-build', self::MARKER);
                 Artifact::verify($stage, $root);
                 if (! is_dir(dirname($target))) {
                     mkdir(dirname($target), 0700, true);
@@ -50,8 +50,8 @@ final class BuildStore
     {
         $target = Filesystem::within($root, $output);
         self::locked($root, $target, static function () use ($target): void {
-            if (! is_file($target.'/.anneal-build') || file_get_contents($target.'/.anneal-build') !== self::MARKER) {
-                throw new RuntimeException('Refusing to remove a directory without Anneal ownership marker.');
+            if (! is_file($target.'/.elide-build') || file_get_contents($target.'/.elide-build') !== self::MARKER) {
+                throw new RuntimeException('Refusing to remove a directory without Elide ownership marker.');
             }
             Filesystem::remove($target);
         });

@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Support\Filesystem;
+use Elide\Support\Filesystem;
 
 if (! extension_loaded('curl')) {
     throw new RuntimeException('The socket benchmark requires the PHP curl extension.');
@@ -50,7 +50,7 @@ try {
     $candidate = realpath(trim($output));
     $temporaryDirectory = realpath(sys_get_temp_dir());
     if ($candidate === false || $temporaryDirectory === false || dirname($candidate) !== $temporaryDirectory
-        || ! preg_match('/^anneal-application-benchmark-[a-f0-9]{12}$/', basename($candidate)) || ! is_file($candidate.'/run.php')) {
+        || ! preg_match('/^elide-application-benchmark-[a-f0-9]{12}$/', basename($candidate)) || ! is_file($candidate.'/run.php')) {
         throw new RuntimeException('Fixture export returned an unexpected path.');
     }
     $root = $candidate;
@@ -257,7 +257,7 @@ function loadHttp(string $url, int $requests, int $concurrency, bool $diagnostic
         if ($response['header_bytes'] > 0) {
             $headers = substr($response['body'], 0, $response['header_bytes']);
             $response['body'] = substr($response['body'], $response['header_bytes']);
-            if (preg_match('/^X-Anneal-Timing: ([^\r\n]+)$/mi', $headers, $timing)) {
+            if (preg_match('/^X-Elide-Timing: ([^\r\n]+)$/mi', $headers, $timing)) {
                 foreach (json_decode(base64_decode(trim($timing[1]), true), true, flags: JSON_THROW_ON_ERROR) as $name => $value) {
                     if (! is_numeric($value)) {
                         throw new RuntimeException('Invalid server diagnostic timing.');

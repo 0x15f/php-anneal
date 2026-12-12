@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Source\Metadata;
-use Anneal\Source\Syntax;
+use Elide\Source\Metadata;
+use Elide\Source\Syntax;
 use LogicException;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
@@ -78,7 +78,7 @@ final class EloquentRecipe
         foreach ($finder->findInstanceOf([$copy], Node\Expr\Variable::class) as $variable) {
             $variables[$variable->name] = true;
         }
-        $receiver = '__anneal_receiver';
+        $receiver = '__elide_receiver';
         while (isset($variables[$receiver])) {
             $receiver .= '_';
         }

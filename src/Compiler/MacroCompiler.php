@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
-use Anneal\Source\Metadata;
-use Anneal\Source\StableClass;
-use Anneal\Source\Syntax;
+use Elide\Diagnostic;
+use Elide\Source\Metadata;
+use Elide\Source\StableClass;
+use Elide\Source\Syntax;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
 use PhpParser\PrettyPrinter\Standard;
@@ -58,7 +58,7 @@ final class MacroCompiler
                         throw new \LogicException('Declared methods keep precedence over macros.');
                     }
                     foreach ($reflection->getMethods() as $method) {
-                        if (str_starts_with($method->getName(), '__anneal_')) {
+                        if (str_starts_with($method->getName(), '__elide_')) {
                             throw new \LogicException('Reserved generated-method prefix is already in use.');
                         }
                     }
@@ -89,8 +89,8 @@ final class MacroCompiler
                     $id = substr(hash('sha256', $class.'::'.$name.'@'.$file.':'.$call->getStartLine().$printer->prettyPrintExpr($closure)), 0, 24);
                     Metadata::useClass($reflection);
                     $this->recipes[$class][$name][$id] = ['closure' => $closure, 'file' => $file, 'line' => $call->getStartLine(), 'strict' => Syntax::strictTypes($nodes),
-                        'bodyTrait' => Syntax::strictTypes($nodes) !== Syntax::strictTypes($reflection->getFileName()) ? 'Anneal\\Generated\\MacroBodies\\Recipe_'.$id : null];
-                    $call->setAttribute('annealMacro', ['class' => $class, 'name' => $name, 'id' => $id]);
+                        'bodyTrait' => Syntax::strictTypes($nodes) !== Syntax::strictTypes($reflection->getFileName()) ? 'Elide\\Generated\\MacroBodies\\Recipe_'.$id : null];
+                    $call->setAttribute('elideMacro', ['class' => $class, 'name' => $name, 'id' => $id]);
                     $this->diagnostics[] = new Diagnostic('macros', 'compiled', $class.'::'.$name,
                         'Capture-free macro recipe compiled; current closure identity guards replacement and flush.', $file, $call->getStartLine());
                 } catch (\ReflectionException|\LogicException $error) {

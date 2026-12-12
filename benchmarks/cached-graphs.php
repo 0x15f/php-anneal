@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 use Illuminate\Foundation\Application;
 
@@ -61,7 +61,7 @@ class CachedBenchmarkTraitRoot
 }
 class CachedBenchmarkInheritedTraitRoot extends CachedBenchmarkTraitRoot {}
 
-$root = sys_get_temp_dir().'/anneal-cached-benchmark-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-cached-benchmark-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
     mkdir($root.'/app');
@@ -73,8 +73,8 @@ try {
     $instances = ! in_array('--baseline', $argv, true);
     $configuration = new Configuration($root, classes: [$target], passes: ['container', 'graphs'], intrinsics: ['framework.stock-helpers', 'graphs.stages', 'graphs.pure', ...($instances ? ['graphs.instances'] : [])]);
     (new Compiler)->run($configuration, application: new Container);
-    require $root.'/.anneal/autoload.php';
-    $containers = ['native' => new Container, 'compiled' => new Anneal\Generated\Container];
+    require $root.'/.elide/autoload.php';
+    $containers = ['native' => new Container, 'compiled' => new Elide\Generated\Container];
     foreach ($containers as $container) {
         $container->instance(CachedBenchmarkPort::class, new CachedBenchmarkService('first'));
         if (! $mixed) {
@@ -87,7 +87,7 @@ try {
             $container->make($target);
         }
     }
-    $method = ($mixed ? '__annealMixed_' : '__annealCached_').substr(hash('sha256', $target), 0, 20);
+    $method = ($mixed ? '__elideMixed_' : '__elideCached_').substr(hash('sha256', $target), 0, 20);
     if ($instances && ! (new ReflectionMethod($containers['compiled'], $method))->invoke($containers['compiled']) instanceof $target) {
         throw new RuntimeException('Cached graph benchmark path did not activate.');
     }

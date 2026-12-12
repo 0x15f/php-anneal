@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Runtime;
+namespace Elide\Runtime;
 
-use Anneal\Support\Filesystem;
+use Elide\Support\Filesystem;
 use Illuminate\Contracts\Container\BindingResolutionException;
 use ReflectionClass;
 use ReflectionException;

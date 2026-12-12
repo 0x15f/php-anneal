@@ -5,12 +5,12 @@ declare(strict_types=1);
 require dirname(__DIR__).'/vendor/autoload.php';
 require __DIR__.'/Fixtures/Services.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Support\Filesystem;
-use Anneal\Tests\Fixtures\Leaf;
-use Anneal\Tests\Fixtures\OtherLeaf;
-use Anneal\Tests\Fixtures\Port;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Support\Filesystem;
+use Elide\Tests\Fixtures\Leaf;
+use Elide\Tests\Fixtures\OtherLeaf;
+use Elide\Tests\Fixtures\Port;
 use Illuminate\Container\Container;
 use Illuminate\Http\Request;
 use Illuminate\Routing\ControllerDispatcher;
@@ -55,7 +55,7 @@ final class Endpoint
     }
 }
 
-$root = sys_get_temp_dir().'/anneal-methods-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-methods-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
@@ -74,9 +74,9 @@ try {
     foreach (['optional', 'combine', 'nullable', 'union'] as $method) {
         expectMethod(count(array_filter($manifest['diagnostics'], fn ($d) => $d->pass === 'methods' && $d->status === 'compiled' && $d->symbol === Job::class.'::'.$method)) === 1, 'Common defaults and overrides compile: '.$method);
     }
-    require $root.'/.anneal/autoload.php';
+    require $root.'/.elide/autoload.php';
     $normal = new Container;
-    $compiled = new Anneal\Generated\Container;
+    $compiled = new Elide\Generated\Container;
     foreach ([$normal, $compiled] as $container) {
         $container->bind(Port::class, Leaf::class);
         $container->when(Job::class)->needs(Port::class)->give(OtherLeaf::class);
@@ -102,7 +102,7 @@ try {
         expectMethod($container->call([new Job, 'handle']) === 'bound-method', 'Method binding overrides generated code');
     }
     $normalDispatcher = new ControllerDispatcher($normal);
-    $compiledDispatcher = new Anneal\Generated\ControllerDispatcher($compiled);
+    $compiledDispatcher = new Elide\Generated\ControllerDispatcher($compiled);
     $route = new Route(['GET'], '/{slug}', []);
     $route->bind(Request::create('/article'));
     $first = $normalDispatcher->dispatch($route, new Endpoint, 'show');

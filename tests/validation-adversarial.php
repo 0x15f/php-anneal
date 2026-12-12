@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\ValidatorCompiler;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\ValidatorCompiler;
+use Elide\Support\Filesystem;
 
 /** Bound child execution and preserve the last synthetic case if PHP stalls. */
 function adversarialChild(array $command, string $root, string $label, float $timeout = 30.0): string
@@ -44,7 +44,7 @@ function adversarialChild(array $command, string $root, string $label, float $ti
     return $output;
 }
 
-$root = sys_get_temp_dir().'/anneal-validation-adversarial-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-validation-adversarial-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
     if (in_array('--timeout-probe', $argv, true)) {
@@ -66,7 +66,17 @@ try {
     }
     Filesystem::write($root.'/map.php', '<?php return '.var_export($result['map'], true).';');
     Filesystem::write($root.'/run.php', '<?php require '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).';'.<<<'SOURCE'
-if ($argv[1] === 'compiled') { \Anneal\Runtime\FrameworkOverlay::install(require __DIR__.'/map.php', __DIR__); }
+if ($argv[1] === 'compiled') { \Elide\Runtime\FrameworkOverlay::install(require __DIR__.'/map.php', __DIR__); }
+$runtimeWarnings = [];
+set_error_handler(static function ($severity, $message) use (&$runtimeWarnings) {
+    // PHP 8.5 warns when native Laravel stringifies the intentional NAN fixture.
+    // Compare this native diagnostic rather than suppressing or dropping the case.
+    if (PHP_VERSION_ID >= 80500 && $severity === E_WARNING && $message === 'unexpected NAN value was coerced to string') {
+        $runtimeWarnings[] = [$severity, $message];
+        return true;
+    }
+    return false;
+});
 (new ReflectionProperty(\Illuminate\Validation\Validator::class, 'placeholderHash'))->setValue(null, 'adversarial');
 $translator = new \Illuminate\Translation\Translator(new \Illuminate\Translation\ArrayLoader, 'en');
 class AdversarialValidator extends \Illuminate\Validation\Validator {
@@ -143,7 +153,8 @@ foreach (['mutate', 'message', 'extension', 'subclass'] as $mode) {
     });
     $output[$mode] = [$v->passes(), state($v), $v->passes(), state($v), $log];
 }
-if ($argv[1] === 'compiled' && ! method_exists(\Illuminate\Validation\Validator::class, '__anneal_builtinSuccess')) { throw new RuntimeException('Success path was not generated.'); }
+if ($argv[1] === 'compiled' && ! method_exists(\Illuminate\Validation\Validator::class, '__elide_builtinSuccess')) { throw new RuntimeException('Success path was not generated.'); }
+$output['runtime_warnings'] = $runtimeWarnings;
 echo base64_encode(serialize($output));
 SOURCE);
     $outputs = [];

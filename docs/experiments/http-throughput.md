@@ -2,7 +2,7 @@
 
 **Status: the in-process kernel confirmation passes; the socket confirmation fails its 30% threshold.** The kernel result establishes a gain for the synthetic in-process workload only. Preserve the initial failed confirmation and report the socket outcome separately. A suspected client scheduling problem is under investigation; the failed socket samples remain intact.
 
-The selected candidate is `stock`, compared with native Laravel. The measured source is [commit 5b0ab670f379c312c4977052112c0b3b0cc8828b](https://github.com/0x15f/php-anneal/tree/5b0ab670f379c312c4977052112c0b3b0cc8828b). The [preregistered confirmation plan](https://github.com/0x15f/php-anneal/blob/5b0ab670f379c312c4977052112c0b3b0cc8828b/docs/experiments/http-confirmation-plan.md) fixes the candidate, counts, pair order, acceptance thresholds, and stopping rule before the final runs. Both recorded runs completed all fixed pairs without dropping samples. The socket harness is being investigated separately before any further confirmation.
+The selected candidate is `stock`, compared with native Laravel. The measured source is [commit 5b0ab670f379c312c4977052112c0b3b0cc8828b](https://github.com/0x15f/elide/tree/5b0ab670f379c312c4977052112c0b3b0cc8828b). The [preregistered confirmation plan](https://github.com/0x15f/elide/blob/5b0ab670f379c312c4977052112c0b3b0cc8828b/docs/experiments/http-confirmation-plan.md) fixes the candidate, counts, pair order, acceptance thresholds, and stopping rule before the final runs. Both recorded runs completed all fixed pairs without dropping samples. The socket harness is being investigated separately before any further confirmation.
 
 ## Runtime and workload
 

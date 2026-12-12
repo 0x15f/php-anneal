@@ -11,9 +11,9 @@ if (ini_get('opcache.enable_cli')) {
     }
 }
 
-use Anneal\Compiler\MethodCompiler;
-use Anneal\Generated\CallsServices;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\MethodCompiler;
+use Elide\Generated\CallsServices;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Container\ContextualAttribute;
 
@@ -104,7 +104,7 @@ class FactoryNative extends Container
     }
 }
 
-$root = sys_get_temp_dir().'/anneal-factory-methods-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-factory-methods-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
     Filesystem::write($root.'/CallsServices.php', (new MethodCompiler)->compile([FactoryHandler::class, FactoryAlternate::class, FactoryOuter::class]));
@@ -115,11 +115,11 @@ try {
     $normal = new FactoryNative;
     $compiled = new class extends FactoryNative
     {
-        use CallsServices { __annealCallFallback as private nativeFallback; }
+        use CallsServices { __elideCallFallback as private nativeFallback; }
 
         public int $fallbacks = 0;
 
-        private function __annealCallFallback($original, $callback, array $parameters, $defaultMethod, bool $factory)
+        private function __elideCallFallback($original, $callback, array $parameters, $defaultMethod, bool $factory)
         {
             $this->fallbacks++;
 

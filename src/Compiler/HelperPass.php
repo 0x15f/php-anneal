@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
+use Elide\Diagnostic;
 use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
 
@@ -30,7 +30,7 @@ final class HelperPass extends NodeVisitorAbstract
             if (! $node->name instanceof Node\Name\FullyQualified && $qualified instanceof Node\Name && strtolower($qualified->toString()) !== $name) {
                 throw new \LogicException('Unqualified namespace fallback retains PHP call-site resolution caching. Use a canonical function name or function import for inlining.');
             }
-            if ($node->getAttribute('annealReferenceSensitive', false)) {
+            if ($node->getAttribute('elideReferenceSensitive', false)) {
                 throw new \LogicException('Reference-sensitive helper use retains its original call syntax.');
             }
             if ($node->isFirstClassCallable()) {
@@ -110,15 +110,15 @@ final class HelperPass extends NodeVisitorAbstract
 
     private static function guard(string $name): Node\Expr
     {
-        return new Node\Expr\AssignOp\Coalesce(new Node\Expr\StaticPropertyFetch(new Node\Name\FullyQualified('Anneal\\Generated\\HelperGuards'), $name),
-            new Node\Expr\StaticCall(new Node\Name\FullyQualified('Anneal\\Runtime\\FunctionPlan'), 'accepts', [new Node\Arg(new Node\Scalar\String_($name)),
-                new Node\Arg(new Node\Expr\ClassConstFetch(new Node\Name\FullyQualified('Anneal\\Generated\\HelperGuards'), strtoupper($name)))]));
+        return new Node\Expr\AssignOp\Coalesce(new Node\Expr\StaticPropertyFetch(new Node\Name\FullyQualified('Elide\\Generated\\HelperGuards'), $name),
+            new Node\Expr\StaticCall(new Node\Name\FullyQualified('Elide\\Runtime\\FunctionPlan'), 'accepts', [new Node\Arg(new Node\Scalar\String_($name)),
+                new Node\Arg(new Node\Expr\ClassConstFetch(new Node\Name\FullyQualified('Elide\\Generated\\HelperGuards'), strtoupper($name)))]));
     }
 
     public static function generate(array $definitions): string
     {
         ksort($definitions);
-        $php = "<?php\nnamespace Anneal\\Generated;\nfinal class HelperGuards {\n";
+        $php = "<?php\nnamespace Elide\\Generated;\nfinal class HelperGuards {\n";
         foreach ($definitions as $name => $definition) {
             $php .= 'public static ?bool $'.$name.' = null; public const '.strtoupper($name).' = '.var_export($definition, true).";\n";
         }

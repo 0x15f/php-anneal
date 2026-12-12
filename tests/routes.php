@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 
 function routeChild(string $script, string $mode, bool $ignore = false): array
 {
@@ -25,7 +25,7 @@ function routeChild(string $script, string $mode, bool $ignore = false): array
 }
 
 $stock = in_array('--stock-helpers', $argv, true);
-$root = sys_get_temp_dir().'/anneal-routes-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-routes-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 try {
@@ -66,7 +66,7 @@ SOURCE);
         throw new RuntimeException('Route calls were not compiled without application callbacks.');
     }
     foreach (['ControllerDispatcher.php' => 'controller', 'Controller.php' => 'this'] as $file => $receiver) {
-        $source = file_get_contents($root.'/.anneal/framework/'.$file);
+        $source = file_get_contents($root.'/.elide/framework/'.$file);
         if (! str_contains($source, "'plain' => \$".$receiver.'->plain(') || ! str_contains($source, 'default => $'.$receiver.'->{$method}(')) {
             throw new RuntimeException('Literal action target or native fallback missing.');
         }
@@ -75,7 +75,7 @@ SOURCE);
 <?php
 require __DIR__.'/vendor/autoload.php';
 $compiled = $argv[1] !== 'native';
-if ($compiled) { require __DIR__.'/.anneal/autoload.php'; $container = new \Anneal\Generated\Container; $dispatcher = new \Anneal\Generated\ControllerDispatcher($container); }
+if ($compiled) { require __DIR__.'/.elide/autoload.php'; $container = new \Elide\Generated\Container; $dispatcher = new \Elide\Generated\ControllerDispatcher($container); }
 else { $container = new \Illuminate\Container\Container; $dispatcher = new \Illuminate\Routing\ControllerDispatcher($container); }
 $container->bind(RouteFixture\Dependency::class, fn () => new RouteFixture\Dependency('first'));
 $GLOBALS['log'] = [];
@@ -113,8 +113,8 @@ try { $failedDispatcher->dispatch(route(), $failed, 'fails'); }
 catch (RuntimeException $retained) { if ($retained->getMessage() !== 'route-failure') { throw $retained; } $results[] = array_column($retained->getTrace(), 'function'); }
 unset($failed, $failedDispatcher); gc_collect_cycles(); $results[] = [$weakController->get() !== null, $weakDispatcher->get() !== null];
 if ($compiled) {
-    foreach (['Illuminate\\Routing\\ControllerDispatcher' => 'ControllerDispatcher.php', 'Illuminate\\Routing\\Controller' => 'Controller.php'] as $class => $file) { if ((new ReflectionClass($class))->getFileName() !== __DIR__.'/.anneal/framework/'.$file) { throw new RuntimeException('Owned route frame did not activate.'); } }
-    \Anneal\Runtime\Artifact::verify(__DIR__.'/.anneal');
+    foreach (['Illuminate\\Routing\\ControllerDispatcher' => 'ControllerDispatcher.php', 'Illuminate\\Routing\\Controller' => 'Controller.php'] as $class => $file) { if ((new ReflectionClass($class))->getFileName() !== __DIR__.'/.elide/framework/'.$file) { throw new RuntimeException('Owned route frame did not activate.'); } }
+    \Elide\Runtime\Artifact::verify(__DIR__.'/.elide');
 }
 if ($argv[1] === 'helper') {
     eval('namespace Illuminate\\Routing; function array_values($value) { return \\array_values($value); }');
@@ -140,7 +140,7 @@ SOURCE);
     Filesystem::write($root.'/substitute.php', <<<'SOURCE'
 <?php
 require __DIR__.'/vendor/autoload.php';
-if ($argv[1] === 'compiled') { require __DIR__.'/.anneal/autoload.php'; $container = new \Anneal\Generated\Container; $dispatcher = new \Anneal\Generated\ControllerDispatcher($container); }
+if ($argv[1] === 'compiled') { require __DIR__.'/.elide/autoload.php'; $container = new \Elide\Generated\Container; $dispatcher = new \Elide\Generated\ControllerDispatcher($container); }
 else { $container = new \Illuminate\Container\Container; $dispatcher = new \Illuminate\Routing\ControllerDispatcher($container); }
 eval('namespace RouteFixture; class Plain extends \\Illuminate\\Routing\\Controller { private function plain() { return "private"; } public function __call($method, $parameters) { return ["alternate-magic", $method, $parameters]; } }');
 $route = new \Illuminate\Routing\Route('GET', '/', fn () => null); $route->bind(\Illuminate\Http\Request::create('/')); $route->setParameter('value', 'live');
@@ -174,8 +174,8 @@ spl_autoload_register(static function ($class) use ($variant) {
 }, true, true);
 $supported = in_array($variant, ['named', 'unknown-named'], true);
 if ($argv[1] === 'compile') {
-    $config = new \Anneal\Configuration(__DIR__, output: '.sdk-'.$variant, passes: ['routes'], intrinsics: $stock ? ['framework.stock-helpers'] : []);
-    \Anneal\Project::load($config, false); $manifest = (new \Anneal\Compiler\Compiler)->run($config);
+    $config = new \Elide\Configuration(__DIR__, output: '.sdk-'.$variant, passes: ['routes'], intrinsics: $stock ? ['framework.stock-helpers'] : []);
+    \Elide\Project::load($config, false); $manifest = (new \Elide\Compiler\Compiler)->run($config);
     $status = $supported ? 'compiled' : 'fallback';
     $diagnostics = array_filter($manifest['diagnostics'], static fn ($entry) => $entry->pass === 'routes' && $entry->status === $status);
     if (count($diagnostics) !== 2 || is_file(__DIR__.'/.sdk-'.$variant.'/framework/Controller.php') !== $supported || is_file(__DIR__.'/.sdk-'.$variant.'/framework/ControllerDispatcher.php') !== $supported) { throw new RuntimeException('SDK call layout did not compile or fall back explicitly.'); }

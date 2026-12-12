@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
-use Anneal\Source\Definition;
-use Anneal\Source\Metadata;
-use Anneal\Source\StableClass;
+use Elide\Diagnostic;
+use Elide\Source\Definition;
+use Elide\Source\Metadata;
+use Elide\Source\StableClass;
 use LogicException;
 use PhpParser\Node;
 use PhpParser\NodeTraverser;
@@ -61,15 +61,15 @@ final class BusCompiler
         $helperProofs = [];
         foreach ($helpers as $name => $_) {
             $key = var_export($name, true);
-            $helperProofs[] = '\\Anneal\\Runtime\\FunctionPlan::accepts('.$key.', \\Anneal\\Generated\\BusPlans::HELPERS['.$key.'])';
+            $helperProofs[] = '\\Elide\\Runtime\\FunctionPlan::accepts('.$key.', \\Elide\\Generated\\BusPlans::HELPERS['.$key.'])';
         }
-        $helperProof = '(\\Anneal\\Generated\\BusPlans::$helpers ??= ('.implode(' && ', $helperProofs).'))';
+        $helperProof = '(\\Elide\\Generated\\BusPlans::$helpers ??= ('.implode(' && ', $helperProofs).'))';
         $namespace = $stockHelpers ? '' : ' && ! \\function_exists(\'Illuminate\\\\Bus\\\\class_uses_recursive\')';
         $arms = [];
         foreach ($traits as $class => $_) {
             $key = var_export($class, true);
-            $proof = '(\\Anneal\\Generated\\BusPlans::$accepted['.$key.'] ??= \\Anneal\\Runtime\\DefinitionPlan::accepts('.$key.', \\Anneal\\Generated\\BusPlans::CLASSES['.$key.']))';
-            $arms[] = $key.' => '.$proof.' ? \\Anneal\\Generated\\BusPlans::TRAITS['.$key.'] : '.$native;
+            $proof = '(\\Elide\\Generated\\BusPlans::$accepted['.$key.'] ??= \\Elide\\Runtime\\DefinitionPlan::accepts('.$key.', \\Elide\\Generated\\BusPlans::CLASSES['.$key.']))';
+            $arms[] = $key.' => '.$proof.' ? \\Elide\\Generated\\BusPlans::TRAITS['.$key.'] : '.$native;
         }
         $statement = GeneratedSyntax::method('public function uses() { return \\is_object($command)'.$namespace.' && '.$helperProof.' ? match (\\get_debug_type($command)) {'.implode(',', $arms).', default => '.$native.'} : '.$native.'; }')->stmts[0];
         if (! $statement instanceof Node\Stmt\Return_ || ! $statement->expr instanceof Node\Expr) {
@@ -105,7 +105,7 @@ final class BusCompiler
         }
         Metadata::useClass(new ReflectionClass('Illuminate\\Bus\\Dispatcher'));
         $result = $framework->generate();
-        $result['files']['BusPlans.php'] = "<?php\nnamespace Anneal\\Generated;\nfinal class BusPlans { public static ?bool \$helpers = null; public static array \$accepted = []; public const HELPERS = ".var_export($helpers, true).'; public const CLASSES = '.var_export($definitions, true).'; public const TRAITS = '.var_export($traits, true)."; }\n";
+        $result['files']['BusPlans.php'] = "<?php\nnamespace Elide\\Generated;\nfinal class BusPlans { public static ?bool \$helpers = null; public static array \$accepted = []; public const HELPERS = ".var_export($helpers, true).'; public const CLASSES = '.var_export($definitions, true).'; public const TRAITS = '.var_export($traits, true)."; }\n";
         foreach ($traits as $class => $_) {
             $this->diagnostics[] = new Diagnostic('jobs', 'compiled', $class, 'Verified trait metadata replaces recursive job trait discovery; job state, handler resolution, pipelines and queue behavior remain live.');
         }

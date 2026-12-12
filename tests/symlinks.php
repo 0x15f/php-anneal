@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 
-$root = sys_get_temp_dir().'/anneal-symlinks-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-symlinks-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
@@ -31,8 +31,8 @@ class CountingBase extends \Illuminate\Container\Container {
     public function build($concrete) { $this->builds++; return parent::build($concrete); }
 }
 if (($argv[1] ?? '') === 'compiled') {
-    require __DIR__.'/.anneal/autoload.php';
-    class CountingCompiled extends CountingBase { use \Anneal\Generated\BuildsServices; }
+    require __DIR__.'/.elide/autoload.php';
+    class CountingCompiled extends CountingBase { use \Elide\Generated\BuildsServices; }
     $container = new CountingCompiled;
 } else { $container = new CountingBase; }
 $value = $container->make(\LinkFixture\Linked::class);

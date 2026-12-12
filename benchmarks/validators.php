@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Compiler\FrameworkClass;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Compiler\FrameworkClass;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 use Illuminate\Translation\ArrayLoader;
 use Illuminate\Translation\Translator;
@@ -17,7 +17,7 @@ use Illuminate\Validation\Validator;
 
 $measuring = ($argv[1] ?? '') === 'measure';
 $stock = $measuring ? ($argv[4] ?? '') === 'stock' : in_array('--stock-helpers', $argv, true);
-$root = $measuring ? $argv[2] : sys_get_temp_dir().'/anneal-validation-benchmark-'.bin2hex(random_bytes(6));
+$root = $measuring ? $argv[2] : sys_get_temp_dir().'/elide-validation-benchmark-'.bin2hex(random_bytes(6));
 if (! $measuring) {
     mkdir($root, 0700);
 }
@@ -33,7 +33,7 @@ try {
         foreach ($control['files'] as $file => $contents) {
             Filesystem::write($root.'/.control/'.$file, $contents);
         }
-        Filesystem::write($root.'/.control/autoload.php', '<?php define(\'Anneal\\\\Generated\\\\PROJECT_ROOT\', '.var_export($root, true).'); \\Anneal\\Runtime\\FrameworkOverlay::install('.var_export($control['map'], true).', __DIR__);');
+        Filesystem::write($root.'/.control/autoload.php', '<?php define(\'Elide\\\\Generated\\\\PROJECT_ROOT\', '.var_export($root, true).'); \\Elide\\Runtime\\FrameworkOverlay::install('.var_export($control['map'], true).', __DIR__);');
         $command = [PHP_BINARY];
         foreach (['opcache.enable_cli', 'opcache.jit', 'opcache.jit_buffer_size'] as $option) {
             $command = [...$command, '-d', $option.'='.ini_get($option)];
@@ -53,7 +53,7 @@ try {
         require $root.'/vendor/autoload.php';
         $mode = $argv[3];
         if ($mode === 'compiled') {
-            require $root.'/.anneal/autoload.php';
+            require $root.'/.elide/autoload.php';
         }
         if ($mode === 'overlay') {
             require $root.'/.control/autoload.php';
@@ -77,7 +77,7 @@ try {
                 }
             }
         }
-        if ($mode === 'compiled' && (new ReflectionClass(Validator::class))->getFileName() !== $root.'/.anneal/framework/Validator.php') {
+        if ($mode === 'compiled' && (new ReflectionClass(Validator::class))->getFileName() !== $root.'/.elide/framework/Validator.php') {
             throw new RuntimeException('Literal rule dispatcher did not activate.');
         }
         if ($mode === 'overlay' && (new ReflectionClass(Validator::class))->getFileName() !== $root.'/.control/framework/Validator.php') {

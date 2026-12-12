@@ -8,8 +8,8 @@ ini_set('opcache.file_update_protection', '0');
 require dirname(__DIR__).'/vendor/autoload.php';
 require __DIR__.'/support/FacadeProxy.php';
 
-use Anneal\Benchmarks\FacadeProxy;
-use Anneal\Support\Filesystem;
+use Elide\Benchmarks\FacadeProxy;
+use Elide\Support\Filesystem;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
 use Illuminate\Database\Connectors\ConnectionFactory;
@@ -17,7 +17,7 @@ use Illuminate\Database\DatabaseManager;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Facade;
 
-$root = sys_get_temp_dir().'/anneal-dispatch-bench-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-dispatch-bench-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
     $proxy = ['DBBench' => ['class' => DB::class, 'methods' => ['raw' => true]]];
@@ -35,8 +35,8 @@ try {
     $method = 'call_'.substr(hash('sha256', 'raw'), 0, 16);
     $calls = [
         'Laravel DB::raw' => '\\Illuminate\\Support\\Facades\\DB::raw($i)',
-        'Concrete facade proxy' => '\\Anneal\\Generated\\Facades\\DBBench::'.$method.'($i)',
-        'Facade + manager specialization' => '\\Anneal\\Generated\\Facades\\ManagerBench::'.$method.'($i)',
+        'Concrete facade proxy' => '\\Elide\\Generated\\Facades\\DBBench::'.$method.'($i)',
+        'Facade + manager specialization' => '\\Elide\\Generated\\Facades\\ManagerBench::'.$method.'($i)',
         'Explicit raw intrinsic' => 'new \\Illuminate\\Database\\Query\\Expression($i)',
     ];
     $source = "<?php return [\n";

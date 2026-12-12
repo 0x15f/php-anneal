@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Support\Filesystem;
+use Elide\Support\Filesystem;
 
-$root = sys_get_temp_dir().'/anneal-dispatch-recipe-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-dispatch-recipe-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 try {
@@ -20,14 +20,14 @@ function outcome(callable $callback): array {
 }
 $builder = new \Illuminate\Database\Eloquent\Builder;
 if (($argv[2] ?? '') === 'static') {
-    try { \Anneal\Compiler\EloquentRecipe::make('limit'); }
+    try { \Elide\Compiler\EloquentRecipe::make('limit'); }
     catch (LogicException $error) { echo json_encode(['rejected', $builder->limit(), $builder->offset()], JSON_THROW_ON_ERROR); exit; }
     throw new RuntimeException('Dispatch-local static state was split across specializations.');
 }
-$recipe = \Anneal\Compiler\EloquentRecipe::make('limit');
-file_put_contents(__DIR__.'/Generated.php', \Anneal\Compiler\EloquentPass::generate(['test' => $recipe]));
+$recipe = \Elide\Compiler\EloquentRecipe::make('limit');
+file_put_contents(__DIR__.'/Generated.php', \Elide\Compiler\EloquentPass::generate(['test' => $recipe]));
 require __DIR__.'/Generated.php';
-$call = \Anneal\Generated\EloquentDispatch::$test;
+$call = \Elide\Generated\EloquentDispatch::$test;
 $original = outcome(fn () => $builder->limit('12'));
 $compiled = outcome(fn () => $call($builder, ['12']));
 if ($original !== $compiled) { throw new RuntimeException('Dispatch scalar mode or class/helper scope changed.'); }

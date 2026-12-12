@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
-use Anneal\Source\Metadata;
+use Elide\Diagnostic;
+use Elide\Source\Metadata;
 use ReflectionClass;
 use ReflectionMethod;
 
@@ -34,8 +34,12 @@ final class ValidatorCompiler
         $success = ValidationSuccessRecipe::supported();
         if ($success) {
             $passes = $framework->declaration->getMethod('passes');
-            array_unshift($passes->stmts, GeneratedSyntax::method('public function guard() { if ($this->__anneal_builtinSuccess()) { foreach ($this->after as $after) { $after(); } return $this->messages->isEmpty(); } }')->stmts[0]);
-            $framework->declaration->stmts[] = ValidationSuccessRecipe::method();
+            array_unshift($passes->stmts, GeneratedSyntax::method('public function guard() { if ($this->__elide_builtinSuccess()) { foreach ($this->after as $after) { $after(); } return $this->messages->isEmpty(); } }')->stmts[0]);
+            $framework->declaration->stmts[] = ValidationSuccessRecipe::method($root);
+            if (ValidationSetupRecipe::supported()) {
+                $setup = ValidationSetupRecipe::prefix($root)->stmts;
+                $framework->declaration->getMethod('setRules')->stmts = [...$setup, ...$framework->declaration->getMethod('setRules')->stmts];
+            }
         }
         if (LiteralMethodCalls::specialize($method, 'this', $names) !== 1) {
             $this->diagnostics[] = new Diagnostic('validators', 'fallback', 'validateAttribute', 'Installed validator requires one recognized dynamic rule call with variable arguments.');

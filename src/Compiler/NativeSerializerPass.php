@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
-use Anneal\Runtime\SerializerFields;
-use Anneal\Source\Definition;
-use Anneal\Source\Metadata;
-use Anneal\Source\StableClass;
+use Elide\Diagnostic;
+use Elide\Runtime\SerializerFields;
+use Elide\Source\Definition;
+use Elide\Source\Metadata;
+use Elide\Source\StableClass;
 use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
 use PhpParser\PrettyPrinter\Standard;
@@ -46,9 +46,9 @@ final class NativeSerializerPass extends NodeVisitorAbstract
             if (! $this->scope) {
                 $parameter = $recipe['root']['node']->params[0]->var->name;
                 $wrapper = clone $recipe['root']['node'];
-                $wrapper->stmts = GeneratedSyntax::method('public function transform() { if (static::class !== self::class) { return parent::transform($'.$parameter.'); } return (\\Closure::bind(\\Anneal\\Generated\\SerializerPlans::$transform_'.$key.', $this, \\Spatie\\LaravelData\\Data::class))($'.$parameter.'); }')->stmts;
+                $wrapper->stmts = GeneratedSyntax::method('public function transform() { if (static::class !== self::class) { return parent::transform($'.$parameter.'); } return (\\Closure::bind(\\Elide\\Generated\\SerializerPlans::$transform_'.$key.', $this, \\Spatie\\LaravelData\\Data::class))($'.$parameter.'); }')->stmts;
                 $node->stmts[] = $wrapper;
-                $node->setAttribute('annealStructural', true);
+                $node->setAttribute('elideStructural', true);
             }
             $recipe['class'] = $class;
             $this->plans[$key] = $recipe;
@@ -74,7 +74,7 @@ final class NativeSerializerPass extends NodeVisitorAbstract
         }
         ksort($plans);
         $printer = new Standard;
-        $php = "<?php\nnamespace Anneal\\Generated;\nfinal class SerializerPlans {\npublic static ?bool \$definition = null;\npublic const DEFINITION = ".var_export(Definition::of(new ReflectionClass(NativeSerializerRecipe::RESOLVER), $root), true).";\n";
+        $php = "<?php\nnamespace Elide\\Generated;\nfinal class SerializerPlans {\npublic static ?bool \$definition = null;\npublic const DEFINITION = ".var_export(Definition::of(new ReflectionClass(NativeSerializerRecipe::RESOLVER), $root), true).";\n";
         $shapes = [];
         foreach (['Illuminate\\Support\\Collection', 'Spatie\\LaravelData\\Support\\DataClass'] as $class) {
             $shapes[$class] = Definition::of(new ReflectionClass($class), $root);
@@ -95,10 +95,10 @@ final class NativeSerializerPass extends NodeVisitorAbstract
                 $params = $method->params;
                 $statements = $method->stmts;
                 if ($part === 'root') {
-                    array_unshift($statements, new Node\Stmt\Expression(new Node\Expr\StaticCall(new Node\Name\FullyQualified('Anneal\\Runtime\\SerializerFields'), 'assertHelpers')));
+                    array_unshift($statements, new Node\Stmt\Expression(new Node\Expr\StaticCall(new Node\Name\FullyQualified('Elide\\Runtime\\SerializerFields'), 'assertHelpers')));
                 }
                 $closure = new Node\Expr\Closure(['static' => false, 'params' => $params, 'stmts' => $statements, 'returnType' => $method->returnType]);
-                $php .= '\\Anneal\\Generated\\SerializerPlans::$'.$prefix.'_'.$key.' = \\Closure::bind('.$printer->prettyPrintExpr($closure).', null, \\'.($part === 'root' ? 'Spatie\\LaravelData\\Data' : NativeSerializerRecipe::RESOLVER).'::class);'."\n";
+                $php .= '\\Elide\\Generated\\SerializerPlans::$'.$prefix.'_'.$key.' = \\Closure::bind('.$printer->prettyPrintExpr($closure).', null, \\'.($part === 'root' ? 'Spatie\\LaravelData\\Data' : NativeSerializerRecipe::RESOLVER).'::class);'."\n";
             }
             $files['Serializer'.ucfirst($prefix).'.php'] = $php;
         }

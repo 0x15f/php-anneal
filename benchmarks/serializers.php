@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Generated\SerializerPlans;
-use Anneal\Project;
-use Anneal\Runtime\SerializerPolicy;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Generated\SerializerPlans;
+use Elide\Project;
+use Elide\Runtime\SerializerPolicy;
+use Elide\Support\Filesystem;
 use Illuminate\Config\Repository;
 use Illuminate\Foundation\Application;
 use SerializerBenchmarkCompiled\Score;
@@ -30,7 +30,7 @@ $nativePlan = $scope || ($measuring ? ($argv[3] ?? '') === 'data.native' : in_ar
 $stock = $measuring ? ($argv[5] ?? '') === 'stock' : in_array('--stock-helpers', $argv, true);
 $baseline = $measuring && ($argv[4] ?? '') === 'baseline';
 $contract = $scope ? 'data.scope' : ($nativePlan ? 'data.native' : 'data.plain');
-$root = $measuring ? $argv[2] : sys_get_temp_dir().'/anneal-serializer-benchmark-'.bin2hex(random_bytes(6));
+$root = $measuring ? $argv[2] : sys_get_temp_dir().'/elide-serializer-benchmark-'.bin2hex(random_bytes(6));
 if (! $measuring) {
     mkdir($root, 0700);
 }
@@ -67,7 +67,7 @@ SOURCE;
     } else {
         require $root.'/vendor/autoload.php';
         if (! $baseline) {
-            require $root.'/.anneal/autoload.php';
+            require $root.'/.elide/autoload.php';
         }
         require $root.'/Native.php';
         $app = new Application($root);
@@ -77,7 +77,7 @@ SOURCE;
         $app->register(LaravelDataServiceProvider::class);
         $app->boot();
         $score = new Score(1, 'Example', 0.5);
-        if (! $baseline && ($scope ? (new ReflectionClass(TransformedDataResolver::class))->getFileName() !== $root.'/.anneal/framework/TransformedDataResolver.php' : (new ReflectionMethod($score, $nativePlan ? 'transform' : 'toArray'))->getFileName() !== $root.'/.anneal/source/app/Types.php')) {
+        if (! $baseline && ($scope ? (new ReflectionClass(TransformedDataResolver::class))->getFileName() !== $root.'/.elide/framework/TransformedDataResolver.php' : (new ReflectionMethod($score, $nativePlan ? 'transform' : 'toArray'))->getFileName() !== $root.'/.elide/source/app/Types.php')) {
             throw new RuntimeException('Serializer benchmark did not load the generated method.');
         }
         $native = new SerializerBenchmarkNative\Score(1, 'Example', 0.5);
@@ -96,7 +96,7 @@ SOURCE;
                 $call();
             }
         }
-        if (! $baseline && ($scope ? ! method_exists(TransformedDataResolver::class, '__anneal_fields_'.substr(hash('sha256', $score::class), 0, 20)) : ($nativePlan ? SerializerPlans::$definition !== true : ! SerializerPolicy::accepts(SerializerPolicy::config(), $score::class, ['id', 'name', 'score'], get_object_vars($score))))) {
+        if (! $baseline && ($scope ? ! method_exists(TransformedDataResolver::class, '__elide_fields_'.substr(hash('sha256', $score::class), 0, 20)) : ($nativePlan ? SerializerPlans::$definition !== true : ! SerializerPolicy::accepts(SerializerPolicy::config(), $score::class, ['id', 'name', 'score'], get_object_vars($score))))) {
             throw new RuntimeException('Serializer benchmark fast path was not activated.');
         }
         $samples = [];

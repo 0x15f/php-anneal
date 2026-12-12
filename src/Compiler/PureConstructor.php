@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Source\StableClass;
-use Anneal\Source\Syntax;
+use Elide\Source\StableClass;
+use Elide\Source\Syntax;
 use PhpParser\Node;
 use ReflectionClass;
 use ReflectionNamedType;
@@ -141,6 +141,9 @@ final class PureConstructor
         if ($value instanceof Node\Scalar\String_ || $value instanceof Node\Scalar\Int_ || $value instanceof Node\Scalar\Float_) {
             return true;
         }
+        if ($value instanceof Node\Expr\BinaryOp\Mul) {
+            return self::integerProduct($value, $depth) !== null;
+        }
         if ($value instanceof Node\Expr\ConstFetch) {
             return in_array(strtolower($value->name->toString()), ['null', 'true', 'false'], true);
         }
@@ -160,6 +163,27 @@ final class PureConstructor
         }
 
         return true;
+    }
+
+    /** Bounded integer syntax only; no constants, reflection defaults or PHP eval. */
+    private static function integerProduct(Node\Expr $value, int $depth): ?int
+    {
+        if ($depth > 64) {
+            return null;
+        }
+        if ($value instanceof Node\Scalar\Int_) {
+            return $value->value >= 0 ? $value->value : null;
+        }
+        if (! $value instanceof Node\Expr\BinaryOp\Mul) {
+            return null;
+        }
+        $left = self::integerProduct($value->left, $depth + 1);
+        $right = self::integerProduct($value->right, $depth + 1);
+        if ($left === null || $right === null || ($right !== 0 && $left > intdiv(PHP_INT_MAX, $right))) {
+            return null;
+        }
+
+        return $left * $right;
     }
 
     private static function key(Node\Expr $key, int $headroom): bool

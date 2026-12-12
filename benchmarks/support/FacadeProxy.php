@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Benchmarks;
+namespace Elide\Benchmarks;
 
 /** Historical proxy control; production lowering uses the SDK facade frame. */
 final class FacadeProxy
@@ -10,7 +10,7 @@ final class FacadeProxy
     public static function generate(array $proxies, bool $managers = false): string
     {
         ksort($proxies);
-        $php = "<?php\n\nnamespace Anneal\\Generated\\Facades;\n\n";
+        $php = "<?php\n\nnamespace Elide\\Generated\\Facades;\n\n";
         foreach ($proxies as $name => $proxy) {
             $methods = array_keys($proxy['methods']);
             sort($methods);

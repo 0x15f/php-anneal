@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Support\Filesystem;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Attributes\Config;
 use Illuminate\Container\Container;
@@ -126,7 +126,7 @@ final class ManyService
     }
 }
 
-$root = sys_get_temp_dir().'/anneal-attributes-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-attributes-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
@@ -140,10 +140,10 @@ try {
     if (ProbeAttribute::$constructed !== 0 || NoteAttribute::$constructed !== 0) {
         throw new RuntimeException('Compilation instantiated application attributes.');
     }
-    require $root.'/.anneal/autoload.php';
+    require $root.'/.elide/autoload.php';
     $results = [];
     $containers = [];
-    foreach ([new Container, new Anneal\Generated\Container] as $container) {
+    foreach ([new Container, new Elide\Generated\Container] as $container) {
         $containers[] = WeakReference::create($container);
         AttributeLog::$events = AttributeLog::$parameters = [];
         ProbeAttribute::$constructed = NoteAttribute::$constructed = 0;

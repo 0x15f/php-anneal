@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 use ModelFixture\MoneyCast;
 
 $package = dirname(__DIR__);
-$root = sys_get_temp_dir().'/anneal-models-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-models-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
@@ -151,7 +151,7 @@ PHP);
     Filesystem::write($root.'/run.php', <<<'PHP'
 <?php
 require __DIR__.'/vendor/autoload.php';
-if (($argv[1] ?? '') === 'compiled') { require __DIR__.'/.anneal/autoload.php'; }
+if (($argv[1] ?? '') === 'compiled') { require __DIR__.'/.elide/autoload.php'; }
 $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
 if (ini_get('opcache.enable_cli') && ! ($status['opcache_enabled'] ?? false)) { throw new RuntimeException('Requested OPcache is inactive.'); }
 if (ini_get('opcache.enable_cli') && ini_get('opcache.jit_buffer_size') !== '0' && ! in_array(ini_get('opcache.jit'), ['', '0', 'off', 'disable'], true) && ! ($status['jit']['on'] ?? false)) { throw new RuntimeException('Requested JIT is inactive.'); }

@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
-use Anneal\Source\Definition;
-use Anneal\Source\Metadata;
-use Anneal\Source\StableClass;
+use Elide\Diagnostic;
+use Elide\Source\Definition;
+use Elide\Source\Metadata;
+use Elide\Source\StableClass;
 use LogicException;
 use PhpParser\Node;
 use PhpParser\NodeTraverser;
@@ -63,7 +63,7 @@ final class PipelineCompiler
         if ($carry === null || $carry->stmts === null) {
             throw new LogicException('Installed pipeline carry method is unavailable.');
         }
-        $proof = static fn (string $class, string $group): string => '(\\Anneal\\Generated\\PipelinePlans::$accepted['.var_export($class, true).'] ??= \\Anneal\\Runtime\\DefinitionPlan::accepts('.var_export($class, true).', \\Anneal\\Generated\\PipelinePlans::'.$group.'['.var_export($class, true).']))';
+        $proof = static fn (string $class, string $group): string => '(\\Elide\\Generated\\PipelinePlans::$accepted['.var_export($class, true).'] ??= \\Elide\\Runtime\\DefinitionPlan::accepts('.var_export($class, true).', \\Elide\\Generated\\PipelinePlans::'.$group.'['.var_export($class, true).']))';
         $native = '(method_exists($pipe, $this->method) ? $pipe->{$this->method}(...$parameters) : $pipe(...$parameters))';
         $arms = [];
         foreach ($pipes as $class => $_) {
@@ -132,7 +132,7 @@ final class PipelineCompiler
         $this->diagnostics[] = new Diagnostic('pipelines', $strings ? 'compiled' : 'fallback', 'literal-pipe-strings',
             $strings ? 'Bare middleware class names have compiled parse results; parameterized names and custom pipeline parsers remain live.' : 'Installed pipe-string parser policy is unsupported; native parsing remains live.');
         $result = $framework->generate();
-        $result['files']['PipelinePlans.php'] = "<?php\nnamespace Anneal\\Generated;\nfinal class PipelinePlans { public static array \$accepted = []; public const PIPELINES = ".var_export($pipelines, true).'; public const PIPES = '.var_export($pipes, true)."; }\n";
+        $result['files']['PipelinePlans.php'] = "<?php\nnamespace Elide\\Generated;\nfinal class PipelinePlans { public static array \$accepted = []; public const PIPELINES = ".var_export($pipelines, true).'; public const PIPES = '.var_export($pipes, true)."; }\n";
 
         return $result;
     }

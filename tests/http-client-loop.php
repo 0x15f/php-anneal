@@ -5,7 +5,7 @@ declare(strict_types=1);
 // A deterministic multi-handle driver: newly added transfers have no descriptors
 // until exec starts them. Waiting before that is an invariant failure, not a timer.
 
-namespace AnnealHttpClientTest;
+namespace ElideHttpClientTest;
 
 use RuntimeException;
 
@@ -16,7 +16,7 @@ if (in_array('--legacy', $argv, true)) {
     $function = str_replace('$handles !== [] && ! $added', '$active > 0', $function);
     $function = str_replace('} while ($handles !== []);', '} while ($active > 0);', $function);
 }
-eval('namespace AnnealHttpClientTest; use RuntimeException;'.$function);
+eval('namespace ElideHttpClientTest; use RuntimeException;'.$function);
 
 function curl_multi_init(): object
 {

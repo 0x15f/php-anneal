@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
-use Anneal\Source\Definition;
-use Anneal\Source\Metadata;
-use Anneal\Source\StableClass;
+use Elide\Diagnostic;
+use Elide\Source\Definition;
+use Elide\Source\Metadata;
+use Elide\Source\StableClass;
 use LogicException;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
@@ -59,7 +59,7 @@ final class GraphCompiler
         } catch (LogicException|\ReflectionException $error) {
             $this->diagnostics[] = new Diagnostic('graphs', 'fallback', 'resolve', $error->getMessage());
 
-            return ['builds' => $builds, 'factories' => "<?php namespace Anneal\\Generated; trait GraphFactories {}\n"];
+            return ['builds' => $builds, 'factories' => "<?php namespace Elide\\Generated; trait GraphFactories {}\n"];
         }
         if ($policy['application'] === []) {
             $this->diagnostics[] = new Diagnostic('graphs', 'fallback', 'Illuminate\\Foundation\\Application::resolve', 'The application resolver protocol is not proven; application instances retain native dependency resolution.');
@@ -70,7 +70,7 @@ final class GraphCompiler
         if (! $build instanceof Node\Stmt\ClassMethod) {
             $this->diagnostics[] = new Diagnostic('graphs', 'fallback', 'build', 'No compatible generated constructor method is available.');
 
-            return ['builds' => $builds, 'factories' => "<?php namespace Anneal\\Generated; trait GraphFactories {}\n"];
+            return ['builds' => $builds, 'factories' => "<?php namespace Elide\\Generated; trait GraphFactories {}\n"];
         }
         $cases = [];
         foreach ($finder->findInstanceOf($build->stmts, Node\Stmt\Case_::class) as $case) {
@@ -84,7 +84,7 @@ final class GraphCompiler
         foreach ($graph['nodes'] as $abstract => $node) {
             $cycles = array_filter($node['parameters'], static fn ($parameter) => in_array('cycle', $parameter['boundaries'], true));
             if ($node['boundaries'] === [] && $cycles === [] && isset($cases[$node['concrete']])) {
-                $methods[$abstract] = '__annealGraph_'.substr(hash('sha256', $abstract), 0, 20);
+                $methods[$abstract] = '__elideGraph_'.substr(hash('sha256', $abstract), 0, 20);
             } else {
                 $reason = $cycles !== [] ? 'Cyclic constructor edges retain native resolution.'
                     : ($node['boundaries'] === [] ? 'No supported constructor case is available.' : 'Native graph boundary: '.implode(', ', $node['boundaries']).'.');
@@ -116,7 +116,7 @@ final class GraphCompiler
         $constructors = [];
         foreach ($methods as $abstract => $name) {
             $concrete = $graph['nodes'][$abstract]['concrete'];
-            $construct = '__annealConstruct_'.substr(hash('sha256', $concrete), 0, 20);
+            $construct = '__elideConstruct_'.substr(hash('sha256', $concrete), 0, 20);
             if (! isset($constructors[$concrete])) {
                 $clone = (new NodeTraverser(new CloningVisitor))->traverse([$build])[0];
                 if (! $clone instanceof Node\Stmt\ClassMethod) {
@@ -147,7 +147,7 @@ final class GraphCompiler
             $withParameters = $abstract === $concrete ? $invoke : '$container->resolve('.$expected.', $parameters, false)';
             $factoryMethods[] = GeneratedSyntax::method('private function '.$bindingInvoke.'($container, $parameters = []) { return $parameters === [] ? '.$invoke.' : '.$withParameters.'; }');
             $source = 'private function '.$name.'($raiseEvents = true, $viaMake = true) {'.
-                'if (! (self::$__annealGraphPolicies[$this::class] ??= \\Anneal\\Runtime\\GraphPolicy::accepts($this, GraphDefinition::POLICY))'.
+                'if (! (self::$__elideGraphPolicies[$this::class] ??= \\Elide\\Runtime\\GraphPolicy::accepts($this, GraphDefinition::POLICY))'.
                 ' || ! isset($this->aliases, $this->contextual, $this->globalBeforeResolvingCallbacks, $this->beforeResolvingCallbacks)'.
                 ' || ! \\is_array($this->aliases)'.
                 ' || isset($this->aliases['.$key.']) || $this->contextual !== []'.
@@ -159,7 +159,7 @@ final class GraphCompiler
                 'if (isset($this->instances['.$key.'])) { return $this->instances['.$key.']; }'.
                 '$this->with[] = []; $concrete = $this->getConcrete('.$key.');'.
                 'if ($concrete === '.$key.' && '.$key.' === '.$expected.') { $object = $this->'.$construct.'(); }'.
-                'elseif ($concrete instanceof \\Closure && \\Anneal\\Runtime\\BindingRecipe::matches($concrete, '.$key.', '.$expected.', GraphDefinition::POLICY[\'binding\'])) {'.
+                'elseif ($concrete instanceof \\Closure && \\Elide\\Runtime\\BindingRecipe::matches($concrete, '.$key.', '.$expected.', GraphDefinition::POLICY[\'binding\'])) {'.
                 '$object = $this->'.$bindingBuild.'($concrete);'.
                 '} else { $object = $this->isBuildable($concrete, '.$key.') ? $this->build($concrete) : $this->make($concrete); }'.
                 'foreach ($this->getExtenders('.$key.') as $extender) { $object = $extender($object, $this); }'.
@@ -173,7 +173,7 @@ final class GraphCompiler
             $this->diagnostics[] = new Diagnostic('graphs', 'compiled', $abstract, 'Executable dependency factory with live binding, instance, extender and callback stages; dynamic pre-resolution policies retain native resolution.');
         }
         foreach ($finder->findInstanceOf($nodes, Node\Stmt\ClassMethod::class) as $generatedMethod) {
-            if ($generatedMethod === $build || str_starts_with($generatedMethod->name->toString(), '__annealArguments_')) {
+            if ($generatedMethod === $build || str_starts_with($generatedMethod->name->toString(), '__elideArguments_')) {
                 $generatedMethod->stmts = GeneratedSyntax::statements($rewrite($generatedMethod->stmts));
             }
         }
@@ -192,9 +192,9 @@ final class GraphCompiler
                 if ($cached !== null) {
                     $branches = $pureCompiler->mixed($cached, $graph);
                     $cached['mixed_transient_dependencies'] = array_keys(array_filter($branches, static fn ($node) => $node['plan'] !== null));
-                    $cachedName = ($branches === [] ? '__annealCached_' : '__annealMixed_').substr(hash('sha256', $class), 0, 20);
+                    $cachedName = ($branches === [] ? '__elideCached_' : '__elideMixed_').substr(hash('sha256', $class), 0, 20);
                     foreach ($targets as $target) {
-                        self::entry($target, $cachedName, 'annealCached');
+                        self::entry($target, $cachedName, 'elideCached');
                     }
                     $factoryMethods[] = GeneratedSyntax::method($pureCompiler->cachedMethod($cachedName, $cached, $branches, $policy));
                 }
@@ -221,7 +221,7 @@ final class GraphCompiler
 
                     continue;
                 }
-                $name = '__annealPure_'.substr(hash('sha256', $class), 0, 20);
+                $name = '__elidePure_'.substr(hash('sha256', $class), 0, 20);
                 $targets = [$case];
                 if (isset($constructors[$class])) {
                     $targets[] = $constructors[$class];
@@ -232,7 +232,7 @@ final class GraphCompiler
                         if ($statement instanceof Node\Stmt\Expression && $statement->expr instanceof Node\Expr\Assign
                             && $statement->expr->var instanceof Node\Expr\ArrayDimFetch && $statement->expr->var->var instanceof Node\Expr\PropertyFetch
                             && $statement->expr->var->var->name instanceof Node\Identifier && $statement->expr->var->var->name->toString() === 'buildStack') {
-                            array_splice($target->stmts, $position, 0, GeneratedSyntax::method('private function entry() { if (($annealPure = $this->'.$name.'()) !== null) { return $annealPure; } }')->stmts);
+                            array_splice($target->stmts, $position, 0, GeneratedSyntax::method('private function entry() { if (($elidePure = $this->'.$name.'()) !== null) { return $elidePure; } }')->stmts);
                             $emitted = true;
                             break;
                         }
@@ -248,7 +248,7 @@ final class GraphCompiler
         Metadata::useClass(new ReflectionClass('Illuminate\\Container\\Container'));
 
         return ['builds' => (new Standard)->prettyPrintFile($nodes)."\n",
-            'factories' => '<?php namespace Anneal\\Generated; final class GraphDefinition { public const POLICY = '.var_export($policy, true)." + ['build_file' => __DIR__.'/BuildsServices.php']; } trait GraphFactories { private static array \$__annealGraphPolicies = [];\n".(new Standard)->prettyPrint([...$factoryMethods, ...array_values($constructors)])."\n}\n"];
+            'factories' => '<?php namespace Elide\\Generated; final class GraphDefinition { public const POLICY = '.var_export($policy, true)." + ['build_file' => __DIR__.'/BuildsServices.php']; } trait GraphFactories { private static array \$__elideGraphPolicies = [];\n".(new Standard)->prettyPrint([...$factoryMethods, ...array_values($constructors)])."\n}\n"];
     }
 
     private static function entry(Node\Stmt\Case_|Node\Stmt\ClassMethod $target, string $name, string $variable): void

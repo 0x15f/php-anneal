@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
-use Anneal\Source\Definition;
-use Anneal\Source\Metadata;
-use Anneal\Source\StableClass;
+use Elide\Diagnostic;
+use Elide\Source\Definition;
+use Elide\Source\Metadata;
+use Elide\Source\StableClass;
 use LogicException;
 use PhpParser\Node;
 use PhpParser\NodeTraverser;
@@ -94,7 +94,7 @@ SOURCE,
         } catch (LogicException $error) {
             $this->diagnostics[] = new Diagnostic('resolution', 'fallback', 'resolve', $error->getMessage());
 
-            return "<?php\nnamespace Anneal\\Generated;\ntrait ResolvesServices {}\n";
+            return "<?php\nnamespace Elide\\Generated;\ntrait ResolvesServices {}\n";
         }
         $expressions = [
             'getAlias' => 'isset($this->aliases) && \\is_array($this->aliases) && ! isset($this->aliases[$abstract]) ? $abstract : $this->getAlias($abstract)',
@@ -118,7 +118,7 @@ SOURCE,
         $after = [];
         foreach (['globalResolvingCallbacks', 'resolvingCallbacks', 'globalAfterResolvingCallbacks', 'afterResolvingCallbacks'] as $property) {
             $typed = in_array($property, ['resolvingCallbacks', 'afterResolvingCallbacks'], true);
-            $after = [...$after, ...GeneratedSyntax::method('public function callbacks() { $__annealCallbacks = $this->'.$property.'; if ($__annealCallbacks !== []) { '.($typed ? '$__annealCallbacks = $this->getCallbacksForType($abstract, $object, $__annealCallbacks); if ($__annealCallbacks !== []) { $this->fireCallbackArray($object, $__annealCallbacks); }' : '$this->fireCallbackArray($object, $__annealCallbacks);').' } unset($__annealCallbacks); }')->stmts];
+            $after = [...$after, ...GeneratedSyntax::method('public function callbacks() { $__elideCallbacks = $this->'.$property.'; if ($__elideCallbacks !== []) { '.($typed ? '$__elideCallbacks = $this->getCallbacksForType($abstract, $object, $__elideCallbacks); if ($__elideCallbacks !== []) { $this->fireCallbackArray($object, $__elideCallbacks); }' : '$this->fireCallbackArray($object, $__elideCallbacks);').' } unset($__elideCallbacks); }')->stmts];
         }
         $resolve = $methods['resolve'];
         $resolve->stmts = GeneratedSyntax::statements((new NodeTraverser(new class($replacements, $before, $after) extends NodeVisitorAbstract
@@ -186,12 +186,12 @@ SOURCE,
         if ($policy['application_definition'] === []) {
             $this->diagnostics[] = new Diagnostic('resolution', 'fallback', $application.'::resolve', 'The installed application resolver layer is not proven; application instances retain native resolution.');
         }
-        $guard = GeneratedSyntax::method('public function guard() { if (! \\is_string($abstract) || ! (self::$__annealResolutionPolicies[$this::class] ??= \\Anneal\\Runtime\\ResolutionPolicy::accepts($this, ResolutionDefinition::POLICY))) { return parent::resolve($abstract, $parameters, $raiseEvents); } }')->stmts;
+        $guard = GeneratedSyntax::method('public function guard() { if (! \\is_string($abstract) || ! (self::$__elideResolutionPolicies[$this::class] ??= \\Elide\\Runtime\\ResolutionPolicy::accepts($this, ResolutionDefinition::POLICY))) { return parent::resolve($abstract, $parameters, $raiseEvents); } }')->stmts;
         $deferred = GeneratedSyntax::method('public function deferred() { if ($this instanceof \\Illuminate\\Foundation\\Application) { $this->loadDeferredProviderIfNeeded($abstract = $this->getAlias($abstract)); } }')->stmts;
         $resolve->stmts = [...$guard, ...$deferred, ...$resolve->stmts];
         Metadata::useClass(new ReflectionClass($class));
         $this->diagnostics[] = new Diagnostic('resolution', 'compiled', 'resolve', 'Installed resolution stages specialized in one frame; current aliases, bindings, contextual values, instances, extenders and callbacks remain live.');
 
-        return "<?php\nnamespace Anneal\\Generated;\nfinal class ResolutionDefinition { public const POLICY = ".var_export($policy, true)."; }\ntrait ResolvesServices { private static array \$__annealResolutionPolicies = [];\n".(new Standard)->prettyPrint([$resolve])."\n}\n";
+        return "<?php\nnamespace Elide\\Generated;\nfinal class ResolutionDefinition { public const POLICY = ".var_export($policy, true)."; }\ntrait ResolvesServices { private static array \$__elideResolutionPolicies = [];\n".(new Standard)->prettyPrint([$resolve])."\n}\n";
     }
 }

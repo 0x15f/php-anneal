@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Source\Metadata;
-use Anneal\Source\StableClass;
+use Elide\Source\Metadata;
+use Elide\Source\StableClass;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
@@ -173,7 +173,7 @@ final class ReceiverHints extends NodeVisitorAbstract
                     $types = [...$types, ...($branch['loopCandidates'][$node->name] ?? [])];
                 }
             }
-            $node->setAttribute('annealReceivers', array_values(array_unique($types)));
+            $node->setAttribute('elideReceivers', array_values(array_unique($types)));
         }
         if ($node instanceof Node\Expr\MethodCall || $node instanceof Node\Expr\StaticCall || $node instanceof Node\Expr\FuncCall) {
             $parent = $this->parents[array_key_last($this->parents)] ?? null;
@@ -181,7 +181,7 @@ final class ReceiverHints extends NodeVisitorAbstract
                 || ($parent instanceof Node\ArrayItem && $parent->byRef)
                 || ($parent instanceof Node\Stmt\Foreach_ && $parent->byRef)
                 || $this->scopes[array_key_last($this->scopes)]['byRef'];
-            $node->setAttribute('annealReferenceSensitive', $sensitive);
+            $node->setAttribute('elideReferenceSensitive', $sensitive);
         }
         $this->parents[] = $node;
 
@@ -197,45 +197,45 @@ final class ReceiverHints extends NodeVisitorAbstract
             $this->scopes[$branch['scope']]['types'] = self::join([$branch['entry'], ...$branch['exits'], $branch['observed'], $this->scopes[$branch['scope']]['types']]);
         }
         if ($node instanceof Node\Expr\New_ && $node->class instanceof Node\Name && ! $node->class->isSpecialClassName()) {
-            $node->setAttribute('annealReceivers', [$node->class->toString()]);
+            $node->setAttribute('elideReceivers', [$node->class->toString()]);
         } elseif ($node instanceof Node\Expr\FuncCall && $node->name instanceof Node\Name) {
             $name = $node->name->getAttribute('namespacedName', $node->name)->toString();
             $types = $this->returns[strtolower($name)] ?? null;
             if ($types === null && function_exists($node->name->toString())) {
                 $types = self::reflectedTypes((new \ReflectionFunction($node->name->toString()))->getReturnType());
             }
-            $node->setAttribute('annealReceivers', $types ?? []);
+            $node->setAttribute('elideReceivers', $types ?? []);
         } elseif (($node instanceof Node\Expr\PropertyFetch || $node instanceof Node\Expr\MethodCall) && $node->name instanceof Node\Identifier) {
             $kind = $node instanceof Node\Expr\PropertyFetch ? 'property' : 'method';
             $member = $kind === 'method' ? strtolower($node->name->toString()) : $node->name->toString();
             $types = [];
-            foreach ($node->var->getAttribute('annealReceivers', []) as $class) {
+            foreach ($node->var->getAttribute('elideReceivers', []) as $class) {
                 $types = [...$types, ...$this->memberTypes(strtolower($class), $kind, $member)];
             }
-            $node->setAttribute('annealReceivers', array_values(array_unique($types)));
+            $node->setAttribute('elideReceivers', array_values(array_unique($types)));
         } elseif ($node instanceof Node\Expr\Assign && $node->var instanceof Node\Expr\Variable && is_string($node->var->name)) {
             $variable = $node->var->name;
-            $types = $node->expr->getAttribute('annealReceivers', []);
+            $types = $node->expr->getAttribute('elideReceivers', []);
             $this->scopes[array_key_last($this->scopes)]['types'][$variable] = $types;
-            $node->setAttribute('annealReceivers', $types);
+            $node->setAttribute('elideReceivers', $types);
             foreach ($this->branches as $index => $branch) {
                 if ($branch['intermediate'] && $branch['scope'] === array_key_last($this->scopes)) {
                     $this->branches[$index]['observed'] = self::join([$branch['observed'], [$variable => $types]]);
                 }
             }
         } elseif ($node instanceof Node\Expr\Ternary) {
-            $node->setAttribute('annealReceivers', array_values(array_unique([
-                ...($node->if ?? $node->cond)->getAttribute('annealReceivers', []), ...$node->else->getAttribute('annealReceivers', []),
+            $node->setAttribute('elideReceivers', array_values(array_unique([
+                ...($node->if ?? $node->cond)->getAttribute('elideReceivers', []), ...$node->else->getAttribute('elideReceivers', []),
             ])));
         } elseif ($node instanceof Node\Expr\Match_) {
             $types = [];
             foreach ($node->arms as $arm) {
-                $types = [...$types, ...$arm->body->getAttribute('annealReceivers', [])];
+                $types = [...$types, ...$arm->body->getAttribute('elideReceivers', [])];
             }
-            $node->setAttribute('annealReceivers', array_values(array_unique($types)));
+            $node->setAttribute('elideReceivers', array_values(array_unique($types)));
         } elseif ($node instanceof Node\Expr\BinaryOp\Coalesce) {
-            $node->setAttribute('annealReceivers', array_values(array_unique([
-                ...$node->left->getAttribute('annealReceivers', []), ...$node->right->getAttribute('annealReceivers', []),
+            $node->setAttribute('elideReceivers', array_values(array_unique([
+                ...$node->left->getAttribute('elideReceivers', []), ...$node->right->getAttribute('elideReceivers', []),
             ])));
         } elseif ($node instanceof Node\Stmt\Unset_) {
             foreach ($node->vars as $variable) {

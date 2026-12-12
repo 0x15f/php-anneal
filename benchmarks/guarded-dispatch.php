@@ -5,8 +5,8 @@ declare(strict_types=1);
 ini_set('opcache.file_update_protection', '0');
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\GuardedCall;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\GuardedCall;
+use Elide\Support\Filesystem;
 use PhpParser\Node;
 use PhpParser\PrettyPrinter\Standard;
 
@@ -25,7 +25,7 @@ final class GuardBenchmark
     }
 }
 
-$root = sys_get_temp_dir().'/anneal-guard-bench-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-guard-bench-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
     $source = "<?php\n";
@@ -42,7 +42,7 @@ try {
             $linear = '(\\is_object($receiver ?? null) && $receiver::class === \\'.$class.'::class && \\GuardBenchmark::allows()'
                 .' ? \\GuardBenchmark::call($receiver, $value) : '.$linear.')';
             $guard = new Node\Expr\StaticCall(new Node\Name\FullyQualified('GuardBenchmark'), 'allows');
-            $guard->setAttribute('annealStableReceiverGuard', true);
+            $guard->setAttribute('elideStableReceiverGuard', true);
             array_unshift($paths, ['class' => $class,
                 'guard' => $guard,
                 'call' => new Node\Expr\StaticCall(new Node\Name\FullyQualified('GuardBenchmark'), 'call', [

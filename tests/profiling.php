@@ -5,11 +5,11 @@ declare(strict_types=1);
 require dirname(__DIR__).'/vendor/autoload.php';
 require __DIR__.'/Fixtures/Services.php';
 
-use Anneal\Profiling\Container;
-use Anneal\Profiling\Session;
-use Anneal\Tests\Fixtures\Leaf;
-use Anneal\Tests\Fixtures\Port;
-use Anneal\Tests\Fixtures\Root;
+use Elide\Profiling\Container;
+use Elide\Profiling\Session;
+use Elide\Tests\Fixtures\Leaf;
+use Elide\Tests\Fixtures\Port;
+use Elide\Tests\Fixtures\Root;
 
 $container = new Container;
 $container->singleton(Port::class, Leaf::class);

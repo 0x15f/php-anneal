@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
-use Anneal\Source\Definition;
-use Anneal\Source\Metadata;
+use Elide\Diagnostic;
+use Elide\Source\Definition;
+use Elide\Source\Metadata;
 use PhpParser\PrettyPrinter\Standard;
 use ReflectionClass;
 
@@ -59,23 +59,23 @@ SOURCE);
         Metadata::useClass($collection);
         $expected = var_export(Definition::of($collection, $root), true);
         $prefix = GeneratedSyntax::method('public static function filterConditionalRules($rules, array $data = []) {
-            static $annealCollection;
+            static $elideCollection;
             if (static::class === self::class && is_array($rules)
-                && ($annealCollection ??= \\Anneal\\Runtime\\DefinitionPlan::accepts(\\Illuminate\\Support\\Collection::class, '.$expected.'))) {
-                $annealSimple = true;
-                $annealRules = [];
-                foreach ($rules as $annealAttribute => $annealRule) {
-                    if (is_string($annealRule)) {
-                        $annealRules[$annealAttribute] = $annealRule;
+                && ($elideCollection ??= \\Elide\\Runtime\\DefinitionPlan::accepts(\\Illuminate\\Support\\Collection::class, '.$expected.'))) {
+                $elideSimple = true;
+                $elideRules = [];
+                foreach ($rules as $elideAttribute => $elideRule) {
+                    if (is_string($elideRule)) {
+                        $elideRules[$elideAttribute] = $elideRule;
                         continue;
                     }
-                    if (! is_array($annealRule)) { $annealSimple = false; break; }
-                    foreach ($annealRule as $annealValue) {
-                        if (! is_string($annealValue)) { $annealSimple = false; break 2; }
+                    if (! is_array($elideRule)) { $elideSimple = false; break; }
+                    foreach ($elideRule as $elideValue) {
+                        if (! is_string($elideValue)) { $elideSimple = false; break 2; }
                     }
-                    $annealRules[$annealAttribute] = array_values($annealRule);
+                    $elideRules[$elideAttribute] = array_values($elideRule);
                 }
-                if ($annealSimple) { return $annealRules; }
+                if ($elideSimple) { return $elideRules; }
             }
         }');
         $method->stmts = [...$prefix->stmts, ...$method->stmts];

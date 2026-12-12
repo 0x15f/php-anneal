@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 
 function eagerRun(array $command, string $directory, array $environment): string
 {
@@ -24,7 +24,7 @@ function eagerRun(array $command, string $directory, array $environment): string
     return $output;
 }
 
-$root = sys_get_temp_dir().'/anneal-eager-loading-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-eager-loading-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 $environment = getenv();
@@ -64,7 +64,7 @@ $compiled = $argv[2] !== 'native';
 if ($argv[2] === 'substitute') { require __DIR__.'/alternative.php'; }
 if ($compiled) {
     $map = $native = $origins = $class = $file = $plans = 'caller-state';
-    try { $activationResult = require __DIR__.'/.anneal/autoload.php'; }
+    try { $activationResult = require __DIR__.'/.elide/autoload.php'; }
     catch (RuntimeException $error) {
         if ($argv[2] !== 'substitute' || !str_contains($error->getMessage(), 'source ownership')) { throw $error; }
         echo 'substitution rejected'; exit;
@@ -72,13 +72,13 @@ if ($compiled) {
     if ($argv[2] === 'substitute') { throw new RuntimeException('Substituted source was accepted.'); }
     if ([$map, $native, $origins, $class, $file, $plans] !== array_fill(0, 6, 'caller-state') || $activationResult !== 1) { throw new RuntimeException('Activation leaked loader locals or changed its include result.'); }
 }
-$type = $compiled ? Anneal\Generated\Container::class : Illuminate\Container\Container::class;
+$type = $compiled ? Elide\Generated\Container::class : Illuminate\Container\Container::class;
 $c = new $type;
 $service = $c->make(EagerFixture\Service::class);
 $first = $c->make(EagerFixture\Cold::class);
 $second = $c->make(EagerFixture\Cold::class);
 if ($argv[2] === 'repeat') {
-    try { require __DIR__.'/.anneal/autoload.php'; }
+    try { require __DIR__.'/.elide/autoload.php'; }
     catch (RuntimeException $error) {
         if (!str_contains($error->getMessage(), 'source ownership')) { throw $error; }
         echo 'repeat rejected'; exit;
@@ -87,12 +87,12 @@ if ($argv[2] === 'repeat') {
 }
 if ($compiled) {
     foreach ([EagerFixture\Service::class, EagerFixture\Cold::class] as $class) {
-        $method = '__annealPure_'.substr(hash('sha256', $class), 0, 20);
+        $method = '__elidePure_'.substr(hash('sha256', $class), 0, 20);
         if (!(new ReflectionMethod($c, $method))->invoke($c) instanceof $class) { throw new RuntimeException('Eager/cold constructor graph did not activate.'); }
     }
 }
 $native = (new ReflectionClass(EagerFixture\Service::class))->getFileName() === __DIR__.'/app/Eager.php';
-$coldOverlay = str_contains((new ReflectionClass(EagerFixture\Cold::class))->getFileName(), '/.anneal/source/');
+$coldOverlay = str_contains((new ReflectionClass(EagerFixture\Cold::class))->getFileName(), '/.elide/source/');
 if (!$native || $coldOverlay !== $compiled) { throw new RuntimeException('Whole-file native fallback or cold overlay selection failed.'); }
 echo json_encode([$GLOBALS['eagerEvents'], $first !== $second, $first->leaf !== $second->leaf, $service->options, EagerFixture\origin() === __DIR__.'/app/Eager.php'], JSON_THROW_ON_ERROR);
 SOURCE);

@@ -1,9 +1,9 @@
 /vendor/
 /composer.lock
 /build/
-/.anneal/
-/.anneal.lock
-/.anneal-staging-*/
+/.elide/
+/.elide.lock
+/.elide-staging-*/
 /.cache/
 /.idea/
 /.vscode/

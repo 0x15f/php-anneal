@@ -11,9 +11,9 @@ if (ini_get('opcache.enable_cli')) {
     }
 }
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Support\Filesystem;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Container\ContextualAttribute;
@@ -157,7 +157,7 @@ class RouteNativeDispatcher extends ControllerDispatcher
     }
 }
 
-$root = sys_get_temp_dir().'/anneal-controller-attributes-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-controller-attributes-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 mkdir($root.'/app');
 $root = realpath($root);
@@ -179,7 +179,7 @@ try {
     }
     (new Compiler)->run(new Configuration($root, output: '.immutable', classes: [RouteAttributedAction::class], passes: ['controllers'], intrinsics: ['release.immutable']));
     Filesystem::write($root.'/fake.php', '<?php namespace Illuminate\\Routing; final class ControllerDispatcher {}');
-    Filesystem::write($root.'/startup.php', '<?php require '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; require __DIR__.\'/fake.php\'; try { require __DIR__.\'/.immutable/autoload.php\'; } catch (RuntimeException $error) { if (str_contains($error->getMessage(), \'compiled framework definition\') && !class_exists(\'Anneal\\\\Generated\\\\ControllerDispatcher\', false)) { echo \'rejected\'; exit; } throw $error; } throw new RuntimeException(\'Substituted final framework parent was accepted.\');');
+    Filesystem::write($root.'/startup.php', '<?php require '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; require __DIR__.\'/fake.php\'; try { require __DIR__.\'/.immutable/autoload.php\'; } catch (RuntimeException $error) { if (str_contains($error->getMessage(), \'compiled framework definition\') && !class_exists(\'Elide\\\\Generated\\\\ControllerDispatcher\', false)) { echo \'rejected\'; exit; } throw $error; } throw new RuntimeException(\'Substituted final framework parent was accepted.\');');
     $pipes = [];
     $process = proc_open([PHP_BINARY, $root.'/startup.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     $output = stream_get_contents($pipes[1]);
@@ -189,16 +189,16 @@ try {
     if (proc_close($process) !== 0 || $output !== 'rejected') {
         throw new RuntimeException('Framework parent preflight failed: '.$error);
     }
-    require $root.'/.anneal/autoload.php';
+    require $root.'/.elide/autoload.php';
     $normal = new Container;
-    $compiled = new Anneal\Generated\Container;
+    $compiled = new Elide\Generated\Container;
     foreach ([$normal, $compiled] as $container) {
         $container->instance('config', new Repository(['prefix' => 'one']));
         $container->afterResolvingAttribute(RouteNote::class, static function ($attribute, $value): void {
             RouteAttributeLog::$events[] = ['note', $attribute->label, $value instanceof stdClass ? 'sentinel' : $value, RouteAttributeLog::live()];
         });
     }
-    $dispatchers = [new ControllerDispatcher($normal), new Anneal\Generated\ControllerDispatcher($compiled)];
+    $dispatchers = [new ControllerDispatcher($normal), new Elide\Generated\ControllerDispatcher($compiled)];
     $warm = new Route(['GET'], '/', []);
     $warm->bind(Request::create('/'));
     $warm->setParameter('record', new RouteRecord(2));
@@ -245,7 +245,7 @@ try {
             }
         }
     }
-    $custom = [new RouteNativeDispatcher($normal), new class($compiled) extends Anneal\Generated\ControllerDispatcher
+    $custom = [new RouteNativeDispatcher($normal), new class($compiled) extends Elide\Generated\ControllerDispatcher
     {
         public int $reflectiveCalls = 0;
 

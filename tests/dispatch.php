@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Support\Filesystem;
 use Illuminate\Config\Repository;
 use Illuminate\Container\Container;
 use Illuminate\Database\Connection;
@@ -50,7 +50,7 @@ class ObservingScopeModel extends ScopedModel
     }
 }
 
-$root = sys_get_temp_dir().'/anneal-dispatch-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-dispatch-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
@@ -80,8 +80,8 @@ function managerMacro() { return DB::fixtureMacro('x'); }
 PHP);
     $manifest = (new Compiler)->run(new Configuration($root, passes: ['eloquent', 'facades', 'managers']));
     expectDispatch(count(array_filter($manifest['diagnostics'], fn ($d) => $d->pass === 'eloquent' && $d->status === 'compiled')) === 2, 'Typed builder sites compiled');
-    require $root.'/.anneal/autoload.php';
-    require $root.'/.anneal/source/app/functions.php';
+    require $root.'/.elide/autoload.php';
+    require $root.'/.elide/source/app/functions.php';
     $builder = query();
     expectDispatch(DispatchFixture\select($builder) === $builder, 'Fluent builder identity');
     expectDispatch($builder->toSql() === 'select 1 AS n from "items"', 'Forwarded query SQL');

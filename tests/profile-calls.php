@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Profiling\CallbackName;
-use Anneal\Profiling\Container;
-use Anneal\Profiling\Session;
-use Anneal\Support\Filesystem;
+use Elide\Profiling\CallbackName;
+use Elide\Profiling\Container;
+use Elide\Profiling\Session;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container as NativeContainer;
 
 final class ProfilingCallTarget
@@ -219,7 +219,7 @@ if ($events !== ['started', 'closed']) {
     throw new RuntimeException('Profiling changed generator finalization.');
 }
 
-$root = sys_get_temp_dir().'/anneal-profile-calls-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-profile-calls-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
     Filesystem::write($root.'/run.php', '<?php require '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).';'.<<<'SOURCE'
@@ -228,10 +228,10 @@ spl_autoload_register(static function ($class) use (&$log) {
     if ($class === 'ColdCallFactory') { $log[] = $class; eval('class ColdCallFactory { public function __construct(public ColdCallDependency $dependency) {} public function handle() { return 7; } }'); }
     if ($class === 'ColdCallDependency') { $log[] = $class; eval('class ColdCallDependency {}'); }
 }, true, true);
-if ($argv[1] === 'profiled') { $container = new \Anneal\Profiling\Container; \Anneal\Profiling\Session::start(); }
+if ($argv[1] === 'profiled') { $container = new \Elide\Profiling\Container; \Elide\Profiling\Session::start(); }
 else { $container = new \Illuminate\Container\Container; }
 $result = $container->call('ColdCallFactory', [], 'handle');
-if ($argv[1] === 'profiled') { $report = \Anneal\Profiling\Session::stopReport(); if (($report['calls']['factory:ColdCallFactory::handle']['calls'] ?? null) !== 1) { throw new RuntimeException('Cold factory was not attributed.'); } }
+if ($argv[1] === 'profiled') { $report = \Elide\Profiling\Session::stopReport(); if (($report['calls']['factory:ColdCallFactory::handle']['calls'] ?? null) !== 1) { throw new RuntimeException('Cold factory was not attributed.'); } }
 echo json_encode([$result, $log], JSON_THROW_ON_ERROR);
 SOURCE);
     $outputs = [];

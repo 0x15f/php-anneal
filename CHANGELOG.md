@@ -1,89 +1,39 @@
 # Changelog
 
+Changes are recorded here before they are tagged. Elide is experimental; an implemented transformation may still retain native fallback or regress on a particular workload. See the [coverage report](docs/coverage.md) and [release policy](docs/RELEASING.md).
+
 ## Unreleased
 
-- Use match lookup for wide distinct receiver sets with stable guards; preserve lexical/reference fallback and ordered duplicate/mutable-guard paths. Add selection benchmarks and adversarial dispatch checks.
+### Added
 
-- Infer relative parameter and trait-this receiver candidates from known source consumers while retaining unknown/subclass fallback and canonicalizing source class names.
+- A standalone Composer package and CLI for ahead-of-time transpilation of Laravel applications, with `init`, `analyze`, `compile`, `verify`, `explain`, `profile`, and owned-artifact cleanup commands.
+- Generated application/container integration and constructor/method dependency plans that keep current bindings, overrides, contextual values, attributes, callbacks, and scoped/shared lifetimes live.
+- Dependency graph factories and opt-in flattening of proved storage-only constructors, including promoted/assigned properties, literal defaults, inherited and trait constructors, and mixed recursive cached/transient dependencies.
+- Guarded specialization of typed method calls, facades/managers, configuration lookups, supported model magic/accessors/casts/relations, and opted-in Macroable recipes.
+- Experimental SDK overlays for controller/route dispatch, middleware pipelines, events, sync jobs, validation, and optional Spatie Data serialization. These preserve supported native dispatch frames and retain native behavior at unsupported boundaries.
+- A source-proved builtin validation success path, array-only input lookup, plain-rule setup/filtering plans, live SDK-definition/helper/cache guards, and native fallback for custom or unsupported validation behavior.
+- Artifact integrity, source/dependency fingerprints, atomic publication, verified Composer-preloaded source ownership, and an explicit immutable-release activation contract.
+- Differential tests for runtime rebinding, callbacks, attributes, references, exceptions, autoload order, substituted SDK declarations, constructor cleanup, validation state, and request scope reset. CI covers PHP 8.3–8.5 with Laravel 12 and 13.
+- Fresh-process synthetic HTTP kernel and loopback socket harnesses, paired confirmation statistics, retained failed results, a client-loop regression test, and distribution-consumer checks without development dependencies.
 
-- Preserve declaration/trait-consumer self/parent scope and late-bound static receiver scope when inferring member results.
+### Changed
 
-- Infer trait member receiver candidates through nested composition, aliases, precedence and consumer self context without invoking trait code.
+- Renamed the project and package from Anneal / `0x15f/anneal` to **Elide / `0x15f/elide`**, with the description “Ahead-of-time transpilation for Laravel applications.”
+- Renamed the PHP namespace to `Elide\`, the executable to `bin/elide`, project configuration to `elide.php`, and generated output to `.elide`. Existing development integrations must update their imports, commands, configuration paths, and activation paths, then regenerate artifacts.
+- Separated introductory documentation, advanced reference, experimental coverage, and release procedures.
 
-- Join for/foreach/while/do exit candidates, retaining zero-iteration entry types and intermediate assignments before early breaks.
+### Fixed
 
-- Join receiver candidates through try/catch/finally, including intermediate assignments before possible exception edges.
+- Preserved native policies for restricted property writes, constructor overrides and failure cleanup, lexical default-expression scope, facade execution scope, source ownership, and ambiguous declarations.
+- Bounded adversarial child probes, recorded last-case diagnostics, and removed child stderr pipe deadlocks. PHP 8.5's expected native `NAN` coercion warnings are compared between native and compiled execution rather than dropping the test case.
+- Declined nonfinite validation values before speculative checks and retained live helper, SDK-definition, and string-cache policies.
+- Drove newly queued socket-client transfers before waiting and kept the client handle set separate from libcurl's last reported running count. This correction does not erase the retained failed socket confirmation.
 
-- Qualify injected model/DTO internal helpers so application namespace functions cannot intercept generated lookups or serializer configuration.
+### Performance evidence and limits
 
-- Compile typed model relation lookup while retaining native precedence, relation/lazy-loading helpers and caches; verify custom-classifier and namespace-helper fallback.
+- One recorded PHP 8.4.7 / Laravel 13.46.0 synthetic **in-process HTTP kernel** confirmation measured a paired geometric mean of **1.5748×** and a one-sided 95% lower bound of **1.3966×** over 20 pairs. This passes that fixture's preregistered 1.30× threshold.
+- The retained first kernel confirmation failed its lower-bound threshold. The retained socket confirmation also failed: geometric mean **1.0822×**, lower bound **0.8432×**. A real socket throughput improvement of at least 30%, the 60% stretch target, and universal Laravel speedups remain unproven.
+- These are historical source/runtime-specific measurements, not a benchmark certification of every subsequent change or release. The [HTTP report and raw results](docs/experiments/http-throughput.md) identify the measured source and workload. Reconfirm claims on the exact release candidate before attributing them to that release.
+- Activation must follow the documented loading order and use the deployment PHP version and final build location. Unsupported SDK revisions and dynamic behavior retain fallback; explicit intrinsics carry additional contracts. Some isolated experimental passes are slower than native Laravel.
 
-- Benchmark traditional/Attribute accessor reads and warmed cached-accessor fallback, documenting gains and guard overhead.
-
-- Compile traditional/Attribute accessor lookup while preserving original helpers, precedence, raw-value timing, factory calls, caching and mutable-object writeback.
-
-- Benchmark custom caster and datetime reads, and enforce generated/native implementation identity before timing.
-
-- Compile custom/other model cast lookup into the live Laravel cast pipeline without instantiating casters or freezing arguments/factories/null/cache/writeback policies.
-
-- Compile native date/datetime/immutable/timestamp model casts through live date helpers, preserving runtime timezone, format and helper overrides.
-
-- Infer receiver candidates from match results and null-coalescing expressions without changing strict/lazy evaluation or native errors.
-
-- Join switch receiver candidates across matched/unmatched cases, breaks and fallthrough while retaining exact-class dispatch guards.
-
-- Compile array-spread and constant-array lookup injection defaults without freezing constant values or key policies.
-
-- Exercise competing compiler/clean processes, terminated lock-owner recovery and stable lock inode across repeated publications.
-
-- Compile plain-array Data properties with live iterable-policy guards and native fallback for documented element metadata and partials.
-
-- Add fresh-process model-cast benchmarks with implementation/result checks, alternating order and explicit fallback measurements.
-
-- Specialize native float/JSON/object/collection model casts while preserving live model helpers, decoder changes/errors and cast-registry fallback.
-
-- Compile capture-free generator macros with deferred execution, send/throw/return/finally behavior and live registration guards.
-
-- Join receiver candidates across if/elseif/else and nested branches, retaining guarded dispatch and lexical fallback.
-
-- Follow source-declared parent classes and interface inheritance for cached member receiver candidates without autoloading or evaluating members.
-
-- Track source-declared/promoted property and method result types through local aliases into guarded dispatch candidates.
-
-- Compile conditional default expressions without evaluating their branches during compilation; parenthesize embedded defaults to preserve precedence.
-
-- Compile recursive SelfBuilding constructor wiring while retaining native factory hooks, reflection metadata and failure cleanup.
-
-- Compile reference-returning method/controller targets while retaining Laravel's value-returning wrappers and nested/object identity.
-
-- Compile complex/variadic/reference and relative route parameter signatures with native splicing and callback policies.
-- Preserve unresolved parent type/default behavior and canonicalize aliased declarations before emitting class references.
-- Guard constructor/method specialization against customized parameter/callback policies; prove empty-callback elision from installed source.
-
-- Compile controller parameter attributes with live handlers, fresh metadata and native callback/default policies; retain custom dispatcher pipelines and runtime parameter-type classification.
-- Allow opaque method-level attributes during method/controller parameter compilation without instantiating annotation objects.
-
-- Compile class-at-method/default-method and invokable callbacks while preserving factory context, method-binding policies, current target resolution and single-resolution fallback.
-
-- Compile inherited instance/static methods with declaring-class injection context and receiver-specific method bindings; deduplicate method definition metadata per class.
-
-- Compile public static array/string container callbacks with Laravel method-binding distinctions, live attributes, cold-autoload order and version-specific exception cleanup.
-
-- Guard Eloquent/macro dispatch and macro registration against substituted definitions before argument evaluation; preserve lexical calls, references and cold registration autoload.
-
-- Guard injected methods before source loading; unresolved or substituted parents, traits and interfaces use original files without early dependency autoload.
-- Add a PHP CLI for application inspection, compilation, verification and coverage diagnostics.
-- Generate constructor, method injection, controller, facade, manager and typed Eloquent specializations with documented runtime fallbacks.
-- Add a raw-expression intrinsic requiring explicit opt-in.
-- Add synthetic compatibility tests and repeatable DI benchmarks.
-- Add resolution profiling, atomic artifact publication, guarded native-model casts and optional plain scalar DTO serialization.
-- Compile variadic and reference constructor/method arguments with Laravel-compatible contextual lookup, array packing and caller-reference boundaries.
-- Verify production-only distribution and symlinked Composer installs; use Composer proxy autoload paths and exclude all default generated build artifacts from archives.
-- Add opt-in immutable release activation, full deployment verification and a synthetic startup-cost benchmark.
-- Track local, factory and closure receiver candidates; preserve lexical fallback calls, subclass references and reference-sensitive expression syntax.
-- Add an Eloquent dispatch benchmark and make generated benchmark PHP immediately eligible for OPcache.
-- Specialize the installed Eloquent dispatch body in its original helper namespace and class scope, retaining mutable branches and forwarding exceptions without separate scope/registry metadata guards.
-- Compile surrounding wiring for attributed constructor/method parameters and class callbacks while retaining fresh metadata, live handlers/configuration and framework-specific policies.
-- Preserve cold service autoload before dependency resolution and consumer-stack changes.
-- Guard generated wiring with cached class/parent/trait/interface identity checks and retain native behavior for alternative definitions.
-- Reject conflicting source ownership and preserve canonical symlink locations in overlays and macro recipes.
+No version has been tagged or released yet. The current development version is `0.1.0-dev`; the proposed first prerelease is `v0.1.0-alpha.1`, subject to the release gates below.

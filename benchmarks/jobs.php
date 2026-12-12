@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Generated\BusPlans;
-use Anneal\Generated\Container;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Generated\BusPlans;
+use Elide\Generated\Container;
+use Elide\Project;
+use Elide\Support\Filesystem;
 use Illuminate\Bus\Dispatcher;
 use JobBenchmark\Dependency;
 use JobBenchmark\Nested;
@@ -18,7 +18,7 @@ use JobBenchmark\Plain;
 $measuring = ($argv[1] ?? '') === 'measure';
 $stock = $measuring ? ($argv[4] ?? '') === 'stock' : in_array('--stock-helpers', $argv, true);
 $di = $measuring ? ($argv[5] ?? '') === 'di' : in_array('--container', $argv, true);
-$root = $measuring ? $argv[2] : sys_get_temp_dir().'/anneal-job-benchmark-'.bin2hex(random_bytes(6));
+$root = $measuring ? $argv[2] : sys_get_temp_dir().'/elide-job-benchmark-'.bin2hex(random_bytes(6));
 if (! $measuring) {
     mkdir($root, 0700);
 }
@@ -49,7 +49,7 @@ try {
         require $root.'/vendor/autoload.php';
         $mode = $argv[3];
         if ($mode === 'compiled') {
-            require $root.'/.anneal/autoload.php';
+            require $root.'/.elide/autoload.php';
         }
         $container = $di && $mode === 'compiled' ? new Container : new Illuminate\Container\Container;
         $container->instance(Dependency::class, new Dependency);
@@ -60,14 +60,14 @@ try {
                 $dispatcher->dispatchNow($job);
             }
         }
-        if ($mode === 'compiled' && ((new ReflectionClass($dispatcher))->getFileName() !== $root.'/.anneal/framework/BusDispatcher.php'
+        if ($mode === 'compiled' && ((new ReflectionClass($dispatcher))->getFileName() !== $root.'/.elide/framework/BusDispatcher.php'
             || BusPlans::$helpers !== true
             || (BusPlans::$accepted[Nested::class] ?? null) !== true
             || (BusPlans::$accepted[Plain::class] ?? null) !== true)) {
             throw new RuntimeException('Job trait metadata fast path did not activate.');
         }
         if ($di && $mode === 'compiled') {
-            $policy = (new ReflectionClass($container))->getStaticPropertyValue('__annealCallCallbacks');
+            $policy = (new ReflectionClass($container))->getStaticPropertyValue('__elideCallCallbacks');
             if (($policy[$container::class] ?? null) !== true) {
                 throw new RuntimeException('Method injection policy did not activate.');
             }

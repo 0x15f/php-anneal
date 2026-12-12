@@ -7,12 +7,12 @@ ini_set('opcache.file_update_protection', '0');
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Runtime\Artifact;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Runtime\Artifact;
+use Elide\Support\Filesystem;
 
-$root = sys_get_temp_dir().'/anneal-activation-bench-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-activation-bench-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
@@ -22,7 +22,7 @@ try {
     }
     $manifest = (new Compiler)->run(new Configuration($root, passes: [], intrinsics: ['release.immutable']));
     $header = array_intersect_key($manifest, array_flip(['compiler', 'format', 'php', 'int_size', 'location', 'project_depth', 'intrinsics']));
-    $directory = $root.'/.anneal';
+    $directory = $root.'/.elide';
     $cases = [
         'Full artifact verification' => static fn () => Artifact::verify($directory),
         'Immutable header activation' => static fn () => Artifact::activateImmutable($directory, $header),

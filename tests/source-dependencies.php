@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Compiler\MacroPass;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Compiler\MacroPass;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 
-$root = sys_get_temp_dir().'/anneal-source-dependencies-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-source-dependencies-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 try {
@@ -30,8 +30,8 @@ SOURCE);
     Filesystem::write($root.'/app/Fields.php', '<?php namespace DependencyFixture; trait Fields {}');
     Filesystem::write($root.'/app/Tag.php', '<?php namespace DependencyFixture; interface Tag {}');
     $key = MacroPass::key('DependencyFixture\\Counter', 'add');
-    Filesystem::write($root.'/alternative.php', '<?php namespace DependencyFixture; $GLOBALS[\'events\'][] = [\'alternative\']; class ParentCounter { use \\Illuminate\\Support\\Traits\\Macroable; final public static function __anneal_macro_'.$key.'() { return null; } }');
-    Filesystem::write($root.'/alternative-trait.php', '<?php namespace DependencyFixture; trait Fields { final public static function __anneal_macro_'.$key.'() { return null; } }');
+    Filesystem::write($root.'/alternative.php', '<?php namespace DependencyFixture; $GLOBALS[\'events\'][] = [\'alternative\']; class ParentCounter { use \\Illuminate\\Support\\Traits\\Macroable; final public static function __elide_macro_'.$key.'() { return null; } }');
+    Filesystem::write($root.'/alternative-trait.php', '<?php namespace DependencyFixture; trait Fields { final public static function __elide_macro_'.$key.'() { return null; } }');
     Filesystem::write($root.'/alternative-interface.php', '<?php namespace DependencyFixture; interface Tag {}');
     Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if (str_starts_with($class, \'DependencyFixture\\\\\')) { require_once __DIR__.\'/../app/\'.substr($class, strlen(\'DependencyFixture\\\\\')).\'.php\'; } });');
     $config = new Configuration($root, passes: ['macros'], intrinsics: ['macros.static']);
@@ -45,7 +45,7 @@ if (ini_get('opcache.enable_cli')) {
     if (!($status['opcache_enabled'] ?? false) || (ini_get('opcache.jit') === 'tracing' && !($status['jit']['on'] ?? false))) { throw new RuntimeException('Requested opcode cache/JIT was not active.'); }
 }
 if ($argv[2] === 'preloaded') { class_exists(DependencyFixture\ParentCounter::class); trait_exists(DependencyFixture\Fields::class); interface_exists(DependencyFixture\Tag::class); }
-if ($argv[1] === 'compiled') { require __DIR__.'/.anneal/autoload.php'; }
+if ($argv[1] === 'compiled') { require __DIR__.'/.elide/autoload.php'; }
 $GLOBALS['events'] = [];
 if (in_array($argv[2], ['hot', 'trait', 'interface'], true)) { class_exists(DependencyFixture\ParentCounter::class); }
 if ($argv[2] === 'trait') { require __DIR__.'/alternative-trait.php'; }
@@ -54,7 +54,7 @@ if (in_array($argv[2], ['hot', 'trait', 'interface'], true)) { trait_exists(Depe
 if ($argv[2] === 'alternative') { require __DIR__.'/alternative.php'; }
 $counter = new DependencyFixture\Counter;
 DependencyFixture\register();
-echo json_encode([$GLOBALS['events'], $counter->add(3), str_contains((new ReflectionClass($counter))->getFileName(), '/.anneal/source/')], JSON_THROW_ON_ERROR);
+echo json_encode([$GLOBALS['events'], $counter->add(3), str_contains((new ReflectionClass($counter))->getFileName(), '/.elide/source/')], JSON_THROW_ON_ERROR);
 SOURCE);
     foreach (['cold', 'hot', 'alternative', 'trait', 'interface', 'preloaded'] as $mode) {
         $results = [];

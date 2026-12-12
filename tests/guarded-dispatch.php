@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\GuardedCall;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\GuardedCall;
+use Elide\Support\Filesystem;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
 use PhpParser\PrettyPrinter\Standard;
@@ -55,7 +55,7 @@ $original = new Node\Expr\MethodCall(new Node\Expr\Variable('counter'), 'add', [
 function guardedPath(string $class, string $label): array
 {
     $guard = new Node\Expr\FuncCall(new Node\Name\FullyQualified('guardedPolicy'), [new Node\Arg(new Node\Scalar\String_($label))]);
-    $guard->setAttribute('annealStableReceiverGuard', true);
+    $guard->setAttribute('elideStableReceiverGuard', true);
 
     return ['class' => $class,
         'guard' => $guard,
@@ -77,7 +77,7 @@ $mutablePaths[0]['guard'] = new Node\Expr\FuncCall(new Node\Name\FullyQualified(
 $mutablePaths[1]['guard'] = new Node\Expr\ConstFetch(new Node\Name('true'));
 $mutable = GuardedCall::wrap($original, $mutablePaths);
 $printer = new Standard;
-$root = sys_get_temp_dir().'/anneal-guarded-dispatch-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-guarded-dispatch-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
     $body = '$result = '.$printer->prettyPrintExpr($match).'; return [$result, $GLOBALS[\'guardArgument\']];';

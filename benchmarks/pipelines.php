@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Generated\PipelinePlans;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Generated\PipelinePlans;
+use Elide\Project;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 use Illuminate\Pipeline\Pipeline;
 use PipelineBenchmark\Dependency;
@@ -17,7 +17,7 @@ use PipelineBenchmark\Stage;
 $measuring = ($argv[1] ?? '') === 'measure';
 $stock = $measuring ? ($argv[4] ?? '') === 'stock' : in_array('--stock-helpers', $argv, true);
 $di = $measuring ? ($argv[5] ?? '') === 'di' : in_array('--container', $argv, true);
-$root = $measuring ? $argv[2] : sys_get_temp_dir().'/anneal-pipeline-benchmark-'.bin2hex(random_bytes(6));
+$root = $measuring ? $argv[2] : sys_get_temp_dir().'/elide-pipeline-benchmark-'.bin2hex(random_bytes(6));
 if (! $measuring) {
     mkdir($root, 0700);
 }
@@ -48,9 +48,9 @@ try {
         require $root.'/vendor/autoload.php';
         $mode = $argv[3];
         if ($mode === 'compiled') {
-            require $root.'/.anneal/autoload.php';
+            require $root.'/.elide/autoload.php';
         }
-        $container = $di && $mode === 'compiled' ? new Anneal\Generated\Container : new Container;
+        $container = $di && $mode === 'compiled' ? new Elide\Generated\Container : new Container;
         $dependency = new Dependency;
         $container->instance(Dependency::class, $dependency);
         $objects = array_fill(0, 3, new Stage($dependency));
@@ -65,14 +65,14 @@ try {
                 (new $pipeline($container))->send(1)->through($pipes)->thenReturn();
             }
         }
-        if ($mode === 'compiled' && ((new ReflectionClass(Pipeline::class))->getFileName() !== $root.'/.anneal/framework/Pipeline.php'
+        if ($mode === 'compiled' && ((new ReflectionClass(Pipeline::class))->getFileName() !== $root.'/.elide/framework/Pipeline.php'
             || (PipelinePlans::$accepted[Stage::class] ?? null) !== true)) {
             throw new RuntimeException('Pipeline fast path was not activated.');
         }
         if ($di && $mode === 'compiled') {
             $reflection = new ReflectionClass($container);
-            $policy = $reflection->getStaticPropertyValue('__annealBuildCallbacks');
-            if (($policy[$container::class] ?? null) !== true || $reflection->getMethod('build')->getFileName() !== $root.'/.anneal/BuildsServices.php') {
+            $policy = $reflection->getStaticPropertyValue('__elideBuildCallbacks');
+            if (($policy[$container::class] ?? null) !== true || $reflection->getMethod('build')->getFileName() !== $root.'/.elide/BuildsServices.php') {
                 throw new RuntimeException('Compiled constructor policy was not activated.');
             }
         }

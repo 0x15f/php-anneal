@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 
 $package = dirname(__DIR__);
-$root = sys_get_temp_dir().'/anneal-macros-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-macros-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
@@ -75,7 +75,7 @@ PHP);
     Filesystem::write($root.'/run.php', <<<'PHP'
 <?php
 require __DIR__.'/vendor/autoload.php';
-if (($argv[1] ?? '') === 'compiled') { require __DIR__.'/.anneal/autoload.php'; }
+if (($argv[1] ?? '') === 'compiled') { require __DIR__.'/.elide/autoload.php'; }
 $counter = new MacroFixture\Counter;
 MacroFixture\register();
 $warm = new MacroFixture\Counter;
@@ -92,7 +92,7 @@ MacroFixture\captured(7);
 $results[] = $counter->captured();
 $steps = MacroFixture\executeSteps($counter);
 if ($counter->events !== []) { throw new RuntimeException('Generator body ran eagerly.'); }
-if (($argv[1] ?? '') === 'compiled' && ! str_starts_with((new ReflectionGenerator($steps))->getFunction()->getName(), '__anneal_body_')) { throw new RuntimeException('Generator did not use its compiled body.'); }
+if (($argv[1] ?? '') === 'compiled' && ! str_starts_with((new ReflectionGenerator($steps))->getFunction()->getName(), '__elide_body_')) { throw new RuntimeException('Generator did not use its compiled body.'); }
 $results[] = [$steps->key(), $steps->current(), $counter->events];
 $results[] = $steps->send(17);
 MacroFixture\Counter::flushMacros();

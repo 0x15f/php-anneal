@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 
 interface FirstPort {}
@@ -151,7 +151,7 @@ function parameterCheck(bool $condition, string $message): void
 }
 
 $checks = 0;
-$root = sys_get_temp_dir().'/anneal-parameters-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-parameters-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
@@ -166,9 +166,9 @@ try {
     foreach ([VariadicNumbers::class, VariadicPorts::class, VariadicIntersections::class, ReferenceParameters::class] as $class) {
         parameterCheck(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'compiled' && $d->symbol === $class)) === 1, 'Variadic/reference constructor compiles: '.$class);
     }
-    require $root.'/.anneal/autoload.php';
+    require $root.'/.elide/autoload.php';
     $normal = new Container;
-    $compiled = new Anneal\Generated\Container;
+    $compiled = new Elide\Generated\Container;
     foreach (['number' => '12', 'union' => new BothPorts, 'intersection' => new BothPorts, 'untyped' => 'value'] as $name => $value) {
         $outcomes = [];
         foreach ([$normal, $compiled] as $container) {
@@ -225,7 +225,7 @@ try {
         static fn ($container) => $container->when(VariadicIntersections::class)->needs('$ports')->give(fn () => [new BothPorts, null]),
     ] as $configure) {
         $results = [];
-        foreach ([new Container, new Anneal\Generated\Container] as $container) {
+        foreach ([new Container, new Elide\Generated\Container] as $container) {
             $configure($container);
             $numbers = $container->make(VariadicNumbers::class);
             $intersections = $container->make(VariadicIntersections::class);
@@ -243,7 +243,7 @@ try {
         },
     ] as $configure) {
         $results = [];
-        foreach ([new Container, new Anneal\Generated\Container] as $container) {
+        foreach ([new Container, new Elide\Generated\Container] as $container) {
             $configure($container);
             ParameterEffect::$calls = 0;
             $results[] = [$container->make(VariadicPorts::class)->ports, ParameterEffect::$calls];
@@ -252,14 +252,14 @@ try {
         parameterCheck($results[0] === $results[1], 'Variadic constructor missing/array/context/alias parity and side effects');
     }
     $errors = [];
-    foreach ([new Container, new Anneal\Generated\Container] as $container) {
+    foreach ([new Container, new Elide\Generated\Container] as $container) {
         $container->bind(FirstPort::class, fn () => new BothPorts);
         $error = parameterOutcome(fn () => $container->make(VariadicPorts::class));
         $errors[] = [$error[0], explode(', called in ', $error[1])[0]];
     }
     parameterCheck($errors[0] === $errors[1] && $errors[0][0] === TypeError::class, 'Constructor class variadic requires an array even when method injection accepts a single object');
     $referenceResults = [];
-    foreach ([new Container, new Anneal\Generated\Container] as $container) {
+    foreach ([new Container, new Elide\Generated\Container] as $container) {
         $shared = 5;
         $arguments = ['value' => &$shared, 'other' => &$shared];
         $method = $container->call([$actions, 'mutate'], $arguments);
@@ -277,7 +277,7 @@ try {
     }
     parameterCheck($referenceResults[0] === $referenceResults[1] && $referenceResults[0] === [9, 5, 5], 'Constructor reference lifetime and aliasing parity');
     $failureContexts = [];
-    foreach ([new Container, new Anneal\Generated\Container] as $container) {
+    foreach ([new Container, new Elide\Generated\Container] as $container) {
         $container->when(FailureConsumer::class)->needs(FirstPort::class)->give(BothPorts::class);
         $failure = parameterOutcome(fn () => $container->call([new FailureConsumer, 'fail']));
         $after = parameterOutcome(fn () => $container->make(FirstPort::class)::class);

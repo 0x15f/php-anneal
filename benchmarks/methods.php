@@ -8,10 +8,10 @@ ini_set('opcache.file_update_protection', '0');
 require dirname(__DIR__).'/vendor/autoload.php';
 require dirname(__DIR__).'/tests/Fixtures/Services.php';
 
-use Anneal\Compiler\MethodCompiler;
-use Anneal\Generated\CallsServices;
-use Anneal\Support\Filesystem;
-use Anneal\Tests\Fixtures\Leaf;
+use Elide\Compiler\MethodCompiler;
+use Elide\Generated\CallsServices;
+use Elide\Support\Filesystem;
+use Elide\Tests\Fixtures\Leaf;
 use Illuminate\Container\Container;
 
 class MethodWorkload
@@ -43,7 +43,7 @@ class MethodWorkload
 
 final class InheritedMethodWorkload extends MethodWorkload {}
 
-$directory = sys_get_temp_dir().'/anneal-method-bench-'.bin2hex(random_bytes(6));
+$directory = sys_get_temp_dir().'/elide-method-bench-'.bin2hex(random_bytes(6));
 mkdir($directory, 0700);
 try {
     Filesystem::write($directory.'/CallsServices.php', (new MethodCompiler)->compile([MethodWorkload::class, InheritedMethodWorkload::class]));
@@ -57,7 +57,7 @@ try {
     $inherited = new InheritedMethodWorkload;
     $leaf = new Leaf;
     $cases = [];
-    foreach (['Laravel' => $normal, 'Anneal' => $compiled] as $name => $container) {
+    foreach (['Laravel' => $normal, 'Elide' => $compiled] as $name => $container) {
         $container->instance(Leaf::class, $leaf);
         foreach (['object' => [$target, 'handle'], 'reference target' => [$target, 'referenceHandle'], 'static array' => [MethodWorkload::class, 'staticHandle'], 'static string' => MethodWorkload::class.'::staticHandle',
             'class factory' => MethodWorkload::class.'@handle', 'invokable factory' => MethodWorkload::class, 'invokable object' => $target,

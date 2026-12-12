@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Runtime;
+namespace Elide\Runtime;
 
-use Anneal\Support\Filesystem;
+use Elide\Support\Filesystem;
 use RuntimeException;
 
 /** Owned framework class maps; original vendor files are never changed. */
@@ -63,6 +63,6 @@ final class FrameworkOverlay
 
     private static function source(array $source): string
     {
-        return isset($source['project']) ? constant('Anneal\\Generated\\PROJECT_ROOT').'/'.$source['project'] : $source['external'];
+        return isset($source['project']) ? constant('Elide\\Generated\\PROJECT_ROOT').'/'.$source['project'] : $source['external'];
     }
 }

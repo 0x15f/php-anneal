@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
-use Anneal\Source\Metadata;
-use Anneal\Source\StableClass;
+use Elide\Diagnostic;
+use Elide\Source\Metadata;
+use Elide\Source\StableClass;
 use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
 use ReflectionClass;
@@ -106,7 +106,7 @@ final class SerializerPass extends NodeVisitorAbstract
                 '            || \\config(\'data.max_transformation_depth\') !== null'.
                 ($arrays ? ' || \\config(\'data.features.cast_and_transform_iterables\')' : '').') {'."\n".
                 '            return parent::toArray();'."\n        }\n".
-                '        $policy = \\Anneal\\Runtime\\SerializerPolicy::config();'."\n".
+                '        $policy = \\Elide\\Runtime\\SerializerPolicy::config();'."\n".
                 '        if ($policy === null) { return parent::toArray(); }'."\n".
                 '        $context = $this->getDataContext();'."\n".
                 '        if ($context::class !== \\Spatie\\LaravelData\\Support\\Transformation\\DataContext::class'."\n".
@@ -114,7 +114,7 @@ final class SerializerPass extends NodeVisitorAbstract
                 '            || $context->onlyPartials !== null || $context->exceptPartials !== null) { return parent::toArray(); }'."\n".
                 '        $values = \\get_object_vars($this);'."\n".
                 '        foreach ('.var_export($fields, true).' as $field) { if (! \\array_key_exists($field, $values)) { return parent::toArray(); } }'."\n".
-                '        if (! \\Anneal\\Runtime\\SerializerPolicy::accepts($policy, self::class, '.var_export($fields, true).', $values)) { return parent::toArray(); }'."\n".
+                '        if (! \\Elide\\Runtime\\SerializerPolicy::accepts($policy, self::class, '.var_export($fields, true).', $values)) { return parent::toArray(); }'."\n".
                 '        return ['.implode(', ', $entries).'];'."\n    }";
             foreach (['Illuminate\\Support\\Collection', 'Spatie\\LaravelData\\Support\\DataContainer', 'Spatie\\LaravelData\\Support\\DataConfig',
                 'Spatie\\LaravelData\\Support\\DataClass', 'Spatie\\LaravelData\\Support\\DataProperty',
@@ -126,7 +126,7 @@ final class SerializerPass extends NodeVisitorAbstract
             }
             Metadata::useClass($reflection);
             $node->stmts[] = GeneratedSyntax::method($method);
-            $node->setAttribute('annealStructural', true);
+            $node->setAttribute('elideStructural', true);
             $this->diagnostics[] = new Diagnostic('serializers', 'compiled', $class,
                 'Plain scalar/array toArray compiled with effective-policy guards; cold/custom metadata, transformers, partials, additional data, mapping/depth and subclasses retain fallback.', $this->file, $node->getStartLine());
 

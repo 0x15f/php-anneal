@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Source\Definition;
+use Elide\Source\Definition;
 use LogicException;
 use PhpParser\Node;
 use PhpParser\NodeTraverser;
@@ -41,7 +41,7 @@ final class ScopedSerializer
                 $arms = [];
                 foreach ($this->plans as $key => $recipe) {
                     $arms[] = new Node\MatchArm([new Node\Scalar\String_($recipe['class'])],
-                        new Node\Expr\MethodCall(new Node\Expr\Variable('this'), '__anneal_fields_'.$key, $node->args));
+                        new Node\Expr\MethodCall(new Node\Expr\Variable('this'), '__elide_fields_'.$key, $node->args));
                 }
                 $arms[] = new Node\MatchArm(null, $node);
 
@@ -63,11 +63,11 @@ final class ScopedSerializer
             throw new LogicException('Scoped serializer requires one native private transform call.');
         }
         if (! $stockHelpers) {
-            array_unshift($execute->stmts, new Node\Stmt\Expression(new Node\Expr\StaticCall(new Node\Name\FullyQualified('Anneal\\Runtime\\SerializerFields'), 'assertHelpers')));
+            array_unshift($execute->stmts, new Node\Stmt\Expression(new Node\Expr\StaticCall(new Node\Name\FullyQualified('Elide\\Runtime\\SerializerFields'), 'assertHelpers')));
         }
         foreach ($plans as $key => $recipe) {
             $method = clone $recipe['fields']['node'];
-            $method->name = new Node\Identifier('__anneal_fields_'.$key);
+            $method->name = new Node\Identifier('__elide_fields_'.$key);
             $target->stmts[] = $method;
         }
         $result = $framework->generate();
@@ -75,7 +75,7 @@ final class ScopedSerializer
         foreach (['Illuminate\\Support\\Collection', 'Spatie\\LaravelData\\Support\\DataClass'] as $class) {
             $shapes[$class] = Definition::of(new ReflectionClass($class), $root);
         }
-        $result['files']['SerializerPlans.php'] = "<?php\nnamespace Anneal\\Generated;\nfinal class SerializerPlans { public static ?bool \$shapes = null; public const SHAPES = ".var_export($shapes, true)."; }\n";
+        $result['files']['SerializerPlans.php'] = "<?php\nnamespace Elide\\Generated;\nfinal class SerializerPlans { public static ?bool \$shapes = null; public const SHAPES = ".var_export($shapes, true)."; }\n";
 
         return $result;
     }

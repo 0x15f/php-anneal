@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 
 $stock = in_array('--stock-helpers', $argv, true);
-$root = sys_get_temp_dir().'/anneal-validation-http-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-validation-http-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 try {
@@ -42,16 +42,16 @@ SOURCE);
 require __DIR__.'/vendor/autoload.php';
 $compiled = $argv[1] === 'compiled';
 $profiled = $argv[1] === 'profiled';
-if ($profiled) { \Anneal\Profiling\Session::start(__DIR__); }
-if ($compiled) { require __DIR__.'/.anneal/autoload.php'; }
-$type = $compiled ? \Anneal\Generated\Application::class : ($profiled ? \Anneal\Profiling\Application::class : \Illuminate\Foundation\Application::class);
+if ($profiled) { \Elide\Profiling\Session::start(__DIR__); }
+if ($compiled) { require __DIR__.'/.elide/autoload.php'; }
+$type = $compiled ? \Elide\Generated\Application::class : ($profiled ? \Elide\Profiling\Application::class : \Illuminate\Foundation\Application::class);
 $app = $type::configure(basePath: __DIR__)->withRouting(using: static function () {
     \Illuminate\Support\Facades\Route::post('/input', \HttpValidationFixture\Endpoint::class);
 })->withMiddleware(function ($middleware) { $middleware->validateCsrfTokens(except: ['input']); })->withExceptions()->create();
 $app->scoped(\HttpValidationFixture\ScopedValue::class);
-if ($compiled) { $app->bind(\Illuminate\Routing\Contracts\ControllerDispatcher::class, \Anneal\Generated\ControllerDispatcher::class); }
+if ($compiled) { $app->bind(\Illuminate\Routing\Contracts\ControllerDispatcher::class, \Elide\Generated\ControllerDispatcher::class); }
 $kernel = $app->make(\Illuminate\Contracts\Http\Kernel::class);
-if ($profiled) { \Anneal\Profiling\Session::stopReport(); \Anneal\Profiling\Session::start(__DIR__); }
+if ($profiled) { \Elide\Profiling\Session::stopReport(); \Elide\Profiling\Session::start(__DIR__); }
 $GLOBALS['log'] = [];
 $results = [];
 foreach ([
@@ -69,12 +69,12 @@ foreach ([
 }
 if (array_column($results, 0) !== [200, 422, 422, 422, 403, 200] || $results[0][1][1] !== 1 || $results[5][1][1] !== 2) { throw new RuntimeException('HTTP validation/authorization/scope controls failed: '.json_encode($results)); }
 if ($compiled) {
-    if ((new ReflectionClass(\Illuminate\Validation\Validator::class))->getFileName() !== __DIR__.'/.anneal/framework/Validator.php') { throw new RuntimeException('HTTP validator overlay did not activate.'); }
-    foreach (['Illuminate\\Routing\\Controller' => 'Controller.php', 'Illuminate\\Routing\\ControllerDispatcher' => 'ControllerDispatcher.php'] as $class => $file) { if ((new ReflectionClass($class))->getFileName() !== __DIR__.'/.anneal/framework/'.$file) { throw new RuntimeException('HTTP route SDK overlay did not activate.'); } }
-    \Anneal\Runtime\Artifact::verify(__DIR__.'/.anneal');
+    if ((new ReflectionClass(\Illuminate\Validation\Validator::class))->getFileName() !== __DIR__.'/.elide/framework/Validator.php') { throw new RuntimeException('HTTP validator overlay did not activate.'); }
+    foreach (['Illuminate\\Routing\\Controller' => 'Controller.php', 'Illuminate\\Routing\\ControllerDispatcher' => 'ControllerDispatcher.php'] as $class => $file) { if ((new ReflectionClass($class))->getFileName() !== __DIR__.'/.elide/framework/'.$file) { throw new RuntimeException('HTTP route SDK overlay did not activate.'); } }
+    \Elide\Runtime\Artifact::verify(__DIR__.'/.elide');
 }
 if ($profiled) {
-    $report = \Anneal\Profiling\Session::stopReport();
+    $report = \Elide\Profiling\Session::stopReport();
     if (($report['calls']['method:HttpValidationFixture\\Input::rules']['calls'] ?? null) !== 5 || ($report['calls']['method:HttpValidationFixture\\Input::authorize']['calls'] ?? null) !== 6 || ($report['resolutions']['HttpValidationFixture\\ScopedValue']['calls'] ?? null) !== 2) { throw new RuntimeException('HTTP callback and scoped-resolution attribution failed.'); }
 }
 echo json_encode([$results, $GLOBALS['log']], JSON_THROW_ON_ERROR);

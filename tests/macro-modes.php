@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 
 function macroModeChild(string $script, bool $compiled): array
 {
@@ -24,7 +24,7 @@ function macroModeChild(string $script, bool $compiled): array
     return [proc_close($process), $output, $error];
 }
 
-$root = sys_get_temp_dir().'/anneal-macro-modes-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-macro-modes-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 mkdir($root.'/app');
 $root = realpath($root);
@@ -64,10 +64,10 @@ SOURCE);
 require __DIR__.'/vendor/autoload.php';
 trait_exists(\Illuminate\Support\Traits\Macroable::class);
 $compiled = $argv[1] === 'compiled';
-if ($compiled) { require __DIR__.'/.anneal/autoload.php'; }
+if ($compiled) { require __DIR__.'/.elide/autoload.php'; }
 $strict = new MacroModeFixture\StrictCounter;
 $weak = new MacroModeFixture\WeakCounter;
-$prefix = $compiled ? '/.anneal/source' : '';
+$prefix = $compiled ? '/.elide/source' : '';
 require __DIR__.$prefix.'/app/WeakRecipes.php';
 require __DIR__.$prefix.'/app/StrictRecipes.php';
 MacroModeFixture\weakRecipes();
@@ -77,11 +77,11 @@ foreach ([fn () => MacroModeFixture\weakCall($strict), fn () => MacroModeFixture
     try { $results[] = $case(); } catch (Throwable $error) { $results[] = $error::class; }
 }
 if ($compiled) {
-    $traits = glob(__DIR__.'/.anneal/MacroBodies/*.php');
+    $traits = glob(__DIR__.'/.elide/MacroBodies/*.php');
     if (count($traits) !== 4) { throw new RuntimeException('Expected four cross-mode recipe traits.'); }
     foreach ($traits as $file) {
         $id = basename($file, '.php');
-        $method = '__anneal_body_'.$id;
+        $method = '__elide_body_'.$id;
         $owner = method_exists($strict, $method) ? $strict : $weak;
         if ((new ReflectionMethod($owner, $method))->getFileName() !== $file) {
             throw new RuntimeException('Cross-mode recipe did not execute from its generated trait.');
@@ -105,14 +105,14 @@ SOURCE);
     if (json_decode($native, true, flags: JSON_THROW_ON_ERROR) !== [6, 12, 13, TypeError::class, TypeError::class]) {
         throw new RuntimeException('Cross-file strict/weak controls were not exercised.');
     }
-    $traitFiles = glob($root.'/.anneal/MacroBodies/*.php');
+    $traitFiles = glob($root.'/.elide/MacroBodies/*.php');
     $name = 'Recipe_'.basename($traitFiles[0], '.php');
     Filesystem::write($root.'/collision.php', str_replace('TRAIT_NAME', $name, <<<'SOURCE'
 <?php
-namespace Anneal\Generated\MacroBodies { trait TRAIT_NAME {} }
+namespace Elide\Generated\MacroBodies { trait TRAIT_NAME {} }
 namespace {
     require __DIR__.'/vendor/autoload.php';
-    try { require __DIR__.'/.anneal/autoload.php'; }
+    try { require __DIR__.'/.elide/autoload.php'; }
     catch (\RuntimeException $error) { echo $error->getMessage(); exit(0); }
     exit(1);
 }

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
+use Elide\Diagnostic;
 use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
 

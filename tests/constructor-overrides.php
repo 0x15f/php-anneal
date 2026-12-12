@@ -2,9 +2,9 @@
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Container\ContextualAttribute;
 
@@ -58,14 +58,14 @@ class OverrideUnwindRoot
 {
     public function __construct(OverrideTemporary $temporary, OverrideFailure $failure) {}
 }
-$r = sys_get_temp_dir().'/anneal-override-probe-'.bin2hex(random_bytes(5));
+$r = sys_get_temp_dir().'/elide-override-probe-'.bin2hex(random_bytes(5));
 mkdir($r);
 mkdir($r.'/app');
 try {
     (new Compiler)->run(new Configuration($r, classes: [OverrideRoot::class, OverrideAttributedRoot::class, OverrideTrigger::class, OverrideFailure::class, OverrideTemporary::class, OverrideUnwindRoot::class], passes: in_array('--graphs', $argv, true) ? ['container', 'graphs'] : ['container'], intrinsics: in_array('--stock-helpers', $argv, true) ? ['framework.stock-helpers'] : []));
-    require $r.'/.anneal/autoload.php';
+    require $r.'/.elide/autoload.php';
     $results = [];
-    foreach ([Container::class, Anneal\Generated\Container::class] as $type) {
+    foreach ([Container::class, Elide\Generated\Container::class] as $type) {
         $c = new $type;
         $GLOBALS['active'] = $c;
         foreach ([OverrideRoot::class, OverrideAttributedRoot::class] as $target) {
@@ -74,11 +74,11 @@ try {
             }
         }
     }
-    if ($results[Container::class] !== array_fill(0, 6, 'leaked') || $results[Container::class] !== $results[Anneal\Generated\Container::class]) {
+    if ($results[Container::class] !== array_fill(0, 6, 'leaked') || $results[Container::class] !== $results[Elide\Generated\Container::class]) {
         throw new RuntimeException('Constructor arguments did not preserve live parameter overrides.');
     }
     $stacks = [];
-    foreach ([Container::class, Anneal\Generated\Container::class] as $type) {
+    foreach ([Container::class, Elide\Generated\Container::class] as $type) {
         $GLOBALS['active'] = new $type;
         $GLOBALS['destructorStacks'] = [];
         for ($i = 0; $i < 3; $i++) {
@@ -89,7 +89,7 @@ try {
         }
         $stacks[$type] = $GLOBALS['destructorStacks'];
     }
-    if ($stacks[Container::class] !== $stacks[Anneal\Generated\Container::class]) {
+    if ($stacks[Container::class] !== $stacks[Elide\Generated\Container::class]) {
         throw new RuntimeException('Temporary constructor arguments observe a different build stack during failure.');
     }
     echo "Caught dependency failures preserve live overrides in later constructor parameters.\n";

@@ -1,4 +1,4 @@
 {
     "preset": "laravel",
-    "exclude": ["vendor", ".anneal", "build", ".cache"]
+    "exclude": ["vendor", ".elide", "build", ".cache"]
 }

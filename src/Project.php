@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Anneal;
+namespace Elide;
 
-use Anneal\Support\Filesystem;
+use Elide\Support\Filesystem;
 use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Container\Container;
 use Illuminate\Contracts\Foundation\Application;

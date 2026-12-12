@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Source\Definition;
-use Anneal\Source\Syntax;
+use Elide\Source\Definition;
+use Elide\Source\Syntax;
 use LogicException;
 use PhpParser\Node;
 use PhpParser\NodeTraverser;
@@ -61,7 +61,7 @@ final class FrameworkClass
             throw new LogicException('Framework overlay requires a parentless SDK class.');
         }
         foreach ($reflection->getMethods() as $method) {
-            if (str_starts_with(strtolower($method->getName()), '__anneal_')) {
+            if (str_starts_with(strtolower($method->getName()), '__elide_')) {
                 throw new LogicException('Framework overlay method prefix conflicts with installed SDK.');
             }
         }
@@ -136,7 +136,7 @@ final class FrameworkClass
         }))->traverse($nodes);
         $original = str_starts_with($file, $root.'/') ? ['project' => substr($file, strlen($root) + 1)] : ['external' => $file];
         $expected = Definition::of($reflection, $root);
-        $guard = GeneratedSyntax::method('public function guard() { if (\\Anneal\\Runtime\\FrameworkOverlay::prepare('.var_export($this->class, true).', '.var_export($original, true).', '.var_export($traits, true).', '.var_export($expected, true).', '.var_export($interfaces, true).')) {} }')->stmts[0];
+        $guard = GeneratedSyntax::method('public function guard() { if (\\Elide\\Runtime\\FrameworkOverlay::prepare('.var_export($this->class, true).', '.var_export($original, true).', '.var_export($traits, true).', '.var_export($expected, true).', '.var_export($interfaces, true).')) {} }')->stmts[0];
         if (! $guard instanceof Node\Stmt\If_) {
             throw new LogicException('Framework overlay guard is invalid.');
         }

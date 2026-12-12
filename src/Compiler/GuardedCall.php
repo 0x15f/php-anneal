@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
 use PhpParser\Node;
 use PhpParser\NodeTraverser;
@@ -15,7 +15,7 @@ final class GuardedCall
     {
         $guard = new Node\Expr\AssignOp\Coalesce(
             new Node\Expr\StaticPropertyFetch(new Node\Name\FullyQualified($owner), strtolower($constant)),
-            new Node\Expr\StaticCall(new Node\Name\FullyQualified('Anneal\\Runtime\\DefinitionPlan'), 'accepts', [
+            new Node\Expr\StaticCall(new Node\Name\FullyQualified('Elide\\Runtime\\DefinitionPlan'), 'accepts', [
                 new Node\Arg(new Node\Expr\ClassConstFetch(new Node\Name\FullyQualified($class), 'class')),
                 new Node\Arg(new Node\Expr\ClassConstFetch(new Node\Name\FullyQualified($owner), $constant)),
             ]),
@@ -30,7 +30,7 @@ final class GuardedCall
         }
 
         // Definition checks do not mutate the caller's receiver binding.
-        $guard->setAttribute('annealStableReceiverGuard', true);
+        $guard->setAttribute('elideStableReceiverGuard', true);
 
         return $guard;
     }
@@ -45,9 +45,9 @@ final class GuardedCall
         if (! $fallback instanceof Node\Expr\MethodCall) {
             throw new \LogicException('Compiler lost the fallback method call while cloning it.');
         }
-        $fallback->setAttribute('annealFallback', true);
+        $fallback->setAttribute('elideFallback', true);
         if (count($paths) >= 4 && count(array_unique(array_column($paths, 'class'))) === count($paths)
-            && array_filter($paths, static fn ($path) => isset($path['guard']) && ! $path['guard']->getAttribute('annealStableReceiverGuard', false)) === []) {
+            && array_filter($paths, static fn ($path) => isset($path['guard']) && ! $path['guard']->getAttribute('elideStableReceiverGuard', false)) === []) {
             $first = array_shift($paths);
             $arms = [];
             foreach ($paths as $path) {

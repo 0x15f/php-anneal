@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
-use Anneal\Source\Definition;
-use Anneal\Source\Metadata;
-use Anneal\Source\StableClass;
+use Elide\Diagnostic;
+use Elide\Source\Definition;
+use Elide\Source\Metadata;
+use Elide\Source\StableClass;
 use ReflectionClass;
 use ReflectionNamedType;
 
@@ -43,7 +43,7 @@ final class ContainerCompiler
             $this->diagnostics[] = new Diagnostic('container', 'fallback', 'attribute-callback-policy', 'Empty callback behavior is not proven; construction retains native resolution.');
         }
         if ($callbackPolicy === []) {
-            return "<?php namespace Anneal\\Generated; final class BuildCallbackPolicy { public const POLICY = []; public const BUILD = []; } trait BuildsServices {}\n";
+            return "<?php namespace Elide\\Generated; final class BuildCallbackPolicy { public const POLICY = []; public const BUILD = []; } trait BuildsServices {}\n";
         }
         $queue = array_values(array_unique($classes));
         $seen = [];
@@ -67,7 +67,7 @@ final class ContainerCompiler
                     $type = $parameter->getType();
                     if ($parameter->getAttributes() !== []) {
                         $attributed = true;
-                        $instructions[] = '                    $arguments = array_merge($arguments, $this->resolveDependencies([$annealParameters['.$parameter->getPosition().']]));';
+                        $instructions[] = '                    $arguments = array_merge($arguments, $this->resolveDependencies([$elideParameters['.$parameter->getPosition().']]));';
 
                         continue;
                     }
@@ -75,8 +75,8 @@ final class ContainerCompiler
                     if (! $type instanceof ReflectionNamedType || $type->isBuiltin()) {
                         $missing = $parameter->isVariadic() ? '[]' : (($type?->allowsNull() ?? false) ? 'null'
                             : 'throw new \\Illuminate\\Contracts\\Container\\BindingResolutionException('.var_export('Unresolvable dependency resolving ['.$parameter.'] in class '.$parameter->getDeclaringClass()->getName(), true).')');
-                        $expression = '(($annealContext = $this->getContextualConcrete('.var_export('$'.$parameter->getName(), true).')) !== null'
-                            .' ? \\Illuminate\\Container\\Util::unwrapIfClosure($annealContext, $this) : '.($default ?? $missing).')';
+                        $expression = '(($elideContext = $this->getContextualConcrete('.var_export('$'.$parameter->getName(), true).')) !== null'
+                            .' ? \\Illuminate\\Container\\Util::unwrapIfClosure($elideContext, $this) : '.($default ?? $missing).')';
                         $instructions[] = $parameter->isVariadic()
                             ? '                    $arguments = array_merge($arguments, '.$expression.');'
                             : '                    $arguments[] = '.$expression.';';
@@ -92,15 +92,15 @@ final class ContainerCompiler
                     $key = $dependency === 'parent' ? var_export($dependency, true) : '\\'.$dependency.'::class';
                     if ($parameter->isVariadic()) {
                         $instructions[] = '                    try {'."\n".
-                            '                        $annealAbstract = $this->getAlias('.$key.');'."\n".
-                            '                        $annealConcrete = $this->getContextualConcrete($annealAbstract);'."\n".
-                            '                        $annealVariadic = is_array($annealConcrete)'."\n".
-                            '                            ? array_map(fn ($abstract) => $this->resolve($abstract), $annealConcrete)'."\n".
+                            '                        $elideAbstract = $this->getAlias('.$key.');'."\n".
+                            '                        $elideConcrete = $this->getContextualConcrete($elideAbstract);'."\n".
+                            '                        $elideVariadic = is_array($elideConcrete)'."\n".
+                            '                            ? array_map(fn ($abstract) => $this->resolve($abstract), $elideConcrete)'."\n".
                             '                            : $this->make('.$key.');'."\n".
                             '                    } catch (\\Illuminate\\Contracts\\Container\\BindingResolutionException $error) {'."\n".
-                            '                        array_pop($this->with); $annealVariadic = [];'."\n".
+                            '                        array_pop($this->with); $elideVariadic = [];'."\n".
                             '                    }'."\n".
-                            '                    $arguments = array_merge($arguments, $annealVariadic);';
+                            '                    $arguments = array_merge($arguments, $elideVariadic);';
                         $this->dependencies[$class][] = $dependency;
 
                         continue;
@@ -122,8 +122,8 @@ final class ContainerCompiler
                 if (! $attributed) {
                     foreach ($parameters as $position => $parameter) {
                         $name = var_export($parameter->getName(), true);
-                        $hasOverride = $literalOverrides ? '\\array_key_exists('.$name.', ($this->with === [] ? [] : $this->with[\\array_key_last($this->with)]))' : '$this->hasParameterOverride($annealParameters['.$position.'])';
-                        $getOverride = $literalOverrides ? '$this->with[\\array_key_last($this->with)]['.$name.']' : '$this->getParameterOverride($annealParameters['.$position.'])';
+                        $hasOverride = $literalOverrides ? '\\array_key_exists('.$name.', ($this->with === [] ? [] : $this->with[\\array_key_last($this->with)]))' : '$this->hasParameterOverride($elideParameters['.$position.'])';
+                        $getOverride = $literalOverrides ? '$this->with[\\array_key_last($this->with)]['.$name.']' : '$this->getParameterOverride($elideParameters['.$position.'])';
                         $instructions[$position] = '                    if ('.$hasOverride.') { $arguments[] = '.$getOverride.'; } else {'."\n".$instructions[$position]."\n                    }";
                     }
                 }
@@ -133,27 +133,27 @@ final class ContainerCompiler
                 $notify = '$this->fireAfterResolvingAttributeCallbacks((new \\ReflectionClass(\\'.$class.'::class))->getAttributes(), $instance);';
                 if ($noopAttributes && $attributes !== []) {
                     $names = array_map(static fn ($attribute) => $attribute->getName(), $attributes);
-                    $guard = '(self::$__annealClassAttributePolicies[$this::class] ??= \\Anneal\\Runtime\\ClassAttributePlan::storage($this)) && isset($this->afterResolvingAttributeCallbacks) && $this->afterResolvingAttributeCallbacks === [] && \\Anneal\\Runtime\\ClassAttributePlan::inert('.var_export($class, true).', '.var_export($names, true).')';
-                    $notify = 'if (! ('.$guard.')) { '.$notify.' \\Anneal\\Runtime\\ClassAttributePlan::warm(); }';
+                    $guard = '(self::$__elideClassAttributePolicies[$this::class] ??= \\Elide\\Runtime\\ClassAttributePlan::storage($this)) && isset($this->afterResolvingAttributeCallbacks) && $this->afterResolvingAttributeCallbacks === [] && \\Elide\\Runtime\\ClassAttributePlan::inert('.var_export($class, true).', '.var_export($names, true).')';
+                    $notify = 'if (! ('.$guard.')) { '.$notify.' \\Elide\\Runtime\\ClassAttributePlan::warm(); }';
                     $this->diagnostics[] = new Diagnostic('attributes', 'compiled', $class, 'Guarded no-op class-attribute walk; cold/contextual attributes and live handlers retain native reflection.');
                 }
                 $construct = $attributes === [] ? '                return new \\'.$class.'(...$arguments);'
                     : '                $instance = new \\'.$class.'(...$arguments);'."\n".'                '.$notify."\n".'                return $instance;';
-                $argumentMethod = '__annealArguments_'.substr(hash('sha256', $class), 0, 20);
+                $argumentMethod = '__elideArguments_'.substr(hash('sha256', $class), 0, 20);
                 if ($parameters !== []) {
-                    $argumentMethods[] = '    private function '.$argumentMethod.'($annealParameters) {'."\n".
-                    ($attributed ? '        return $this->resolveDependencies($annealParameters);' : '        $arguments = [];'."\n".implode("\n", $instructions)."\n        return \$arguments;")."\n    }\n";
+                    $argumentMethods[] = '    private function '.$argumentMethod.'($elideParameters) {'."\n".
+                    ($attributed ? '        return $this->resolveDependencies($elideParameters);' : '        $arguments = [];'."\n".implode("\n", $instructions)."\n        return \$arguments;")."\n    }\n";
                 }
                 $cases[$class] = '            case \\'.$class.'::class:'."\n".
-                    '                if (! \\Anneal\\Runtime\\DefinitionPlan::accepts($concrete, '.var_export(Definition::of($reflection, $root), true).')) { return parent::build($concrete); }'."\n".
-                    ($stockHelpers ? '' : '                if (! \\Anneal\\Runtime\\BuildHelperPlan::$warmed || \\function_exists(\'Illuminate\\\\Container\\\\is_a\')) { $instance = \\Illuminate\\Container\\Container::build($concrete); \\Anneal\\Runtime\\BuildHelperPlan::completed($concrete, '.($noopAttributes ? 'true' : 'false').'); return $instance; }'."\n").
+                    '                if (! \\Elide\\Runtime\\DefinitionPlan::accepts($concrete, '.var_export(Definition::of($reflection, $root), true).')) { return parent::build($concrete); }'."\n".
+                    ($stockHelpers ? '' : '                if (! \\Elide\\Runtime\\BuildHelperPlan::$warmed || \\function_exists(\'Illuminate\\\\Container\\\\is_a\')) { $instance = \\Illuminate\\Container\\Container::build($concrete); \\Elide\\Runtime\\BuildHelperPlan::completed($concrete, '.($noopAttributes ? 'true' : 'false').'); return $instance; }'."\n").
 
                     (is_a($class, 'Illuminate\\Contracts\\Container\\SelfBuilding', true)
                         ? '                if (! in_array($concrete, $this->buildStack, true)) { return $this->buildSelfBuildingInstance($concrete, new \\ReflectionClass($concrete)); }'."\n" : '').
                     '                $this->buildStack[] = $concrete;'."\n".
                     '                try {'."\n".
-                    '                    $annealParameters = '.($parameters === [] || ($literalOverrides && ! $attributed) ? '[]' : '(new \\ReflectionMethod(\\'.$class.'::class, \'__construct\'))->getParameters()').';'."\n".
-                    ($parameters === [] ? '                    $arguments = [];' : '                    $arguments = $this->'.$argumentMethod.'($annealParameters);')."\n                }\n".
+                    '                    $elideParameters = '.($parameters === [] || ($literalOverrides && ! $attributed) ? '[]' : '(new \\ReflectionMethod(\\'.$class.'::class, \'__construct\'))->getParameters()').';'."\n".
+                    ($parameters === [] ? '                    $arguments = [];' : '                    $arguments = $this->'.$argumentMethod.'($elideParameters);')."\n                }\n".
                     '                finally { array_pop($this->buildStack); }'."\n".
                     $construct;
                 $this->diagnostics[] = new Diagnostic('container', 'compiled', $class, 'Constructor discovery compiled; Laravel retains resolution and lifetime policies.');
@@ -163,14 +163,14 @@ final class ContainerCompiler
         }
         ksort($cases);
 
-        return "<?php\n\nnamespace Anneal\\Generated;\n\n".
+        return "<?php\n\nnamespace Elide\\Generated;\n\n".
             'final class BuildCallbackPolicy { public const POLICY = '.var_export($callbackPolicy, true).'; public const BUILD = '.var_export($helperPolicy, true)."; }\n\n".
             "trait BuildsServices\n{\n".
-            '    private static array $__annealBuildCallbacks = [];'."\n".
-            ($noopAttributes ? '    private static array $__annealClassAttributePolicies = [];'."\n" : '').
+            '    private static array $__elideBuildCallbacks = [];'."\n".
+            ($noopAttributes ? '    private static array $__elideClassAttributePolicies = [];'."\n" : '').
             '    public function build($concrete)'."\n    {\n".
             '        if (! is_string($concrete)) { return parent::build($concrete); }'."\n".
-            '        if (! (self::$__annealBuildCallbacks[$this::class] ??= \\Anneal\\Runtime\\AttributeCallbacks::stock($this, BuildCallbackPolicy::POLICY))) { return parent::build($concrete); }'."\n".
+            '        if (! (self::$__elideBuildCallbacks[$this::class] ??= \\Elide\\Runtime\\AttributeCallbacks::stock($this, BuildCallbackPolicy::POLICY))) { return parent::build($concrete); }'."\n".
             '        if ('.($literalOverrides ? '! \\is_array($this->with) || ($this->with === [] ? [] : $this->with[\\array_key_last($this->with)]) !== []' : '$this->getLastParameterOverride() !== []').') {'."\n".
             '            return parent::build($concrete);'."\n        }\n".
             '        switch ($concrete) {'."\n".implode("\n", $cases)."\n        }\n".

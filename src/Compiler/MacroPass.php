@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
-use Anneal\Source\Definition;
+use Elide\Diagnostic;
+use Elide\Source\Definition;
 use PhpParser\Node;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\CloningVisitor;
@@ -23,9 +23,9 @@ final class MacroPass extends NodeVisitorAbstract
         if ($node instanceof Node\Stmt\Class_ && isset($node->namespacedName)) {
             $class = $node->namespacedName->toString();
             foreach ($this->recipes[$class] ?? [] as $name => $recipes) {
-                $node->setAttribute('annealStructural', true);
+                $node->setAttribute('elideStructural', true);
                 $key = self::key($class, $name);
-                $node->stmts[] = new Node\Stmt\ClassMethod('__anneal_macro_'.$key, [
+                $node->stmts[] = new Node\Stmt\ClassMethod('__elide_macro_'.$key, [
                     'flags' => Node\Stmt\Class_::MODIFIER_PUBLIC | Node\Stmt\Class_::MODIFIER_STATIC,
                     'stmts' => [new Node\Stmt\Return_(new Node\Expr\BinaryOp\Coalesce(
                         new Node\Expr\ArrayDimFetch(new Node\Expr\StaticPropertyFetch(new Node\Name('static'), 'macros'), new Node\Scalar\String_($name)),
@@ -41,34 +41,34 @@ final class MacroPass extends NodeVisitorAbstract
 
             return $node;
         }
-        if ($node instanceof Node\Expr\StaticCall && ($recipe = $node->getAttribute('annealMacro')) !== null) {
-            if ($node->getAttribute('annealReferenceSensitive', false)) {
+        if ($node instanceof Node\Expr\StaticCall && ($recipe = $node->getAttribute('elideMacro')) !== null) {
+            if ($node->getAttribute('elideReferenceSensitive', false)) {
                 $this->diagnostics[] = new Diagnostic('macros', 'fallback', $recipe['class'].'::macro',
                     'Reference-sensitive registration retains its original static call syntax.', $this->file, $node->getStartLine());
 
                 return null;
             }
-            $call = new Node\Expr\StaticCall(new Node\Name\FullyQualified('Anneal\\Runtime\\MacroRegistry'), 'register', [
+            $call = new Node\Expr\StaticCall(new Node\Name\FullyQualified('Elide\\Runtime\\MacroRegistry'), 'register', [
                 new Node\Arg(new Node\Expr\ClassConstFetch(new Node\Name\FullyQualified($recipe['class']), 'class')),
                 new Node\Arg(new Node\Scalar\String_($recipe['name'])), $node->args[1], new Node\Arg(new Node\Scalar\String_($recipe['id'])),
             ], $node->getAttributes());
 
             return new Node\Expr\Ternary(
-                GuardedCall::definition($recipe['class'], 'Anneal\\Generated\\MacroDispatch', self::definitionKey($recipe['class']), false),
+                GuardedCall::definition($recipe['class'], 'Elide\\Generated\\MacroDispatch', self::definitionKey($recipe['class']), false),
                 $call, $node, $node->getAttributes(),
             );
         }
         if (! $node instanceof Node\Expr\MethodCall || ! $node->var instanceof Node\Expr\Variable
             || ! is_string($node->var->name) || ! $node->name instanceof Node\Identifier || $node->isFirstClassCallable()
-            || $node->getAttribute('annealFallback', false)) {
+            || $node->getAttribute('elideFallback', false)) {
             return null;
         }
         $name = $node->name->toString();
-        $classes = array_values(array_filter($node->var->getAttribute('annealReceivers', []), fn ($class) => isset($this->recipes[$class][$name])));
+        $classes = array_values(array_filter($node->var->getAttribute('elideReceivers', []), fn ($class) => isset($this->recipes[$class][$name])));
         if ($classes === []) {
             return null;
         }
-        if ($node->getAttribute('annealReferenceSensitive', false)) {
+        if ($node->getAttribute('elideReferenceSensitive', false)) {
             $this->diagnostics[] = new Diagnostic('macros', 'fallback', $name,
                 'Reference-sensitive expression retains its original call syntax.', $this->file, $node->getStartLine());
 
@@ -82,7 +82,7 @@ final class MacroPass extends NodeVisitorAbstract
         foreach ($classes as $class) {
             $this->diagnostics[] = new Diagnostic('macros', 'compiled', $class.'::'.$name,
                 'Receiver candidate uses compiled macro body with exact-class, definition-identity and current-registration guards.', $this->file, $node->getStartLine());
-            $paths[] = ['class' => $class, 'guard' => GuardedCall::definition($class, 'Anneal\\Generated\\MacroDispatch', self::definitionKey($class)), 'call' => new Node\Expr\StaticCall(new Node\Name\FullyQualified('Anneal\\Generated\\MacroDispatch'),
+            $paths[] = ['class' => $class, 'guard' => GuardedCall::definition($class, 'Elide\\Generated\\MacroDispatch', self::definitionKey($class)), 'call' => new Node\Expr\StaticCall(new Node\Name\FullyQualified('Elide\\Generated\\MacroDispatch'),
                 'call_'.self::key($class, $name), [new Node\Arg($node->var), new Node\Arg($arguments)], $node->getAttributes())];
         }
 
@@ -97,7 +97,7 @@ final class MacroPass extends NodeVisitorAbstract
             throw new \UnexpectedValueException('Compiler lost the macro closure while cloning its recipe.');
         }
 
-        return new Node\Stmt\ClassMethod('__anneal_body_'.$id, [
+        return new Node\Stmt\ClassMethod('__elide_body_'.$id, [
             'flags' => Node\Stmt\Class_::MODIFIER_PUBLIC,
             'params' => $copy->params, 'returnType' => $copy->returnType, 'stmts' => $copy->stmts,
         ]);
@@ -118,7 +118,7 @@ final class MacroPass extends NodeVisitorAbstract
                     $trait = new Node\Stmt\Trait_('Recipe_'.$id, ['stmts' => [self::bodyMethod($id, $recipe)]]);
                     $files[$path] = $printer->prettyPrintFile([
                         new Node\Stmt\Declare_([new Node\DeclareItem('strict_types', new Node\Scalar\Int_((int) $recipe['strict']))]),
-                        new Node\Stmt\Namespace_(new Node\Name('Anneal\\Generated\\MacroBodies'), [$trait]),
+                        new Node\Stmt\Namespace_(new Node\Name('Elide\\Generated\\MacroBodies'), [$trait]),
                     ])."\n";
                     $map[$recipe['bodyTrait']] = $path;
                 }
@@ -143,7 +143,7 @@ final class MacroPass extends NodeVisitorAbstract
     public static function generate(array $classes, ?string $root = null): string
     {
         ksort($classes);
-        $php = "<?php\n\nnamespace Anneal\\Generated;\n\nfinal class MacroDispatch\n{\n";
+        $php = "<?php\n\nnamespace Elide\\Generated;\n\nfinal class MacroDispatch\n{\n";
         foreach ($classes as $class => $methods) {
             $php .= '    public static ?bool $'.strtolower(self::definitionKey($class))." = null;\n";
             $php .= '    public const '.self::definitionKey($class).' = '.var_export(Definition::of(new \ReflectionClass($class), $root), true).";\n";
@@ -152,11 +152,11 @@ final class MacroPass extends NodeVisitorAbstract
                 $key = self::key($class, $name);
                 ksort($recipes);
                 $php .= '    public static function call_'.$key.'($receiver, array $args)'."\n    {\n".
-                    '        if (is_object($receiver) && $receiver::class === \\'.$class.'::class && method_exists($receiver, \'__anneal_macro_'.$key.'\')) {'."\n".
-                    '            $macro = $receiver::__anneal_macro_'.$key.'();'."\n".
-                    '            switch (\\Anneal\\Runtime\\MacroRegistry::recipe($macro)) {'."\n";
+                    '        if (is_object($receiver) && $receiver::class === \\'.$class.'::class && method_exists($receiver, \'__elide_macro_'.$key.'\')) {'."\n".
+                    '            $macro = $receiver::__elide_macro_'.$key.'();'."\n".
+                    '            switch (\\Elide\\Runtime\\MacroRegistry::recipe($macro)) {'."\n";
                 foreach ($recipes as $id => $_) {
-                    $php .= '                case '.var_export($id, true).': return $receiver->__anneal_body_'.$id.'(...$args);'."\n";
+                    $php .= '                case '.var_export($id, true).': return $receiver->__elide_body_'.$id.'(...$args);'."\n";
                 }
                 $php .= "            }\n        }\n".'        return $receiver->'.$name.'(...$args);'."\n    }\n";
             }

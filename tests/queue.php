@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Support\Filesystem;
 use Illuminate\Bus\Queueable;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Bus\Dispatcher;
@@ -81,7 +81,7 @@ final class QueuedWork implements ShouldQueue
     }
 }
 
-$root = sys_get_temp_dir().'/anneal-queue-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-queue-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
@@ -93,9 +93,9 @@ try {
     if (count(array_filter($manifest['diagnostics'], fn ($d) => $d->pass === 'methods' && $d->status === 'compiled' && $d->symbol === QueuedWork::class.'::handle')) !== 1) {
         throw new RuntimeException('Queued handle injection was not compiled.');
     }
-    require $root.'/.anneal/autoload.php';
+    require $root.'/.elide/autoload.php';
     $results = [];
-    foreach ([Application::class, Anneal\Generated\Application::class] as $type) {
+    foreach ([Application::class, Elide\Generated\Application::class] as $type) {
         Facade::clearResolvedInstances();
         JobScope::$next = 0;
         $app = $type::configure(basePath: $root)->withExceptions()->create();
@@ -125,7 +125,7 @@ try {
         $dispatcher->dispatchSync(new QueuedWork('bound'));
         $results[$type] = $app->make(QueueTranscript::class)->entries;
     }
-    if ($results[Application::class] !== $results[Anneal\Generated\Application::class]) {
+    if ($results[Application::class] !== $results[Elide\Generated\Application::class]) {
         throw new RuntimeException('Queue middleware, events, injection, failure or scope behavior differs.');
     }
     $transcript = $results[Application::class];

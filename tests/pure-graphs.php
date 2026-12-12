@@ -4,14 +4,14 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 use PureFixture\StaticDefaultsRoot;
 
-$root = sys_get_temp_dir().'/anneal-pure-graphs-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-pure-graphs-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
     Filesystem::write($root.'/app/Graph.php', <<<'SOURCE'
@@ -127,7 +127,7 @@ SOURCE);
         }
     }
     $pipes = [];
-    $process = proc_open([PHP_BINARY, dirname(__DIR__).'/bin/anneal', 'explain', '--project='.$root, '--json', '--no-autoload'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+    $process = proc_open([PHP_BINARY, dirname(__DIR__).'/bin/elide', 'explain', '--project='.$root, '--json', '--no-autoload'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
     $report = stream_get_contents($pipes[1]);
     $error = stream_get_contents($pipes[2]);
     fclose($pipes[1]);
@@ -141,8 +141,8 @@ require $argv[1];
 $autoload = [];
 spl_autoload_register(static function ($class) use (&$autoload) { $autoload[] = $class; if ($class === 'PureFixture\\Leaf') { require_once __DIR__.'/app/Leaf.php'; } elseif (str_starts_with($class, 'PureFixture\\')) { require_once __DIR__.'/app/Graph.php'; } });
 $compiled = $argv[2] === 'compiled';
-if ($compiled) { require __DIR__.'/.anneal/autoload.php'; }
-$type = $compiled ? Anneal\Generated\Container::class : Illuminate\Container\Container::class;
+if ($compiled) { require __DIR__.'/.elide/autoload.php'; }
+$type = $compiled ? Elide\Generated\Container::class : Illuminate\Container\Container::class;
 $c = new $type;
 $GLOBALS['coldContainer'] = WeakReference::create($c);
 $c->bind(PureFixture\Port::class, PureFixture\Leaf::class);
@@ -159,13 +159,13 @@ $take = static function () use (&$c, &$rows) {
 $take(); $take();
 if (($GLOBALS['coldStack'] ?? []) !== [PureFixture\Root::class, 'binding']) { throw new RuntimeException('Cold dependency autoload moved outside native construction context.'); }
 $rows[] = $GLOBALS['coldStack'];
-$name = '__annealPure_'.substr(hash('sha256', PureFixture\Root::class), 0, 20);
+$name = '__elidePure_'.substr(hash('sha256', PureFixture\Root::class), 0, 20);
 if ($compiled) {
     if (! method_exists($c, $name) || ! (new ReflectionMethod($c, $name))->invoke($c) instanceof PureFixture\Root) {
         throw new RuntimeException('Warm pure graph did not activate.');
     }
     foreach ([PureFixture\Impure::class, PureFixture\Lost::class, PureFixture\ConstantRoot::class, PureFixture\TickRoot::class, PureFixture\StaticAssignmentRoot::class, PureFixture\ComputedRoot::class, PureFixture\NarrowRoot::class, PureFixture\DeferredDefaultRoot::class, PureFixture\DeferredParameterRoot::class, PureFixture\DeferredAncestorRoot::class, PureFixture\ImpureAncestorRoot::class, PureFixture\LifetimeAncestorRoot::class, PureFixture\AttributedAncestorRoot::class, PureFixture\DeferredTraitRoot::class, PureFixture\ImpureTraitRoot::class, PureFixture\ReadonlyAncestorRoot::class] as $unsupported) {
-        if (method_exists($c, '__annealPure_'.substr(hash('sha256', $unsupported), 0, 20))) {
+        if (method_exists($c, '__elidePure_'.substr(hash('sha256', $unsupported), 0, 20))) {
             throw new RuntimeException('Application behavior or default initialization was flattened.');
         }
     }
@@ -240,7 +240,7 @@ $rows[] = $pointers;
 $reset();
 foreach ([PureFixture\AssignedRoot::class, PureFixture\UntypedRoot::class, PureFixture\ReadonlyRoot::class, PureFixture\MixedRoot::class, PureFixture\DefaultRoot::class, PureFixture\LiteralRoot::class, PureFixture\StaticDefaultsRoot::class, PureFixture\InheritedStorageRoot::class, PureFixture\TraitAncestorRoot::class, PureFixture\TraitConstructorRoot::class, PureFixture\InheritedTraitRoot::class, PureFixture\AliasedTraitRoot::class, PureFixture\SelectedTraitRoot::class] as $assignedType) {
     $c->make($assignedType); $assigned = $c->make($assignedType);
-    $assignedName = '__annealPure_'.substr(hash('sha256', $assignedType), 0, 20);
+    $assignedName = '__elidePure_'.substr(hash('sha256', $assignedType), 0, 20);
     if ($compiled && ! (new ReflectionMethod($c, $assignedName))->invoke($c) instanceof $assignedType) {
         throw new RuntimeException('Assignment-only constructor graph did not activate.');
     }
@@ -282,7 +282,7 @@ $rows[] = [$direct !== $cached, $c->make(PureFixture\Root::class) === $cached];
 $c->alias(PureFixture\AssignedRoot::class, PureFixture\Root::class);
 $direct = $c->build(PureFixture\Root::class);
 $rows[] = [$direct::class, $c->make(PureFixture\Root::class)::class];
-$applicationType = $compiled ? Anneal\Generated\Application::class : Illuminate\Foundation\Application::class;
+$applicationType = $compiled ? Elide\Generated\Application::class : Illuminate\Foundation\Application::class;
 $c = new $applicationType(__DIR__);
 $c->bind(PureFixture\Port::class, PureFixture\Leaf::class);
 $c->make(PureFixture\Branch::class); $c->make(PureFixture\Branch::class);

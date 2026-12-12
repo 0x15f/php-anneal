@@ -7,9 +7,9 @@ ini_set('opcache.file_update_protection', '0');
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Support\Filesystem;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
@@ -19,7 +19,7 @@ class BenchmarkModel extends Model
     protected $table = 'items';
 }
 
-$root = sys_get_temp_dir().'/anneal-eloquent-bench-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-eloquent-bench-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
@@ -34,15 +34,15 @@ PHP;
     Filesystem::write($root.'/app/Workload.php', $source);
     Filesystem::write($root.'/original.php', str_replace('EloquentWorkload', 'OriginalWorkload', $source));
     (new Compiler)->run(new Configuration($root, passes: ['eloquent']));
-    require $root.'/.anneal/autoload.php';
+    require $root.'/.elide/autoload.php';
     require $root.'/original.php';
-    require $root.'/.anneal/source/app/Workload.php';
+    require $root.'/.elide/source/app/Workload.php';
     $builder = (new Builder((new Connection(null))->query()))->setModel(new BenchmarkModel);
     $cases = [
         'Laravel fluent forwarding' => static fn () => OriginalWorkload\limit($builder),
-        'Anneal fluent forwarding' => static fn () => EloquentWorkload\limit($builder),
+        'Elide fluent forwarding' => static fn () => EloquentWorkload\limit($builder),
         'Laravel SQL passthrough' => static fn () => OriginalWorkload\sql($builder),
-        'Anneal SQL passthrough' => static fn () => EloquentWorkload\sql($builder),
+        'Elide SQL passthrough' => static fn () => EloquentWorkload\sql($builder),
     ];
     foreach ($cases as $case) {
         $case();

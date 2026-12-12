@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Generated\BuildsServices;
-use Anneal\Generated\CallsServices;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Generated\BuildsServices;
+use Elide\Generated\CallsServices;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Container\SelfBuilding;
 use Illuminate\Foundation\Application;
@@ -47,17 +47,17 @@ class SelfContainer extends Container
     }
 }
 
-$root = sys_get_temp_dir().'/anneal-self-building-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-self-building-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 mkdir($root.'/app');
 $root = realpath($root);
 try {
     (new Compiler)->run(new Configuration($root, classes: [SelfService::class, SelfLeaf::class], passes: ['container', 'methods']));
-    $source = file_get_contents($root.'/.anneal/BuildsServices.php');
+    $source = file_get_contents($root.'/.elide/BuildsServices.php');
     if (! str_contains($source, 'buildSelfBuildingInstance')) {
         throw new RuntimeException('Self-building construction was not compiled.');
     }
-    require $root.'/.anneal/autoload.php';
+    require $root.'/.elide/autoload.php';
     $results = [];
     foreach ([new SelfContainer, new class extends SelfContainer
     {

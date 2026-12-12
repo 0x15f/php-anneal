@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Generated\BuildsServices;
-use Anneal\Generated\CallsServices;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Generated\BuildsServices;
+use Elide\Generated\CallsServices;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Container\BindingResolutionException;
 
@@ -68,13 +68,13 @@ class CallableHookContainer extends Container
     }
 }
 
-$root = sys_get_temp_dir().'/anneal-wiring-overrides-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-wiring-overrides-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 mkdir($root.'/app');
 $root = realpath($root);
 try {
     (new Compiler)->run(new Configuration($root, classes: [HookService::class, HookMissing::class, HookAction::class, HookLeaf::class, HookOther::class], passes: ['container', 'methods'], intrinsics: in_array('--stock-helpers', $argv, true) ? ['framework.stock-helpers'] : []));
-    require $root.'/.anneal/autoload.php';
+    require $root.'/.elide/autoload.php';
     $pairs = [
         [new CallbackHookContainer, new class extends CallbackHookContainer
         {

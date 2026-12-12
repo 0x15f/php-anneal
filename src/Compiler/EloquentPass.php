@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
-use Anneal\Source\Definition;
+use Elide\Diagnostic;
+use Elide\Source\Definition;
 use PhpParser\Node;
 use PhpParser\NodeVisitorAbstract;
 use PhpParser\PrettyPrinter\Standard;
@@ -23,8 +23,8 @@ final class EloquentPass extends NodeVisitorAbstract
     {
         if (! $node instanceof Node\Expr\MethodCall || ! $node->var instanceof Node\Expr\Variable
             || ! is_string($node->var->name) || ! $node->name instanceof Node\Identifier
-            || $node->getAttribute('annealFallback', false)
-            || ! array_filter($node->var->getAttribute('annealReceivers', []), static fn ($type) => is_a($type, 'Illuminate\\Database\\Eloquent\\Builder', true))
+            || $node->getAttribute('elideFallback', false)
+            || ! array_filter($node->var->getAttribute('elideReceivers', []), static fn ($type) => is_a($type, 'Illuminate\\Database\\Eloquent\\Builder', true))
             || $node->isFirstClassCallable()) {
             return null;
         }
@@ -38,7 +38,7 @@ final class EloquentPass extends NodeVisitorAbstract
         if (method_exists($eloquent, $method) || ! method_exists($query, $method)) {
             return null;
         }
-        if ($node->getAttribute('annealReferenceSensitive', false)) {
+        if ($node->getAttribute('elideReferenceSensitive', false)) {
             $this->diagnostics[] = new Diagnostic('eloquent', 'fallback', $method,
                 'Reference-sensitive expression retains its original call syntax.', $this->file, $node->getStartLine());
 
@@ -60,8 +60,8 @@ final class EloquentPass extends NodeVisitorAbstract
         $this->diagnostics[] = new Diagnostic('eloquent', 'compiled', $method,
             'Installed dispatch body specialized for this method; subclasses and substituted definitions retain their original lexical call.', $this->file, $node->getStartLine());
 
-        return GuardedCall::wrap($node, [['class' => $eloquent, 'guard' => GuardedCall::definition($eloquent, 'Anneal\\Generated\\EloquentDispatch', 'DEFINITION'), 'call' => new Node\Expr\FuncCall(
-            new Node\Expr\StaticPropertyFetch(new Node\Name\FullyQualified('Anneal\\Generated\\EloquentDispatch'), $name),
+        return GuardedCall::wrap($node, [['class' => $eloquent, 'guard' => GuardedCall::definition($eloquent, 'Elide\\Generated\\EloquentDispatch', 'DEFINITION'), 'call' => new Node\Expr\FuncCall(
+            new Node\Expr\StaticPropertyFetch(new Node\Name\FullyQualified('Elide\\Generated\\EloquentDispatch'), $name),
             [new Node\Arg($node->var), new Node\Arg($arguments)], $node->getAttributes(),
         )]]);
     }
@@ -70,7 +70,7 @@ final class EloquentPass extends NodeVisitorAbstract
     {
         ksort($methods);
         $strict = $methods !== [] && reset($methods)['strict'];
-        $php = "<?php\n\n".($strict ? "declare(strict_types=1);\n\n" : '')."namespace Anneal\\Generated;\n\nfinal class EloquentDispatch\n{\n";
+        $php = "<?php\n\n".($strict ? "declare(strict_types=1);\n\n" : '')."namespace Elide\\Generated;\n\nfinal class EloquentDispatch\n{\n";
         if ($methods !== []) {
             $php .= "    public static ?bool \$definition = null;\n";
             $php .= '    public const DEFINITION = '.var_export(Definition::of(new \ReflectionClass('Illuminate\\Database\\Eloquent\\Builder'), $root), true).";\n";
@@ -82,7 +82,7 @@ final class EloquentPass extends NodeVisitorAbstract
         $printer = new Standard;
         foreach ($methods as $name => $recipe) {
             $php .= "\nnamespace ".$recipe['namespace'].";\n\n";
-            $php .= '\\Anneal\\Generated\\EloquentDispatch::$'.$name.' = \\Closure::bind('.
+            $php .= '\\Elide\\Generated\\EloquentDispatch::$'.$name.' = \\Closure::bind('.
                 $printer->prettyPrintExpr($recipe['closure']).', null, \\Illuminate\\Database\\Eloquent\\Builder::class);'."\n";
         }
 

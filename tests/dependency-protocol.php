@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Support\Filesystem;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 use Illuminate\Container\Util;
 
-$root = sys_get_temp_dir().'/anneal-dependency-protocol-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-dependency-protocol-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
     foreach (['resolveDependencies', 'getParameterClassName', 'getContextualAttributeFromDependency', 'file-hooks'] as $method) {
@@ -33,16 +33,16 @@ try {
 require $argv[1];
 require __DIR__.'/Sdk.php';
 require __DIR__.'/app/Classes.php';
-$config = new Anneal\Configuration(__DIR__, sources: [], classes: [ProtocolRoot::class, ProtocolLeaf::class], passes: ['container', 'graphs'], intrinsics: ['framework.stock-helpers', 'graphs.stages', 'graphs.pure']);
-$manifest = (new Anneal\Compiler\Compiler)->run($config);
+$config = new Elide\Configuration(__DIR__, sources: [], classes: [ProtocolRoot::class, ProtocolLeaf::class], passes: ['container', 'graphs'], intrinsics: ['framework.stock-helpers', 'graphs.stages', 'graphs.pure']);
+$manifest = (new Elide\Compiler\Compiler)->run($config);
 if (isset($GLOBALS['protocolCalls'])) { throw new RuntimeException('Compilation invoked dependency resolution.'); }
-require __DIR__.'/.anneal/autoload.php';
-if ((new ReflectionMethod(Anneal\Generated\Container::class, 'build'))->getDeclaringClass()->getName() !== Illuminate\Container\Container::class) {
+require __DIR__.'/.elide/autoload.php';
+if ((new ReflectionMethod(Elide\Generated\Container::class, 'build'))->getDeclaringClass()->getName() !== Illuminate\Container\Container::class) {
     throw new RuntimeException('Changed SDK dependency protocol still specialized constructors.');
 }
 if ($argv[2] === 'file-hooks') { register_tick_function(static function () { $GLOBALS['protocolCalls'] = ($GLOBALS['protocolCalls'] ?? 0) + 1; }); }
 $rows = [];
-foreach ([Illuminate\Container\Container::class, Anneal\Generated\Container::class] as $type) {
+foreach ([Illuminate\Container\Container::class, Elide\Generated\Container::class] as $type) {
     $before = $GLOBALS['protocolCalls'] ?? 0;
     $object = (new $type)->make(ProtocolRoot::class);
     $rows[] = [$object->leaf::class, ($GLOBALS['protocolCalls'] ?? 0) - $before];

@@ -4,8 +4,8 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\DependencyGraph;
-use Anneal\Source\ApplicationMetadata;
+use Elide\Compiler\DependencyGraph;
+use Elide\Source\ApplicationMetadata;
 use Illuminate\Container\Container;
 
 interface GraphPort {}

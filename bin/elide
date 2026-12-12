@@ -7,8 +7,8 @@ $autoloaders = [$GLOBALS['_composer_autoload_path'] ?? null, __DIR__.'/../../../
 foreach ($autoloaders as $autoload) {
     if (is_string($autoload) && is_file($autoload)) {
         require $autoload;
-        exit((new Anneal\Console\Application)->run($argv));
+        exit((new Elide\Console\Application)->run($argv));
     }
 }
-fwrite(STDERR, "Anneal: install dependencies with composer install.\n");
+fwrite(STDERR, "Elide: install dependencies with composer install.\n");
 exit(1);

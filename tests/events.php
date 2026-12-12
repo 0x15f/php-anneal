@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Source\Syntax;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Source\Syntax;
+use Elide\Support\Filesystem;
 use Illuminate\Events\Dispatcher;
 use PhpParser\Node;
 use PhpParser\Node\Expr\MethodCall;
@@ -36,7 +36,7 @@ function eventChild(string $script, string $mode, bool $ignore = false): array
 }
 
 $stock = in_array('--stock-helpers', $argv, true);
-$root = sys_get_temp_dir().'/anneal-events-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-events-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 try {
@@ -86,7 +86,7 @@ SOURCE);
 <?php
 require __DIR__.'/vendor/autoload.php';
 $compiled = $argv[1] !== 'native';
-if ($compiled) { require __DIR__.'/.anneal/autoload.php'; }
+if ($compiled) { require __DIR__.'/.elide/autoload.php'; }
 $container = new \Illuminate\Container\Container;
 $dispatcher = new \Illuminate\Events\Dispatcher($container);
 $GLOBALS['log'] = [];
@@ -145,9 +145,9 @@ $weak = WeakReference::create($dispatcher);
 try { $dispatcher->dispatch('failure', [new EventFixture\Payload('failure')]); }
 catch (RuntimeException $retained) { if ($retained->getMessage() !== 'event-failure') { throw $retained; } }
 if ($compiled) {
-    if ((new ReflectionClass(\Illuminate\Events\Dispatcher::class))->getFileName() !== __DIR__.'/.anneal/framework/Dispatcher.php'
+    if ((new ReflectionClass(\Illuminate\Events\Dispatcher::class))->getFileName() !== __DIR__.'/.elide/framework/Dispatcher.php'
         || ! class_exists(EventFixture\Plain::class, false) || ! interface_exists(\Illuminate\Contracts\Queue\ShouldQueue::class, false)) { throw new RuntimeException('Event reflection fast path did not activate.'); }
-    \Anneal\Runtime\Artifact::verify(__DIR__.'/.anneal');
+    \Elide\Runtime\Artifact::verify(__DIR__.'/.elide');
 }
 if ($argv[1] === 'helper') {
     $container->bind(EventFixture\AfterCommit::class, function () { eval('namespace Illuminate\\Events; function in_array(...$arguments) { return true; }'); return new EventFixture\AfterCommit; });
@@ -176,7 +176,7 @@ SOURCE);
 <?php
 require __DIR__.'/vendor/autoload.php';
 $compiled = $argv[1] !== 'native';
-if ($compiled) { require __DIR__.'/.anneal/autoload.php'; }
+if ($compiled) { require __DIR__.'/.elide/autoload.php'; }
 class QueueProbe extends \Illuminate\Events\Dispatcher { public function inspect($class) { return parent::handlerShouldBeQueued($class); } }
 $trace = []; $attempts = 0;
 spl_autoload_register(static function ($class) use (&$trace, &$attempts) {
@@ -207,7 +207,7 @@ foreach ([stdClass::class, AbstractQueueType::class, DerivedQueueMarker::class, 
 }
 restore_error_handler();
 if ($GLOBALS['casts'] !== 0) { throw new RuntimeException('Reflection object inputs were coerced to strings.'); }
-if ($compiled && (new ReflectionMethod($probe, 'handlerShouldBeQueued'))->getFileName() !== __DIR__.'/.anneal/framework/Dispatcher.php') { throw new RuntimeException('Loaded-type queue intrinsic did not activate.'); }
+if ($compiled && (new ReflectionMethod($probe, 'handlerShouldBeQueued'))->getFileName() !== __DIR__.'/.elide/framework/Dispatcher.php') { throw new RuntimeException('Loaded-type queue intrinsic did not activate.'); }
 echo json_encode([$results, $trace, $matrix, $warnings], JSON_THROW_ON_ERROR);
 SOURCE);
     [$nativeCode, $native, $nativeError] = eventChild($root.'/cold.php', 'native');
@@ -218,7 +218,7 @@ SOURCE);
     Filesystem::write($root.'/substitute.php', <<<'SOURCE'
 <?php
 require __DIR__.'/vendor/autoload.php';
-require __DIR__.'/.anneal/autoload.php';
+require __DIR__.'/.elide/autoload.php';
 spl_autoload_register(static function ($class) { if ($class === 'Illuminate\\Contracts\\Queue\\ShouldQueue') { eval('namespace Illuminate\\Contracts\\Queue; interface ShouldQueue {}'); } }, true, true);
 class SubstitutionProbe extends \Illuminate\Events\Dispatcher { public function inspect($class) { return parent::handlerShouldBeQueued($class); } }
 $probe = new SubstitutionProbe(new \Illuminate\Container\Container);
@@ -233,7 +233,7 @@ SOURCE);
 <?php
 require __DIR__.'/vendor/autoload.php';
 require __DIR__.'/sdk-'.$argv[1].'.php';
-$result = (new \Anneal\Compiler\EventCompiler)->compile(__DIR__);
+$result = (new \Elide\Compiler\EventCompiler)->compile(__DIR__);
 if ($argv[1] === 'named') {
     if ($result['map'] === []) { throw new RuntimeException('Valid named reflection arguments were rejected.'); }
     class NamedProbe extends \Illuminate\Events\Dispatcher { public function inspect($class) { return parent::handlerShouldBeQueued($class); } }

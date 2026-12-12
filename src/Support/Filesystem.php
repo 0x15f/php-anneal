@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Support;
+namespace Elide\Support;
 
 use RuntimeException;
 

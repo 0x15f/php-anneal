@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
-use Anneal\Source\Definition;
-use Anneal\Source\Metadata;
-use Anneal\Source\StableClass;
+use Elide\Diagnostic;
+use Elide\Source\Definition;
+use Elide\Source\Metadata;
+use Elide\Source\StableClass;
 use LogicException;
 use ReflectionClass;
 
@@ -61,7 +61,7 @@ final class FacadeCompiler
                     if (! isset($plans[$kind]) || method_exists($class, $method)) {
                         continue;
                     }
-                    $guard = '\\is_object($instance) && $instance::class === \\'.$class.'::class && (\\Anneal\\Generated\\FacadePlans::$'.$kind.' ??= \\Anneal\\Runtime\\DefinitionPlan::accepts(\\'.$class.'::class, \\Anneal\\Generated\\FacadePlans::'.strtoupper($kind).'))';
+                    $guard = '\\is_object($instance) && $instance::class === \\'.$class.'::class && (\\Elide\\Generated\\FacadePlans::$'.$kind.' ??= \\Elide\\Runtime\\DefinitionPlan::accepts(\\'.$class.'::class, \\Elide\\Generated\\FacadePlans::'.strtoupper($kind).'))';
                     $forward = $kind === 'database'
                         ? '($instance::hasMacro('.$literal.') ? $instance->macroCall('.$literal.', $args) : $instance->connection()->'.$method.'(...$args))'
                         : '$instance->store()->'.$method.'(...$args)';
@@ -80,7 +80,7 @@ final class FacadeCompiler
             foreach ($plans as $kind => $plan) {
                 $constants .= 'public static ?bool $'.$kind.' = null; public const '.strtoupper($kind).' = '.var_export($plan, true).';';
             }
-            $result['files']['FacadePlans.php'] = '<?php namespace Anneal\\Generated; final class FacadePlans { '.$constants." }\n";
+            $result['files']['FacadePlans.php'] = '<?php namespace Elide\\Generated; final class FacadePlans { '.$constants." }\n";
 
             return $result;
         } catch (LogicException|\ReflectionException $error) {

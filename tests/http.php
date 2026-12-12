@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Support\Filesystem;
 use Illuminate\Contracts\Http\Kernel;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Http\FormRequest;
@@ -65,7 +65,7 @@ final class DeniedEndpoint
     }
 }
 
-$root = sys_get_temp_dir().'/anneal-http-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-http-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
@@ -76,9 +76,9 @@ Filesystem::write($root.'/composer.json', '{"name":"demo/application","autoload"
 try {
     (new Compiler)->run(new Configuration($root, classes: [HttpService::class, GreetingEndpoint::class, DeniedEndpoint::class],
         passes: ['container', 'methods', 'controllers']));
-    require $root.'/.anneal/autoload.php';
+    require $root.'/.elide/autoload.php';
     $results = [];
-    foreach ([Application::class, Anneal\Generated\Application::class] as $type) {
+    foreach ([Application::class, Elide\Generated\Application::class] as $type) {
         Facade::clearResolvedInstances();
         HttpService::$next = 0;
         $app = $type::configure(basePath: $root)
@@ -91,7 +91,7 @@ try {
             ->create();
         $app->scoped(HttpService::class);
         if ($type !== Application::class) {
-            $app->bind(ControllerDispatcher::class, Anneal\Generated\ControllerDispatcher::class);
+            $app->bind(ControllerDispatcher::class, Elide\Generated\ControllerDispatcher::class);
         }
         $kernel = $app->make(Kernel::class);
         $requests = [
@@ -107,7 +107,7 @@ try {
             $app->forgetScopedInstances();
         }
     }
-    if ($results[Application::class] !== $results[Anneal\Generated\Application::class]) {
+    if ($results[Application::class] !== $results[Elide\Generated\Application::class]) {
         throw new RuntimeException('HTTP output differs between original and generated application.');
     }
     $response = $results[Application::class];

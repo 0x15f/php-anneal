@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 
-$root = sys_get_temp_dir().'/anneal-autoload-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-autoload-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
@@ -35,8 +35,8 @@ PHP);
 <?php
 require __DIR__.'/vendor/autoload.php';
 if (($argv[1] ?? '') === 'compiled') {
-    require __DIR__.'/.anneal/autoload.php';
-    $container = new \Anneal\Generated\Container;
+    require __DIR__.'/.elide/autoload.php';
+    $container = new \Elide\Generated\Container;
 } else { $container = new \Illuminate\Container\Container; }
 \Illuminate\Container\Container::setInstance($container);
 $container->bind('autoload-probe', fn () => 'global');

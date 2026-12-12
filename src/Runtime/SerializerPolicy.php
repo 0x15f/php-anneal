@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Runtime;
+namespace Elide\Runtime;
 
 use Closure;
 use Illuminate\Support\Collection;

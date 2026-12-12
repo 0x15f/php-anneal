@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Diagnostic;
-use Anneal\Source\Definition;
-use Anneal\Source\Metadata;
-use Anneal\Source\StableClass;
+use Elide\Diagnostic;
+use Elide\Source\Definition;
+use Elide\Source\Metadata;
+use Elide\Source\StableClass;
 use ReflectionClass;
 use ReflectionNamedType;
 
@@ -42,17 +42,17 @@ final class ControllerCompiler
                     $type = $parameter->getType();
                     if ($parameter->getAttributes() !== []) {
                         $attributed = true;
-                        $body[] = '                $annealParameter = $annealParameters['.$key.'];'."\n".
-                            '                $annealInstance = $this->transformDependency($annealParameter, $parameters, $skippableValue);'."\n".
-                            '                if ($annealInstance !== $skippableValue) {'."\n".
-                            '                    $injected++; $this->spliceIntoParameters($parameters, '.$key.', $annealInstance);'."\n".
-                            '                } elseif (! isset($values['.$key.' - $injected]) && $annealParameter->isDefaultValueAvailable()) {'."\n".
-                            '                    $this->spliceIntoParameters($parameters, '.$key.', $annealParameter->getDefaultValue());'."\n                }\n".
-                            '                $this->container->fireAfterResolvingAttributeCallbacks($annealParameter->getAttributes(), $annealInstance);';
+                        $body[] = '                $elideParameter = $elideParameters['.$key.'];'."\n".
+                            '                $elideInstance = $this->transformDependency($elideParameter, $parameters, $skippableValue);'."\n".
+                            '                if ($elideInstance !== $skippableValue) {'."\n".
+                            '                    $injected++; $this->spliceIntoParameters($parameters, '.$key.', $elideInstance);'."\n".
+                            '                } elseif (! isset($values['.$key.' - $injected]) && $elideParameter->isDefaultValueAvailable()) {'."\n".
+                            '                    $this->spliceIntoParameters($parameters, '.$key.', $elideParameter->getDefaultValue());'."\n                }\n".
+                            '                $this->container->fireAfterResolvingAttributeCallbacks($elideParameter->getAttributes(), $elideInstance);';
 
                         continue;
                     }
-                    $body[] = '                $annealInstance = $skippableValue;';
+                    $body[] = '                $elideInstance = $skippableValue;';
                     try {
                         $defaultCode = $parameter->isDefaultValueAvailable() ? DefaultExpression::for($parameter) : 'null';
                     } catch (\LogicException|\ReflectionException $error) {
@@ -70,16 +70,16 @@ final class ControllerCompiler
                             $name = ($parent = $parameter->getDeclaringClass()->getParentClass()) === false ? 'parent' : $parent->getName();
                         }
                         $typeKey = $name === 'parent' ? var_export($name, true) : '\\'.$name.'::class';
-                        $value = $parameter->isDefaultValueAvailable() ? '($annealEnum ? '.$defaultCode.' : null)' : '$this->container->make('.$typeKey.')';
+                        $value = $parameter->isDefaultValueAvailable() ? '($elideEnum ? '.$defaultCode.' : null)' : '$this->container->make('.$typeKey.')';
                         $body[] = '                if (! $this->alreadyInParameters('.$typeKey.', $parameters)) {'."\n".
-                            '                    $annealEnum = \\Anneal\\Runtime\\RouteParameters::isEnum('.$typeKey.');'."\n".
-                            '                    $annealInstance = '.$value.';'."\n".
-                            '                    $this->spliceIntoParameters($parameters, '.$key.', $annealInstance); $injected++;'."\n".
+                            '                    $elideEnum = \\Elide\\Runtime\\RouteParameters::isEnum('.$typeKey.');'."\n".
+                            '                    $elideInstance = '.$value.';'."\n".
+                            '                    $this->spliceIntoParameters($parameters, '.$key.', $elideInstance); $injected++;'."\n".
                             '                }'.($fallback === '' ? '' : ' else { '.$fallback.' }');
                     } elseif ($fallback !== '') {
                         $body[] = '                '.$fallback;
                     }
-                    $body[] = '                $this->container->fireAfterResolvingAttributeCallbacks([], $annealInstance);';
+                    $body[] = '                $this->container->fireAfterResolvingAttributeCallbacks([], $elideInstance);';
                 }
                 $key = $class.'::'.$method->getName();
                 if (! isset($definitions[$class])) {
@@ -87,9 +87,9 @@ final class ControllerCompiler
                     $definitions[$class] = $definition;
                 }
                 $cases[$key] = '            case '.var_export($key, true).':'."\n".
-                    '                if (! (self::$__annealDefinitions[$instance::class] ??= \\Anneal\\Runtime\\DefinitionPlan::accepts($instance::class, \\Anneal\\Generated\\ControllerDefinitions::TYPES[$instance::class]))) { return parent::resolveClassMethodDependencies($parameters, $instance, $method); }'."\n".
+                    '                if (! (self::$__elideDefinitions[$instance::class] ??= \\Elide\\Runtime\\DefinitionPlan::accepts($instance::class, \\Elide\\Generated\\ControllerDefinitions::TYPES[$instance::class]))) { return parent::resolveClassMethodDependencies($parameters, $instance, $method); }'."\n".
                     '                $values = array_values($parameters); $injected = 0; $skippableValue = new \\stdClass;'."\n".
-                    ($attributed ? '                $annealParameters = (new \\ReflectionMethod($instance, $method))->getParameters();'."\n" : '').
+                    ($attributed ? '                $elideParameters = (new \\ReflectionMethod($instance, $method))->getParameters();'."\n" : '').
                     implode("\n", $body)."\n".
                     '                return $parameters;';
                 $this->diagnostics[] = new Diagnostic('controllers', 'compiled', $key,
@@ -101,15 +101,15 @@ final class ControllerCompiler
         $dispatcher = new ReflectionClass('Illuminate\\Routing\\ControllerDispatcher');
         Metadata::useClass($dispatcher);
 
-        return "<?php\n\nnamespace Anneal\\Generated;\n\n".
+        return "<?php\n\nnamespace Elide\\Generated;\n\n".
             "final class ControllerDefinitions\n{\n".
             '    public const TYPES = '.var_export($definitions, true).";\n".
             '    public const DISPATCHER = '.var_export(Definition::of($dispatcher, $root), true).";\n}\n\n".
             "class ControllerDispatcher extends \\Illuminate\\Routing\\ControllerDispatcher\n{\n".
-            '    private static array $__annealRoutePolicies = [];'."\n".
-            '    private static array $__annealDefinitions = [];'."\n".
+            '    private static array $__elideRoutePolicies = [];'."\n".
+            '    private static array $__elideDefinitions = [];'."\n".
             '    protected function resolveClassMethodDependencies(array $parameters, $instance, $method)'."\n    {\n".
-            '        if (! (self::$__annealRoutePolicies[static::class] ??= \\Anneal\\Runtime\\RouteParameters::stock($this, ControllerDefinitions::DISPATCHER))) { return parent::resolveClassMethodDependencies($parameters, $instance, $method); }'."\n".
+            '        if (! (self::$__elideRoutePolicies[static::class] ??= \\Elide\\Runtime\\RouteParameters::stock($this, ControllerDefinitions::DISPATCHER))) { return parent::resolveClassMethodDependencies($parameters, $instance, $method); }'."\n".
             '        switch ($instance::class.\'::\'.$method) {'."\n".implode("\n", $cases)."\n        }\n".
             '        return parent::resolveClassMethodDependencies($parameters, $instance, $method);'."\n    }\n}\n";
     }

@@ -5,22 +5,22 @@ declare(strict_types=1);
 ini_set('opcache.file_update_protection', '0');
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 use Illuminate\Support\Collection;
 use ModelWorkload\Metric;
 
 if (($argv[1] ?? '') === '--worker') {
     $root = $argv[2];
     require $root.'/vendor/autoload.php';
-    if ($argv[3] === 'Anneal') {
-        require $root.'/.anneal/autoload.php';
+    if ($argv[3] === 'Elide') {
+        require $root.'/.elide/autoload.php';
     }
     $model = new Metric;
     $method = new ReflectionMethod($model, 'getAttribute');
-    if (($argv[3] === 'Anneal') !== str_starts_with($method->getFileName(), $root.'/.anneal/source/')) {
+    if (($argv[3] === 'Elide') !== str_starts_with($method->getFileName(), $root.'/.elide/source/')) {
         throw new RuntimeException('Benchmark loaded the wrong model implementation.');
     }
     $model->setRawAttributes(['hits' => '12', 'score' => '4.5', 'payload' => '{"a":1}', 'metadata' => '{"b":2}', 'records' => '[3,4]', 'scaled' => '5', 'instant' => '2024-05-06 12:34:56', 'caption' => 'value', 'doubled' => 5, 'cached_label' => 'cached']);
@@ -65,7 +65,7 @@ if (($argv[1] ?? '') === '--worker') {
     exit;
 }
 
-$root = sys_get_temp_dir().'/anneal-model-bench-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-model-bench-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 mkdir($root.'/app');
 $root = realpath($root);
@@ -98,7 +98,7 @@ SOURCE);
     (new Compiler)->run($config);
     $samples = [];
     for ($round = 0; $round < 9; $round++) {
-        foreach ($round % 2 ? ['Anneal', 'Laravel'] : ['Laravel', 'Anneal'] as $mode) {
+        foreach ($round % 2 ? ['Elide', 'Laravel'] : ['Laravel', 'Elide'] as $mode) {
             $command = [PHP_BINARY, '-d', 'opcache.file_update_protection=0'];
             foreach (['opcache.enable_cli', 'opcache.jit', 'opcache.jit_buffer_size'] as $option) {
                 $command = [...$command, '-d', $option.'='.ini_get($option)];

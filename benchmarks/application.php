@@ -4,12 +4,12 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Compiler\ValidationSuccessRecipe;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Runtime\Artifact;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Compiler\ValidationSuccessRecipe;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Runtime\Artifact;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 
 $smoke = in_array('--smoke', $argv, true);
@@ -45,7 +45,7 @@ if ($graphs && $resolution) {
     throw new InvalidArgumentException('Benchmark graphs and resolution separately.');
 }
 $trials = $smoke ? 1 : ($cached ? 9 : ($stages ? 6 : ($graphs ? 5 : 4)));
-$root = sys_get_temp_dir().'/anneal-application-benchmark-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-application-benchmark-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 try {
@@ -103,7 +103,7 @@ SOURCE;
     foreach ($compiledModes as $mode => $intrinsics) {
         $intrinsics[] = 'http.middleware';
         $modePasses = $mode === 'di-only' ? ['container', 'graphs'] : ($mode === 'constructors' ? array_values(array_diff($passes, ['graphs'])) : $passes);
-        $config = new Configuration($root, output: '.anneal-'.$mode, passes: $modePasses, intrinsics: $intrinsics);
+        $config = new Configuration($root, output: '.elide-'.$mode, passes: $modePasses, intrinsics: $intrinsics);
         Project::load($config, false);
         $metadata = null;
         if ($graphs && $mode !== 'constructors') {
@@ -112,9 +112,9 @@ SOURCE;
         }
         (new Compiler)->run($config, application: $metadata);
         // The immutable mode must satisfy deployment verification before its small runtime header.
-        Artifact::verify($root.'/.anneal-'.$mode);
+        Artifact::verify($root.'/.elide-'.$mode);
     }
-    Filesystem::write($root.'/run.php', '<?php const ANNEAL_BENCHMARK_VALIDATION_EXPECTED = '.var_export(ValidationSuccessRecipe::supported(), true).";\n".<<<'SOURCE'
+    Filesystem::write($root.'/run.php', '<?php const ELIDE_BENCHMARK_VALIDATION_EXPECTED = '.var_export(ValidationSuccessRecipe::supported(), true).";\n".<<<'SOURCE'
 $start = hrtime(true);
 require __DIR__.'/vendor/autoload.php';
 $mode = $argv[1];
@@ -124,9 +124,9 @@ $resolution = $argv[3] === 'resolution';
 $graphs = $argv[4] === 'graphs' && $mode !== 'constructors';
 $cached = $argv[5] === 'cached';
 $activationStart = hrtime(true);
-if ($mode !== 'native') { require __DIR__.'/.anneal-'.$mode.'/autoload.php'; }
+if ($mode !== 'native') { require __DIR__.'/.elide-'.$mode.'/autoload.php'; }
 $activation = hrtime(true) - $activationStart;
-$type = $mode === 'native' ? \Illuminate\Foundation\Application::class : \Anneal\Generated\Application::class;
+$type = $mode === 'native' ? \Illuminate\Foundation\Application::class : \Elide\Generated\Application::class;
 $app = $type::configure(basePath: __DIR__)->withRouting(using: static function () {
     \Illuminate\Support\Facades\Route::post('/bench', \ApplicationBenchmark\Endpoint::class)->middleware(\ApplicationBenchmark\Hop::class.':2');
 })->withMiddleware(function ($middleware) { $middleware->append(\ApplicationBenchmark\Hop::class); $middleware->validateCsrfTokens(except: ['bench']); })->withExceptions()->create();
@@ -135,7 +135,7 @@ if ($cached) { $app->instance(\ApplicationBenchmark\Port::class, new \Applicatio
 $sequence = 0;
 $app->scoped(\ApplicationBenchmark\Scope::class, static function () use (&$sequence) { return new \ApplicationBenchmark\Scope(++$sequence); });
 $app->make('events')->listen(\ApplicationBenchmark\Payload::class, \ApplicationBenchmark\Listener::class);
-if ($mode !== 'native' && $mode !== 'di-only') { $app->bind(\Illuminate\Routing\Contracts\ControllerDispatcher::class, \Anneal\Generated\ControllerDispatcher::class); }
+if ($mode !== 'native' && $mode !== 'di-only') { $app->bind(\Illuminate\Routing\Contracts\ControllerDispatcher::class, \Elide\Generated\ControllerDispatcher::class); }
 $kernel = $app->make(\Illuminate\Contracts\Http\Kernel::class);
 $setup = hrtime(true) - $start;
 $hash = hash_init('sha256');
@@ -162,27 +162,27 @@ if ($mode !== 'native') {
     foreach (['Illuminate\\Routing\\Controller' => 'Controller.php', 'Illuminate\\Routing\\ControllerDispatcher' => 'ControllerDispatcher.php', 'Illuminate\\Pipeline\\Pipeline' => 'Pipeline.php', 'Illuminate\\Events\\Dispatcher' => 'Dispatcher.php', 'Illuminate\\Bus\\Dispatcher' => 'BusDispatcher.php', 'Illuminate\\Validation\\Validator' => 'Validator.php'] as $class => $file) {
         $owner = (new ReflectionClass($class))->getFileName();
         if ($mode === 'di-only') {
-            if (str_contains($owner, '/.anneal-')) { throw new RuntimeException('DI-only control unexpectedly activated an SDK overlay: '.$class); }
-        } elseif ($owner !== __DIR__.'/.anneal-'.$mode.'/framework/'.$file) { throw new RuntimeException('Combined SDK pass did not activate: '.$class); }
+            if (str_contains($owner, '/.elide-')) { throw new RuntimeException('DI-only control unexpectedly activated an SDK overlay: '.$class); }
+        } elseif ($owner !== __DIR__.'/.elide-'.$mode.'/framework/'.$file) { throw new RuntimeException('Combined SDK pass did not activate: '.$class); }
     }
-    if ($mode !== 'di-only' && ANNEAL_BENCHMARK_VALIDATION_EXPECTED) {
+    if ($mode !== 'di-only' && ELIDE_BENCHMARK_VALIDATION_EXPECTED) {
         $validator = $app->make('validator')->make(['name' => 'Example', 'items' => [1, 2, 3]], ['name' => 'required|string|min:2|max:30', 'items' => 'required|array']);
-        $validationReady = method_exists($validator, '__anneal_builtinSuccess') && (new ReflectionMethod($validator, '__anneal_builtinSuccess'))->invoke($validator);
+        $validationReady = method_exists($validator, '__elide_builtinSuccess') && (new ReflectionMethod($validator, '__elide_builtinSuccess'))->invoke($validator);
         if (!$validationReady) { throw new RuntimeException('Builtin validation success protocol did not activate.'); }
     }
     if ($resolution) {
-        $resolutionPolicies = (new ReflectionClass($app))->getStaticPropertyValue('__annealResolutionPolicies');
+        $resolutionPolicies = (new ReflectionClass($app))->getStaticPropertyValue('__elideResolutionPolicies');
         if (($resolutionPolicies[$app::class] ?? null) !== true) { throw new RuntimeException('Specialized service resolution did not activate.'); }
     }
     if ($graphs) {
-        if (\Anneal\Generated\GraphDefinition::POLICY['inline_stages'] !== in_array($mode, ['stages', 'pure', 'instances', 'di-only'], true)) { throw new RuntimeException('SDK graph stage control did not activate.'); }
-        $graphPolicies = (new ReflectionClass($app))->getStaticPropertyValue('__annealGraphPolicies');
-        $recipes = (new ReflectionClass(\Anneal\Runtime\BindingRecipe::class))->getStaticPropertyValue('recipes');
+        if (\Elide\Generated\GraphDefinition::POLICY['inline_stages'] !== in_array($mode, ['stages', 'pure', 'instances', 'di-only'], true)) { throw new RuntimeException('SDK graph stage control did not activate.'); }
+        $graphPolicies = (new ReflectionClass($app))->getStaticPropertyValue('__elideGraphPolicies');
+        $recipes = (new ReflectionClass(\Elide\Runtime\BindingRecipe::class))->getStaticPropertyValue('recipes');
         $binding = $app->getBindings()[\ApplicationBenchmark\Port::class]['concrete'];
         if (($graphPolicies[$app::class] ?? null) !== true || (!$cached && ($recipes[$binding] ?? null) !== [\ApplicationBenchmark\Port::class, \ApplicationBenchmark\Leaf::class])) { throw new RuntimeException('Executable graph binding recipe did not activate.'); }
     }
     if ($mode === 'pure') {
-        $pureMethod = '__annealPure_'.substr(hash('sha256', \ApplicationBenchmark\Graph::class), 0, 20);
+        $pureMethod = '__elidePure_'.substr(hash('sha256', \ApplicationBenchmark\Graph::class), 0, 20);
         if (! method_exists($app, $pureMethod)) { throw new RuntimeException('Pure graph plan was not emitted.'); }
         $pureReady = (new ReflectionMethod($app, $pureMethod))->invoke($app) instanceof \ApplicationBenchmark\Graph;
         if (! $pureReady && ! $cached) {
@@ -193,19 +193,19 @@ if ($mode !== 'native') {
         }
     }
     if (in_array($mode, ['instances', 'di-only'], true)) {
-        $branchMethod = '__annealCached_'.substr(hash('sha256', \ApplicationBenchmark\Branch::class), 0, 20);
-        $rootMethod = '__annealMixed_'.substr(hash('sha256', \ApplicationBenchmark\Graph::class), 0, 20);
+        $branchMethod = '__elideCached_'.substr(hash('sha256', \ApplicationBenchmark\Branch::class), 0, 20);
+        $rootMethod = '__elideMixed_'.substr(hash('sha256', \ApplicationBenchmark\Graph::class), 0, 20);
         $cachedReady = ['branch' => (new ReflectionMethod($app, $branchMethod))->invoke($app) instanceof \ApplicationBenchmark\Branch,
             'root' => (new ReflectionMethod($app, $rootMethod))->invoke($app) instanceof \ApplicationBenchmark\Graph];
         if (!$cachedReady['branch'] || !$cachedReady['root']) { throw new RuntimeException('Recursive cached dependency graph did not activate.'); }
     }
-    $policy = (new ReflectionClass($app))->getStaticPropertyValue('__annealBuildCallbacks');
+    $policy = (new ReflectionClass($app))->getStaticPropertyValue('__elideBuildCallbacks');
     if (($policy[$app::class] ?? null) !== true) { throw new RuntimeException('Constructor plans did not activate.'); }
     if ($mode !== 'di-only') {
-        $calls = (new ReflectionClass($app))->getStaticPropertyValue('__annealCallCallbacks');
-        if (($calls[$app::class] ?? null) !== true || (\Anneal\Generated\PipelinePlans::$accepted[\ApplicationBenchmark\Hop::class] ?? null) !== true || (\Anneal\Generated\BusPlans::$accepted[\ApplicationBenchmark\Job::class] ?? null) !== true) { throw new RuntimeException('Combined application plans did not activate.'); }
+        $calls = (new ReflectionClass($app))->getStaticPropertyValue('__elideCallCallbacks');
+        if (($calls[$app::class] ?? null) !== true || (\Elide\Generated\PipelinePlans::$accepted[\ApplicationBenchmark\Hop::class] ?? null) !== true || (\Elide\Generated\BusPlans::$accepted[\ApplicationBenchmark\Job::class] ?? null) !== true) { throw new RuntimeException('Combined application plans did not activate.'); }
     }
-    $accepted = (new ReflectionClass(\Anneal\Runtime\DefinitionPlan::class))->getStaticPropertyValue('accepted');
+    $accepted = (new ReflectionClass(\Elide\Runtime\DefinitionPlan::class))->getStaticPropertyValue('accepted');
     foreach ([\ApplicationBenchmark\Graph::class, \ApplicationBenchmark\Endpoint::class] as $class) {
         if (($accepted[$class] ?? null) !== true) { throw new RuntimeException('Application definition guard rejected a timed target: '.$class); }
     }

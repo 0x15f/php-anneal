@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Support\Filesystem;
+use Elide\Support\Filesystem;
 
 /** Exercise Composer's distribution archive and installed executable, without dev dependencies. */
 function distributionRun(array $command, string $directory, array $environment): string
@@ -27,12 +27,12 @@ function distributionRun(array $command, string $directory, array $environment):
 
 $package = dirname(__DIR__);
 $composer = $argv[1] ?? 'composer';
-$root = sys_get_temp_dir().'/anneal-distribution-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-distribution-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/archives');
 mkdir($root.'/application');
-$stage = $package.'/.anneal-staging-distribution-'.bin2hex(random_bytes(6));
+$stage = $package.'/.elide-staging-distribution-'.bin2hex(random_bytes(6));
 Filesystem::write($stage.'/sentinel.php', '<?php // Synthetic generated-artifact sentinel.');
 $environment = getenv();
 foreach (['COMPOSER_VENDOR_DIR', 'COMPOSER_BIN_DIR', 'COMPOSER_ROOT_VERSION'] as $variable) {
@@ -41,15 +41,15 @@ foreach (['COMPOSER_VENDOR_DIR', 'COMPOSER_BIN_DIR', 'COMPOSER_ROOT_VERSION'] as
 $environment = [...$environment, 'COMPOSER' => 'composer.json', 'COMPOSER_AUTH' => '{}',
     'COMPOSER_HOME' => $root.'/composer-home', 'COMPOSER_CACHE_DIR' => $root.'/composer-cache', 'COMPOSER_NO_INTERACTION' => '1'];
 try {
-    distributionRun([$composer, 'archive', '--format=zip', '--dir='.$root.'/archives', '--file=anneal', '--no-interaction'], $package, $environment);
-    $archive = $root.'/archives/anneal.zip';
+    distributionRun([$composer, 'archive', '--format=zip', '--dir='.$root.'/archives', '--file=elide', '--no-interaction'], $package, $environment);
+    $archive = $root.'/archives/elide.zip';
     $zip = new ZipArchive;
     if ($zip->open($archive) !== true) {
         throw new RuntimeException('Composer did not produce a readable archive.');
     }
     for ($index = 0; $index < $zip->numFiles; $index++) {
         $name = $zip->getNameIndex($index);
-        if (preg_match('~(^|/)(vendor|tests|benchmarks|\.git|\.github|\.cache|build)/|(^|/)\.anneal[^/]*(/|$)|(^|/)composer\.lock$|(^|/)\.env($|\.)~', $name)) {
+        if (preg_match('~(^|/)(vendor|tests|benchmarks|\.git|\.github|\.cache|build)/|(^|/)\.elide[^/]*(/|$)|(^|/)composer\.lock$|(^|/)\.env($|\.)~', $name)) {
             throw new RuntimeException('Distribution includes a development, generated or private configuration artifact.');
         }
     }
@@ -69,24 +69,24 @@ try {
         'config' => ['allow-plugins' => false],
     ], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR));
     distributionRun([$composer, 'install', '--no-dev', '--no-scripts', '--no-plugins', '--prefer-dist', '--no-interaction'], $application, $environment);
-    $binary = $application.'/vendor/bin/anneal';
+    $binary = $application.'/vendor/bin/elide';
     $version = distributionRun([PHP_BINARY, $binary, 'version'], $application, $environment);
-    if (! str_starts_with($version, 'Anneal ')) {
+    if (! str_starts_with($version, 'Elide ')) {
         throw new RuntimeException('Installed CLI did not report its version.');
     }
     distributionRun([PHP_BINARY, $binary, 'init'], $application, $environment);
-    Filesystem::write($application.'/anneal.php', "<?php return ['sources' => ['app'], 'passes' => []];\n");
+    Filesystem::write($application.'/elide.php', "<?php return ['sources' => ['app'], 'passes' => []];\n");
     Filesystem::write($application.'/app/Greeting.php', '<?php namespace DistributionFixture; final class Greeting { public function message(): string { return \'installed\'; } }');
     distributionRun([PHP_BINARY, $binary, 'compile'], $application, $environment);
     distributionRun([PHP_BINARY, $binary, 'verify'], $application, $environment);
     Filesystem::write($application.'/run.php', <<<'PHP'
 <?php
 require __DIR__.'/vendor/autoload.php';
-require __DIR__.'/.anneal/autoload.php';
+require __DIR__.'/.elide/autoload.php';
 $class = new ReflectionClass(\DistributionFixture\Greeting::class);
-$compiler = new ReflectionClass(\Anneal\Compiler\Compiler::class);
-if (!str_starts_with($class->getFileName(), __DIR__.'/.anneal/source/')
-    || $compiler->getFileName() !== realpath(__DIR__.'/vendor/0x15f/anneal/src/Compiler/Compiler.php')) {
+$compiler = new ReflectionClass(\Elide\Compiler\Compiler::class);
+if (!str_starts_with($class->getFileName(), __DIR__.'/.elide/source/')
+    || $compiler->getFileName() !== realpath(__DIR__.'/vendor/0x15f/elide/src/Compiler/Compiler.php')) {
     throw new RuntimeException('Smoke check bypassed installed package or generated source.');
 }
 echo (new \DistributionFixture\Greeting)->message();
@@ -104,11 +104,11 @@ PHP);
     Filesystem::write($application.'/composer.json', json_encode($consumer, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR));
     unlink($application.'/composer.lock');
     Filesystem::remove($application.'/vendor');
-    Filesystem::remove($application.'/.anneal');
+    Filesystem::remove($application.'/.elide');
     distributionRun([$composer, 'install', '--no-dev', '--no-scripts', '--no-plugins', '--prefer-dist', '--no-interaction'], $application, $environment);
     distributionRun([PHP_BINARY, $binary, 'version'], $application, $environment);
     distributionRun([PHP_BINARY, $binary, 'compile'], $application, $environment);
-    if (! is_link($application.'/vendor/0x15f/anneal') || distributionRun([PHP_BINARY, $application.'/run.php'], $application, $environment) !== 'installed') {
+    if (! is_link($application.'/vendor/0x15f/elide') || distributionRun([PHP_BINARY, $application.'/run.php'], $application, $environment) !== 'installed') {
         throw new RuntimeException('Symlinked path package failed installed CLI or generated-source activation.');
     }
     echo "PASS: Composer archive exclusions, production-only dist/path installs, installed CLI and source-overlay activation.\n";

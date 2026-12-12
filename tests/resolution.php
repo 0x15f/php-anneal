@@ -4,11 +4,11 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Generated\Application;
-use Anneal\Generated\ResolutionDefinition;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Generated\Application;
+use Elide\Generated\ResolutionDefinition;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 use Illuminate\Support\ServiceProvider;
 
@@ -70,7 +70,7 @@ class ResolutionTrace
     public static array $events = [];
 }
 
-$root = sys_get_temp_dir().'/anneal-resolution-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-resolution-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 mkdir($root.'/app');
 try {
@@ -78,9 +78,9 @@ try {
     if (! isset($manifest['dependency_graph']['nodes'][ResolutionRoot::class])) {
         throw new RuntimeException('Resolution compilation omitted its dependency graph.');
     }
-    require $root.'/.anneal/autoload.php';
+    require $root.'/.elide/autoload.php';
     $rows = [];
-    foreach ([new Container, new Anneal\Generated\Container] as $container) {
+    foreach ([new Container, new Elide\Generated\Container] as $container) {
         ResolutionTrace::$events = [];
         ResolutionLeaf::$container = $container;
         $container->bind(ResolutionPort::class, ResolutionLeaf::class);
@@ -136,19 +136,19 @@ try {
     }
     $compiled = array_filter($manifest['diagnostics'], static fn ($diagnostic) => $diagnostic->pass === 'resolution' && $diagnostic->status === 'compiled');
     if ($compiled !== []) {
-        $policies = (new ReflectionClass(Anneal\Generated\Container::class))->getStaticPropertyValue('__annealResolutionPolicies');
-        if (($policies[Anneal\Generated\Container::class] ?? null) !== true) {
+        $policies = (new ReflectionClass(Elide\Generated\Container::class))->getStaticPropertyValue('__elideResolutionPolicies');
+        if (($policies[Elide\Generated\Container::class] ?? null) !== true) {
             throw new RuntimeException('Resolver test did not activate its generated stages.');
         }
-        eval('class ResolutionCustom extends \\Anneal\\Generated\\Container { public int $lookups = 0; public function getAlias($abstract) { $this->lookups++; return parent::getAlias($abstract); } }');
+        eval('class ResolutionCustom extends \\Elide\\Generated\\Container { public int $lookups = 0; public function getAlias($abstract) { $this->lookups++; return parent::getAlias($abstract); } }');
         $custom = new ResolutionCustom;
         $custom->make(ResolutionOther::class);
-        $policies = (new ReflectionClass(Anneal\Generated\Container::class))->getStaticPropertyValue('__annealResolutionPolicies');
+        $policies = (new ReflectionClass(Elide\Generated\Container::class))->getStaticPropertyValue('__elideResolutionPolicies');
         if ($custom->lookups === 0 || ($policies[ResolutionCustom::class] ?? null) !== false) {
             throw new RuntimeException('Custom lookup override bypassed native resolution.');
         }
     }
-    eval('class ResolutionCompiledApplication extends \\Anneal\\Generated\\Application { use \\ResolutionDeferredAudit; }');
+    eval('class ResolutionCompiledApplication extends \\Elide\\Generated\\Application { use \\ResolutionDeferredAudit; }');
     $applications = [];
     foreach ([new ResolutionNativeApplication($root), new ResolutionCompiledApplication($root)] as $app) {
         $app->setDeferredServices(['resolution.deferred' => ResolutionGetProvider::class,
@@ -166,19 +166,19 @@ try {
         throw new RuntimeException('Application deferred-provider stages or virtual hook ordering changed.');
     }
     if ($compiled !== [] && ResolutionDefinition::POLICY['application_definition'] !== []) {
-        $policies = (new ReflectionClass(Application::class))->getStaticPropertyValue('__annealResolutionPolicies');
+        $policies = (new ReflectionClass(Application::class))->getStaticPropertyValue('__elideResolutionPolicies');
         if (($policies[ResolutionCompiledApplication::class] ?? null) !== true) {
             throw new RuntimeException('Deferred-provider test did not activate the generated application resolver.');
         }
     }
     if ($compiled !== []) {
         eval('class ResolutionParent extends \\Illuminate\\Foundation\\Application { public int $calls = 0; protected function resolve($abstract, $parameters = [], $raiseEvents = true) { $this->calls++; return parent::resolve($abstract, $parameters, $raiseEvents); } }');
-        eval('class ResolutionIntegrated extends \\ResolutionParent { use \\Anneal\\Generated\\ResolvesServices; }');
+        eval('class ResolutionIntegrated extends \\ResolutionParent { use \\Elide\\Generated\\ResolvesServices; }');
         $parent = new ResolutionParent($root);
         $integrated = new ResolutionIntegrated($root);
         $parent->make(ResolutionOther::class);
         $integrated->make(ResolutionOther::class);
-        $policies = (new ReflectionClass($integrated))->getStaticPropertyValue('__annealResolutionPolicies');
+        $policies = (new ReflectionClass($integrated))->getStaticPropertyValue('__elideResolutionPolicies');
         if ($parent->calls !== $integrated->calls || ($policies[ResolutionIntegrated::class] ?? null) !== false) {
             throw new RuntimeException('Integration replaced a custom parent resolution stage.');
         }

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
 use LogicException;
 
@@ -54,6 +54,6 @@ final class GraphStages
         $source = str_replace('$this->getExtenders('.$key.')', '($this->extenders[$this->getAlias('.$key.')] ?? [])', $source);
 
         return str_replace('if ($this->isShared('.$key.'))',
-            '$annealShared = false; if (isset($this->instances['.$key.'])) { $annealShared = true; } elseif (isset($this->bindings['.$key.'][\'shared\']) && $this->bindings['.$key.'][\'shared\'] === true) { $annealShared = true; } elseif (\\class_exists('.$key.') && ($annealScopedType = $this->getScopedTyped('.$key.')) !== null) { if ($annealScopedType === \'scoped\' && ! \\in_array('.$key.', $this->scopedInstances, true)) { $this->scopedInstances[] = '.$key.'; } $annealShared = true; } if ($annealShared)', $source);
+            '$elideShared = false; if (isset($this->instances['.$key.'])) { $elideShared = true; } elseif (isset($this->bindings['.$key.'][\'shared\']) && $this->bindings['.$key.'][\'shared\'] === true) { $elideShared = true; } elseif (\\class_exists('.$key.') && ($elideScopedType = $this->getScopedTyped('.$key.')) !== null) { if ($elideScopedType === \'scoped\' && ! \\in_array('.$key.', $this->scopedInstances, true)) { $this->scopedInstances[] = '.$key.'; } $elideShared = true; } if ($elideShared)', $source);
     }
 }

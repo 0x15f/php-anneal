@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Compiler\ReceiverHints;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Runtime\Artifact;
-use Anneal\Source\Syntax;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Compiler\ReceiverHints;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Runtime\Artifact;
+use Elide\Source\Syntax;
+use Elide\Support\Filesystem;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
@@ -70,12 +70,12 @@ try {
     spl_autoload_unregister($autoloadProbe);
 }
 $chainCall = (new NodeFinder)->findFirstInstanceOf($chainNodes, Node\Expr\MethodCall::class);
-$chainTypes = $chainCall->var->getAttribute('annealReceivers');
+$chainTypes = $chainCall->var->getAttribute('elideReceivers');
 if ($chainTypes !== ['NeverLoadReceiverA', 'NeverLoadReceiverB'] || $unexpectedAutoloads !== []) {
     throw new RuntimeException('Long loop alias chain did not converge without autoloading candidate classes.');
 }
 
-$root = sys_get_temp_dir().'/anneal-receivers-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-receivers-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
@@ -435,13 +435,13 @@ PHP);
     if (isset($GLOBALS['externalAttributeCalls']) || isset($GLOBALS['externalConstructorCalls'])) {
         throw new RuntimeException('External member discovery executed user metadata or constructed a holder.');
     }
-    $nodes = (new ParserFactory)->createForNewestSupportedVersion()->parse(file_get_contents($root.'/.anneal/source/app/Types.php'));
+    $nodes = (new ParserFactory)->createForNewestSupportedVersion()->parse(file_get_contents($root.'/.elide/source/app/Types.php'));
     foreach (['factoryAlias', 'localNew', 'closureAliases', 'macroReference', 'propertyAlias', 'declaredPropertyAlias', 'methodAlias', 'inheritedPropertyAlias', 'inheritedMethodAlias', 'interfaceMethodAlias', 'branchAlias', 'nestedBranchAlias', 'switchAlias', 'unmatchedSwitchAlias', 'matchAlias', 'unmatchedMatchAlias', 'coalesceAlias', 'exceptionAlias', 'finallyAlias', 'forAlias', 'foreachAlias', 'whileAlias', 'doAlias', 'traitPropertyAlias', 'traitMethodAlias', 'traitRenamedAlias', 'traitAlternateAlias', 'traitSelfAlias', 'otherTraitSelfAlias', 'traitOverrideAlias', 'traitUnqualifiedAlias', 'parentMemberAlias', 'lateStaticMemberAlias', 'traitParentMemberAlias', 'traitParentPropertyAlias', 'traitLateStaticAlias', 'caseParameterAlias', 'wideMacroAlias', 'loopCarried', 'nestedLoopCarried', 'doLoopCarried', 'forHeaderCarried', 'vendorProperty', 'vendorMethod', 'vendorTrait', 'vendorFluent', 'vendorTraitSelf', 'vendorInterface'] as $function) {
-        if (! receiverHasPath($nodes, $function, 'Anneal\Generated\MacroDispatch')) {
+        if (! receiverHasPath($nodes, $function, 'Elide\Generated\MacroDispatch')) {
             throw new RuntimeException('Missing compiled macro receiver path: '.$function);
         }
     }
-    if (receiverHasPath($nodes, 'vendorUntyped', 'Anneal\Generated\MacroDispatch')) {
+    if (receiverHasPath($nodes, 'vendorUntyped', 'Elide\Generated\MacroDispatch')) {
         throw new RuntimeException('Untyped external member acquired an invented receiver type.');
     }
     $hintNodes = Syntax::file($root.'/app/Types.php');
@@ -449,12 +449,12 @@ PHP);
     $scopeFunction = (new NodeFinder)->findFirst($hintNodes, static fn ($node) => $node instanceof Node\Stmt\Function_ && $node->name->toString() === 'vendorScopeHints');
     $scopes = [];
     foreach ((new NodeFinder)->findInstanceOf($scopeFunction->stmts, Node\Expr\Assign::class) as $assignment) {
-        $scopes[$assignment->var->name] = $assignment->expr->getAttribute('annealReceivers');
+        $scopes[$assignment->var->name] = $assignment->expr->getAttribute('elideReceivers');
     }
     if ($scopes !== ['self' => ['ReceiverVendorFixture\\BaseHolder'], 'parent' => ['ReceiverVendorFixture\\Ancestor'], 'traitParent' => ['ReceiverVendorFixture\\BaseHolder']]) {
         throw new RuntimeException('External declaring/trait-consumer scope was lost: '.json_encode($scopes));
     }
-    $manifest = json_decode(file_get_contents($root.'/.anneal/manifest.json'), true, flags: JSON_THROW_ON_ERROR);
+    $manifest = json_decode(file_get_contents($root.'/.elide/manifest.json'), true, flags: JSON_THROW_ON_ERROR);
     if (($manifest['provenance']['files']['vendor/receiver-types.php'] ?? null) !== hash_file('sha256', $root.'/vendor/receiver-types.php')) {
         throw new RuntimeException('External member metadata source was omitted from artifact provenance.');
     }
@@ -462,7 +462,7 @@ PHP);
     try {
         file_put_contents($root.'/vendor/receiver-types.php', $vendorOriginal."\n// Changed metadata input.\n");
         try {
-            Artifact::verify($root.'/.anneal');
+            Artifact::verify($root.'/.elide');
             throw new LogicException('Changed external member metadata was accepted.');
         } catch (RuntimeException $error) {
             if ($error->getMessage() !== 'Build is stale: metadata input changed: vendor/receiver-types.php') {
@@ -514,13 +514,13 @@ PHP);
     $trait = $finder->findFirst($nodes, static fn ($node) => $node instanceof Node\Stmt\Trait_ && $node->name->toString() === 'RelativeParameterCalls');
     foreach ($trait->getMethods() as $method) {
         if ($finder->findFirst($method->stmts, static fn ($node) => $node instanceof Node\Expr\StaticCall
-            && $node->class instanceof Node\Name && $node->class->toString() === 'Anneal\\Generated\\MacroDispatch') === null) {
+            && $node->class instanceof Node\Name && $node->class->toString() === 'Elide\\Generated\\MacroDispatch') === null) {
             throw new RuntimeException('Missing trait relative-parameter/this receiver path: '.$method->name->toString());
         }
     }
     $class = $finder->findFirst($nodes, static fn ($node) => $node instanceof Node\Stmt\Class_ && $node->name->toString() === 'ClassParentParameterConsumer');
     if ($finder->findFirst($class->getMethod('parentParameter')->stmts, static fn ($node) => $node instanceof Node\Expr\StaticCall
-        && $node->class instanceof Node\Name && $node->class->toString() === 'Anneal\\Generated\\MacroDispatch') === null) {
+        && $node->class instanceof Node\Name && $node->class->toString() === 'Elide\\Generated\\MacroDispatch') === null) {
         throw new RuntimeException('Missing class parent-parameter receiver path.');
     }
     $wide = $finder->findFirst($nodes, static fn ($node) => $node instanceof Node\Stmt\Function_ && $node->name->toString() === 'wideMacroAlias');
@@ -528,12 +528,12 @@ PHP);
         throw new RuntimeException('Wide receiver dispatch did not use a match lookup.');
     }
     foreach (['queryAlias', 'queryFactoryAlias', 'queryNew', 'queryReference'] as $function) {
-        if (! receiverHasPath($nodes, $function, 'Anneal\Generated\EloquentDispatch')) {
+        if (! receiverHasPath($nodes, $function, 'Elide\Generated\EloquentDispatch')) {
             throw new RuntimeException('Missing compiled query receiver path: '.$function);
         }
     }
     foreach (['argumentPosition', 'directReference', 'referenceReturn'] as $function) {
-        if (receiverHasPath($nodes, $function, 'Anneal\Generated\EloquentDispatch')) {
+        if (receiverHasPath($nodes, $function, 'Elide\Generated\EloquentDispatch')) {
             throw new RuntimeException('Reference-sensitive call syntax was replaced: '.$function);
         }
     }
@@ -559,7 +559,7 @@ PHP);
 require __DIR__.'/vendor/autoload.php';
 $GLOBALS['helperCalls'] = ['lower' => 0, 'membership' => 0, 'prepend' => 0];
 require __DIR__.'/helpers.php';
-if (($argv[1] ?? '') === 'compiled') { require __DIR__.'/.anneal/autoload.php'; }
+if (($argv[1] ?? '') === 'compiled') { require __DIR__.'/.elide/autoload.php'; }
 function builder(string $type = \Illuminate\Database\Eloquent\Builder::class) {
     return (new $type((new \Illuminate\Database\Connection(null))->query()))->setModel(new ReceiverFixture\PlainModel);
 }

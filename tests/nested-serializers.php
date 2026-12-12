@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 
 function nativeSerializerChild(string $script, string $mode, bool $ignoreArguments): array
 {
@@ -26,7 +26,7 @@ function nativeSerializerChild(string $script, string $mode, bool $ignoreArgumen
 
 $scope = in_array('--scope', $argv, true);
 $stock = in_array('--stock-helpers', $argv, true);
-$root = sys_get_temp_dir().'/anneal-native-data-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-native-data-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 try {
@@ -110,7 +110,7 @@ require __DIR__.'/vendor/autoload.php';
 $compiled = $argv[1] !== 'native';
 $scope = require __DIR__.'/scope.php';
 $stock = require __DIR__.'/stock.php';
-if ($compiled) { require __DIR__.'/.anneal/autoload.php'; }
+if ($compiled) { require __DIR__.'/.elide/autoload.php'; }
 $app = new \Illuminate\Foundation\Application(__DIR__);
 $app->instance('env', 'testing');
 $dataConfig = dirname((new ReflectionClass(\Spatie\LaravelData\Data::class))->getFileName(), 2).'/config/data.php';
@@ -143,12 +143,12 @@ for ($i = 0; $i < 512; $i++) { $warm->toArray(); }
 if ($compiled) {
     if ($scope) {
         if ((new ReflectionMethod($warm, 'transform'))->getDeclaringClass()->getName() !== \Spatie\LaravelData\Data::class) { throw new RuntimeException('Scope backend changed DTO method ownership.'); }
-        if ((new ReflectionClass(\Spatie\LaravelData\Resolvers\TransformedDataResolver::class))->getFileName() !== __DIR__.'/.anneal/framework/TransformedDataResolver.php') { throw new RuntimeException('Scoped resolver was not activated.'); }
-        \Anneal\Runtime\Artifact::verify(__DIR__.'/.anneal');
-    } elseif ((new ReflectionMethod($warm, 'transform'))->getFileName() !== __DIR__.'/.anneal/source/app/Types.php'
-        || \Anneal\Generated\SerializerPlans::$definition !== true) { throw new RuntimeException('Native serializer path was not activated.'); }
+        if ((new ReflectionClass(\Spatie\LaravelData\Resolvers\TransformedDataResolver::class))->getFileName() !== __DIR__.'/.elide/framework/TransformedDataResolver.php') { throw new RuntimeException('Scoped resolver was not activated.'); }
+        \Elide\Runtime\Artifact::verify(__DIR__.'/.elide');
+    } elseif ((new ReflectionMethod($warm, 'transform'))->getFileName() !== __DIR__.'/.elide/source/app/Types.php'
+        || \Elide\Generated\SerializerPlans::$definition !== true) { throw new RuntimeException('Native serializer path was not activated.'); }
     $metadata = $app->make(\Spatie\LaravelData\Support\DataConfig::class)->getDataClass($warm::class);
-    if (\Anneal\Runtime\SerializerFields::snapshot($metadata, ['child', 'later', 'nullable', 'children', 'status', 'created'], \Anneal\Generated\SerializerPlans::SHAPES) === null) { throw new RuntimeException('Unrolled metadata plan did not activate.'); }
+    if (\Elide\Runtime\SerializerFields::snapshot($metadata, ['child', 'later', 'nullable', 'children', 'status', 'created'], \Elide\Generated\SerializerPlans::SHAPES) === null) { throw new RuntimeException('Unrolled metadata plan did not activate.'); }
 }
 $results[] = $warm->toArray();
 // Field order determines unrolling. Property identity and names remain live native inputs.
@@ -161,7 +161,7 @@ foreach (['later', 'nullable'] as $propertyName) {
     }
     $replacement = new class(...$arguments) extends \Spatie\LaravelData\Support\DataProperty {};
     $metadata->properties->put('later', $replacement);
-    if ($compiled && (\Anneal\Generated\SerializerPlans::$shapes !== true || \Anneal\Runtime\SerializerFields::capture($metadata, ['child', 'later', 'nullable', 'children', 'status', 'created']) === null)) { throw new RuntimeException('Live property objects unnecessarily disabled unrolling.'); }
+    if ($compiled && (\Elide\Generated\SerializerPlans::$shapes !== true || \Elide\Runtime\SerializerFields::capture($metadata, ['child', 'later', 'nullable', 'children', 'status', 'created']) === null)) { throw new RuntimeException('Live property objects unnecessarily disabled unrolling.'); }
     $results[] = $warm->toArray();
 }
 $metadata->properties->put('later', $originalProperty);
@@ -216,7 +216,7 @@ $app['config']->set('data.throw_when_max_transformation_depth_reached', true);
 $custom = new NativeDataFixture\Child('custom');
 if ($custom->toArray() !== ['custom' => true] || $custom->toArray() !== ['custom' => false] || $GLOBALS['resolverFactories'] !== 1) { throw new RuntimeException('Custom resolver/context snapshot was changed.'); }
 if ($compiled) {
-    foreach ((new ReflectionClass(\Anneal\Generated\SerializerPlans::class))->getStaticProperties() as $value) {
+    foreach ((new ReflectionClass(\Elide\Generated\SerializerPlans::class))->getStaticProperties() as $value) {
         if ($value instanceof Closure && ((new ReflectionFunction($value))->getClosureThis() !== null || (new ReflectionFunction($value))->getStaticVariables() !== [])) { throw new RuntimeException('Serializer plan captured execution state.'); }
     }
 }
@@ -255,10 +255,10 @@ if ($mode === 'loaded') { class_exists($target); }
 $seen = [];
 spl_autoload_register(static function ($class) use ($trait, $mode, &$seen) {
     if ($class !== $trait) { return; }
-    $seen[] = in_array(__DIR__.'/.anneal/framework/TransformedDataResolver.php', get_included_files(), true);
+    $seen[] = in_array(__DIR__.'/.elide/framework/TransformedDataResolver.php', get_included_files(), true);
     if ($mode === 'substituted') { eval('namespace Spatie\\LaravelData\\Resolvers\\Concerns; trait ChecksTransformationDepth { public function syntheticMarker() {} }'); }
 }, true, true);
-try { require __DIR__.'/.anneal/autoload.php'; }
+try { require __DIR__.'/.elide/autoload.php'; }
 catch (RuntimeException $error) {
     if ($mode !== 'loaded' || $error->getMessage() !== 'Framework overlays must activate before their target classes are loaded.') { throw $error; }
     echo 'loaded'; exit;
@@ -267,12 +267,12 @@ if ($mode === 'loaded') { throw new RuntimeException('Already loaded SDK target 
 if (class_exists($target, false) || trait_exists($trait, false)) { throw new RuntimeException('Overlay activation eagerly loaded SDK declarations.'); }
 class_exists($target);
 $reflection = new ReflectionClass($target);
-$generated = $reflection->getFileName() === __DIR__.'/.anneal/framework/TransformedDataResolver.php';
+$generated = $reflection->getFileName() === __DIR__.'/.elide/framework/TransformedDataResolver.php';
 if ($seen !== [true] || $generated !== ($mode === 'stock')) { throw new RuntimeException('Trait loading order or substituted-trait fallback changed.'); }
-if ($mode === 'stock') { \Anneal\Runtime\Artifact::verify(__DIR__.'/.anneal'); }
+if ($mode === 'stock') { \Elide\Runtime\Artifact::verify(__DIR__.'/.elide'); }
 else {
     if (! $reflection->hasMethod('syntheticMarker')) { throw new RuntimeException('Original SDK did not retain substituted trait.'); }
-    if (\Anneal\Runtime\DefinitionPlan::accepts($trait, [$trait => ['external' => 'missing', 'parent' => null, 'traits' => [], 'interfaces' => [], 'instantiable' => false]])) { throw new RuntimeException('Substituted trait was trusted.'); }
+    if (\Elide\Runtime\DefinitionPlan::accepts($trait, [$trait => ['external' => 'missing', 'parent' => null, 'traits' => [], 'interfaces' => [], 'instantiable' => false]])) { throw new RuntimeException('Substituted trait was trusted.'); }
 }
 echo $mode;
 SOURCE);

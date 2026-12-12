@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Support\Filesystem;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
 use PhpParser\ParserFactory;
@@ -27,7 +27,7 @@ function helperChild(string $script, string $mode): array
     return [proc_close($process), $output, $error];
 }
 
-$root = sys_get_temp_dir().'/anneal-helpers-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-helpers-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 try {
@@ -62,7 +62,7 @@ SOURCE);
     $config = new Configuration($root, passes: ['helpers']);
     Project::load($config, false);
     $manifest = (new Compiler)->run($config);
-    $nodes = (new ParserFactory)->createForNewestSupportedVersion()->parse(file_get_contents($root.'/.anneal/source/app/Calls.php'));
+    $nodes = (new ParserFactory)->createForNewestSupportedVersion()->parse(file_get_contents($root.'/.elide/source/app/Calls.php'));
     $finder = new NodeFinder;
     foreach (['instance', 'imported', 'canonical', 'resolveValue', 'named', 'parameters', 'nullAbstract'] as $name) {
         $function = $finder->findFirst($nodes, static fn ($node) => $node instanceof Node\Stmt\Function_ && $node->name->toString() === $name);
@@ -92,12 +92,12 @@ if (str_contains($mode, 'custom')) { require __DIR__.'/override.php'; }
 if (str_contains($mode, 'resolve-override')) { require __DIR__.'/resolve-override.php'; }
 require __DIR__.'/vendor/autoload.php';
 if (str_contains($mode, 'custom')) {
-    try { \Anneal\Compiler\HelperRecipe::make('app', __DIR__); throw new RuntimeException('Custom helper recipe was accepted.'); }
+    try { \Elide\Compiler\HelperRecipe::make('app', __DIR__); throw new RuntimeException('Custom helper recipe was accepted.'); }
     catch (\LogicException $error) { if ($error->getMessage() !== 'Custom helper policy retains the original function call.') { throw $error; } }
 }
 $compiled = str_starts_with($mode, 'compiled');
-if ($compiled) { require __DIR__.'/.anneal/autoload.php'; }
-require __DIR__.($compiled ? '/.anneal/source' : '').'/app/Calls.php';
+if ($compiled) { require __DIR__.'/.elide/autoload.php'; }
+require __DIR__.($compiled ? '/.elide/source' : '').'/app/Calls.php';
 function container($value) {
     $container = new \Illuminate\Container\Container;
     $container->instance('value', $value);
@@ -137,9 +137,9 @@ $results[] = (new HelperFixture\Second)->value();
 for ($i = 0; $i < 512; $i++) { HelperFixture\canonical(); }
 \Illuminate\Container\Container::setInstance($second);
 $results[] = HelperFixture\canonical();
-if ($compiled && ! str_contains($mode, 'custom') && \Anneal\Generated\HelperGuards::$app !== true) { throw new RuntimeException('Helper path was not activated.'); }
-if ($compiled && str_contains($mode, 'resolve-override') && \Anneal\Generated\HelperGuards::$resolve !== false) { throw new RuntimeException('Custom resolve definition was not rejected.'); }
-if ($compiled && str_contains($mode, 'custom') && \Anneal\Generated\HelperGuards::$app !== false) { throw new RuntimeException('Custom global helper was not rejected by the guard.'); }
+if ($compiled && ! str_contains($mode, 'custom') && \Elide\Generated\HelperGuards::$app !== true) { throw new RuntimeException('Helper path was not activated.'); }
+if ($compiled && str_contains($mode, 'resolve-override') && \Elide\Generated\HelperGuards::$resolve !== false) { throw new RuntimeException('Custom resolve definition was not rejected.'); }
+if ($compiled && str_contains($mode, 'custom') && \Elide\Generated\HelperGuards::$app !== false) { throw new RuntimeException('Custom global helper was not rejected by the guard.'); }
 if ((bool) ini_get('opcache.enable_cli') && ini_get('opcache.jit_buffer_size') !== '0' && ! (opcache_get_status(false)['jit']['on'] ?? false)) { throw new RuntimeException('Requested JIT is inactive.'); }
 echo json_encode($results, JSON_THROW_ON_ERROR);
 SOURCE);
@@ -167,14 +167,14 @@ SOURCE);
 <?php
 require __DIR__.'/policy.php';
 require __DIR__.'/vendor/autoload.php';
-$config = new \Anneal\Configuration(__DIR__.'/policy-project', passes: ['helpers']);
-\Anneal\Project::load($config, false);
-$manifest = (new \Anneal\Compiler\Compiler)->run($config);
+$config = new \Elide\Configuration(__DIR__.'/policy-project', passes: ['helpers']);
+\Elide\Project::load($config, false);
+$manifest = (new \Elide\Compiler\Compiler)->run($config);
 $file = __DIR__.'/policy.php';
 if (($manifest['provenance']['external_files'][$file] ?? null) !== hash_file('sha256', $file)) { throw new RuntimeException('External helper metadata was omitted.'); }
-\Anneal\Runtime\Artifact::verify(__DIR__.'/policy-project/.anneal');
+\Elide\Runtime\Artifact::verify(__DIR__.'/policy-project/.elide');
 file_put_contents($file, "\n// Changed helper policy file.\n", FILE_APPEND);
-try { \Anneal\Runtime\Artifact::verify(__DIR__.'/policy-project/.anneal'); throw new LogicException('Stale external helper accepted.'); }
+try { \Elide\Runtime\Artifact::verify(__DIR__.'/policy-project/.elide'); throw new LogicException('Stale external helper accepted.'); }
 catch (RuntimeException $error) { if ($error->getMessage() !== 'Build is stale: external metadata file changed.') { throw $error; } }
 echo 'verified';
 SOURCE);

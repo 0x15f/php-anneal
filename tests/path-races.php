@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Support {
+namespace Elide\Support {
     function realpath(string $path): string|false
     {
-        if (($GLOBALS['annealVanishingPath'] ?? null) === $path) {
-            $GLOBALS['annealVanishingPath'] = null;
+        if (($GLOBALS['elideVanishingPath'] ?? null) === $path) {
+            $GLOBALS['elideVanishingPath'] = null;
             \rmdir($path);
         }
 
@@ -17,16 +17,16 @@ namespace Anneal\Support {
 namespace {
     require dirname(__DIR__).'/vendor/autoload.php';
 
-    use Anneal\Support\Filesystem;
+    use Elide\Support\Filesystem;
 
-    $root = sys_get_temp_dir().'/anneal-path-race-'.bin2hex(random_bytes(6));
+    $root = sys_get_temp_dir().'/elide-path-race-'.bin2hex(random_bytes(6));
     $outside = $root.'-outside';
     mkdir($root, 0700);
     mkdir($outside, 0700);
     $root = realpath($root);
     try {
         mkdir($root.'/generated');
-        $GLOBALS['annealVanishingPath'] = $root.'/generated';
+        $GLOBALS['elideVanishingPath'] = $root.'/generated';
         $path = Filesystem::within($root, 'generated');
         if ($path !== $root.'/generated' || file_exists($path)) {
             throw new RuntimeException('A concurrently removed target was not resolved through its remaining parent.');
@@ -44,7 +44,7 @@ namespace {
         }
         echo "PASS disappearing path validation and preserved escaping/dangling symlink rejection\n";
     } finally {
-        unset($GLOBALS['annealVanishingPath']);
+        unset($GLOBALS['elideVanishingPath']);
         Filesystem::remove($root);
         Filesystem::remove($outside);
     }

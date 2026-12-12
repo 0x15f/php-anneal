@@ -4,5 +4,5 @@
 /composer.lock export-ignore
 /.gitignore export-ignore
 /.gitattributes export-ignore
-/.anneal* export-ignore
+/.elide* export-ignore
 /build export-ignore

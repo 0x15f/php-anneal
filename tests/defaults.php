@@ -5,13 +5,13 @@ declare(strict_types=1);
 require dirname(__DIR__).'/vendor/autoload.php';
 require __DIR__.'/Fixtures/Services.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Generated\ControllerDispatcher;
-use Anneal\Support\Filesystem;
-use Anneal\Tests\Fixtures\Leaf;
-use Anneal\Tests\Fixtures\OtherLeaf;
-use Anneal\Tests\Fixtures\Port;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Generated\ControllerDispatcher;
+use Elide\Support\Filesystem;
+use Elide\Tests\Fixtures\Leaf;
+use Elide\Tests\Fixtures\OtherLeaf;
+use Elide\Tests\Fixtures\Port;
 use Illuminate\Container\Container;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Route;
@@ -31,22 +31,22 @@ final class OptionalPort
 }
 final class LiveDefault
 {
-    public function __construct(public string $value = \ANNEAL_LIVE_DEFAULT, public int $expression = 3 * 7) {}
+    public function __construct(public string $value = \ELIDE_LIVE_DEFAULT, public int $expression = 3 * 7) {}
 }
 final class ConditionalExpressionDefault
 {
-    public function __construct(public string $value = \ANNEAL_DEFAULT_BRANCH ? 'selected' : 'other', public string $short = \ANNEAL_DEFAULT_TEXT ?: 'empty') {}
+    public function __construct(public string $value = \ELIDE_DEFAULT_BRANCH ? 'selected' : 'other', public string $short = \ELIDE_DEFAULT_TEXT ?: 'empty') {}
 
-    public function action(string $value = \ANNEAL_DEFAULT_BRANCH ? 'selected' : 'other'): string
+    public function action(string $value = \ELIDE_DEFAULT_BRANCH ? 'selected' : 'other'): string
     {
         return $value;
     }
 }
 final class ArrayExpressionDefault
 {
-    public function __construct(public array $values = ['key' => 'before', ...\ANNEAL_DEFAULT_ITEMS, 'tail'], public int $selected = \ANNEAL_DEFAULT_ITEMS['nested'][1]) {}
+    public function __construct(public array $values = ['key' => 'before', ...\ELIDE_DEFAULT_ITEMS, 'tail'], public int $selected = \ELIDE_DEFAULT_ITEMS['nested'][1]) {}
 
-    public function action(array $values = [...\ANNEAL_DEFAULT_ITEMS, 'tail']): array
+    public function action(array $values = [...\ELIDE_DEFAULT_ITEMS, 'tail']): array
     {
         return $values;
     }
@@ -78,7 +78,7 @@ if (true) {
         public function __construct(public Port $port) {}
     }
 }
-$root = sys_get_temp_dir().'/anneal-defaults-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-defaults-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
@@ -95,27 +95,27 @@ try {
     (new Compiler)->run(new Configuration($root, classes: [Defaults::class, OptionalPort::class, Leaf::class, OtherLeaf::class,
         ArrayExpressionDefault::class, ConditionalExpressionDefault::class, LiveDefault::class, ObjectDefault::class, PrivateDefault::class, ConditionalDefault::class], passes: ['container', 'methods', 'controllers']));
     expectDefault(DefaultObject::$constructed === 0, 'Compilation does not execute object default initializers');
-    expectDefault(! str_contains(file_get_contents($root.'/.anneal/BuildsServices.php'), 'case \\ConditionalDefault::class'), 'Observed conditional declarations do not become fixed constructor recipes');
-    expectDefault(str_contains(file_get_contents($root.'/.anneal/BuildsServices.php'), 'case \\ConditionalExpressionDefault::class'), 'Conditional expressions have generated constructor plans');
-    expectDefault(str_contains(file_get_contents($root.'/.anneal/BuildsServices.php'), 'case \\ArrayExpressionDefault::class'), 'Array expressions have generated constructor plans');
-    define('ANNEAL_DEFAULT_ITEMS', ['key' => 'replacement', 8 => 'numeric', 'nested' => [1, 7]]);
-    define('ANNEAL_DEFAULT_BRANCH', true);
-    define('ANNEAL_DEFAULT_TEXT', '');
-    define('ANNEAL_LIVE_DEFAULT', 'defined-after-compilation');
-    require $root.'/.anneal/autoload.php';
-    foreach ([new Container, new Anneal\Generated\Container] as $container) {
+    expectDefault(! str_contains(file_get_contents($root.'/.elide/BuildsServices.php'), 'case \\ConditionalDefault::class'), 'Observed conditional declarations do not become fixed constructor recipes');
+    expectDefault(str_contains(file_get_contents($root.'/.elide/BuildsServices.php'), 'case \\ConditionalExpressionDefault::class'), 'Conditional expressions have generated constructor plans');
+    expectDefault(str_contains(file_get_contents($root.'/.elide/BuildsServices.php'), 'case \\ArrayExpressionDefault::class'), 'Array expressions have generated constructor plans');
+    define('ELIDE_DEFAULT_ITEMS', ['key' => 'replacement', 8 => 'numeric', 'nested' => [1, 7]]);
+    define('ELIDE_DEFAULT_BRANCH', true);
+    define('ELIDE_DEFAULT_TEXT', '');
+    define('ELIDE_LIVE_DEFAULT', 'defined-after-compilation');
+    require $root.'/.elide/autoload.php';
+    foreach ([new Container, new Elide\Generated\Container] as $container) {
         $array = $container->make(ArrayExpressionDefault::class);
         $expected = ['key' => 'replacement', 0 => 'numeric', 'nested' => [1, 7], 1 => 'tail'];
         expectDefault($array->values === $expected && $array->selected === 7, 'Array spread preserves key replacement, numeric reindexing and nested constant lookup');
         expectDefault($container->call([$array, 'action']) === $expected, 'Array spread method defaults retain runtime evaluation');
         $arrayRoute = (new Route(['GET'], '/', []))->bind(Request::create('/'));
-        $arrayDispatcher = $container instanceof Anneal\Generated\Container ? new ControllerDispatcher($container) : new Illuminate\Routing\ControllerDispatcher($container);
+        $arrayDispatcher = $container instanceof Elide\Generated\Container ? new ControllerDispatcher($container) : new Illuminate\Routing\ControllerDispatcher($container);
         expectDefault($arrayDispatcher->dispatch($arrayRoute, $array, 'action') === $expected, 'Array spread controller defaults retain runtime evaluation');
         $conditional = $container->make(ConditionalExpressionDefault::class);
         expectDefault($conditional->value === 'selected' && $conditional->short === 'empty', 'Conditional defaults evaluate constants defined after compilation');
         expectDefault($container->call([$conditional, 'action']) === 'selected', 'Conditional method defaults retain runtime evaluation');
         $route = (new Route(['GET'], '/', []))->bind(Request::create('/'));
-        $dispatcher = $container instanceof Anneal\Generated\Container
+        $dispatcher = $container instanceof Elide\Generated\Container
             ? new ControllerDispatcher($container)
             : new Illuminate\Routing\ControllerDispatcher($container);
         expectDefault($dispatcher->dispatch($route, $conditional, 'action') === 'selected', 'Conditional controller defaults retain runtime evaluation');

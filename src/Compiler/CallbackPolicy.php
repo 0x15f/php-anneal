@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
-use Anneal\Source\Metadata;
-use Anneal\Source\Syntax;
+use Elide\Source\Metadata;
+use Elide\Source\Syntax;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
 use ReflectionMethod;

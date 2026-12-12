@@ -5,14 +5,14 @@ declare(strict_types=1);
 require dirname(__DIR__).'/vendor/autoload.php';
 require __DIR__.'/support/FacadeProxy.php';
 
-use Anneal\Benchmarks\FacadeProxy;
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Support\Filesystem;
+use Elide\Benchmarks\FacadeProxy;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Support\Filesystem;
 use Illuminate\Support\Facades\DB;
 
 $smoke = in_array('--smoke', $argv, true);
-$root = sys_get_temp_dir().'/anneal-config-bench-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-config-bench-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 mkdir($root.'/app');
 try {
@@ -42,12 +42,12 @@ $cases = [
  'container_instance' => static fn () => $app['config'],
  'manager_default' => static fn () => $manager->getDefaultConnection(),
  'facade_raw' => static fn () => \Illuminate\Support\Facades\DB::raw('test'),
- 'manager_proxy_raw' => static fn () => \Anneal\Generated\Facades\ConfigManagerBench::$method('test'),
+ 'manager_proxy_raw' => static fn () => \Elide\Generated\Facades\ConfigManagerBench::$method('test'),
  'array_control' => static fn () => $config->all()['database']['default'],
 ];
 foreach ($cases as $case) { for ($i = 0; $i < ($smoke ? 3 : 2048); $i++) { $case(); } }
 if ($mode !== 'native') {
- if ((new ReflectionClass($config))->getFileName() !== __DIR__.'/.'.$mode.'/framework/ConfigRepository.php' || (\Anneal\Generated\ConfigPlans::$accepted[$config::class] ?? null) !== true) { throw new RuntimeException('Owned configuration path did not activate.'); }
+ if ((new ReflectionClass($config))->getFileName() !== __DIR__.'/.'.$mode.'/framework/ConfigRepository.php' || (\Elide\Generated\ConfigPlans::$accepted[$config::class] ?? null) !== true) { throw new RuntimeException('Owned configuration path did not activate.'); }
 }
 $samples = [];
 for ($round = 0; $round < ($smoke ? 1 : 9); $round++) {

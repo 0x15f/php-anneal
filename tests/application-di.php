@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\ClassResolutionPolicy;
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\ClassResolutionPolicy;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 use Illuminate\Contracts\Support\DeferrableProvider;
 use Illuminate\Foundation\Application;
@@ -80,15 +80,15 @@ class ApplicationDiAudit extends Application
     }
 }
 
-$root = sys_get_temp_dir().'/anneal-application-di-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-application-di-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
 try {
     $classes = [ApplicationDiLeaf::class, ApplicationDiOther::class, ApplicationDiBranch::class, ApplicationDiRoot::class, ApplicationDiOptional::class, ApplicationDiScope::class, ApplicationDiScopedConsumer::class];
     (new Compiler)->run(new Configuration($root, classes: $classes, passes: ['container']));
-    require $root.'/.anneal/autoload.php';
-    eval('class ApplicationDiCompiledAudit extends \\Anneal\\Generated\\Application { public array $observed = []; public function bound($abstract) { $this->observed[] = $abstract; return parent::bound($abstract); } }');
+    require $root.'/.elide/autoload.php';
+    eval('class ApplicationDiCompiledAudit extends \\Elide\\Generated\\Application { public array $observed = []; public function bound($abstract) { $this->observed[] = $abstract; return parent::bound($abstract); } }');
     $outputs = [];
     foreach ([new ApplicationDiAudit($root), new ApplicationDiCompiledAudit($root)] as $app) {
         $app->observed = [];
@@ -114,7 +114,7 @@ try {
     if ($outputs[0] !== $outputs[1] || $outputs[0][0] !== [null, 2, 4, 18, 11, [1, 1, 2, true, true]]) {
         throw new RuntimeException('Real application DI or bound() call ordering changed: '.json_encode($outputs));
     }
-    $policy = (new ReflectionClass(Anneal\Generated\Application::class))->getStaticPropertyValue('__annealBuildCallbacks');
+    $policy = (new ReflectionClass(Elide\Generated\Application::class))->getStaticPropertyValue('__elideBuildCallbacks');
     if (($policy[ApplicationDiCompiledAudit::class] ?? null) !== ClassResolutionPolicy::boundOnlyForDefaults()) {
         throw new RuntimeException('Application constructor specialization did not match the proven protocol.');
     }
@@ -128,14 +128,14 @@ try {
 class ProbeLeaf {}
 class ProbeRoot { public function __construct(public ProbeLeaf $leaf) {} }
 class ProbeApplication extends \Illuminate\Foundation\Application { public array $calls = []; public function bound($abstract) { $this->calls[] = $abstract; return parent::bound($abstract); } }
-if (\Anneal\Compiler\ClassResolutionPolicy::boundOnlyForDefaults()) { throw new RuntimeException('Modified SDK policy was accepted.'); }
-(new \Anneal\Compiler\Compiler)->run(new \Anneal\Configuration(__DIR__, output: '.probe', classes: [ProbeLeaf::class, ProbeRoot::class], passes: ['container']));
+if (\Elide\Compiler\ClassResolutionPolicy::boundOnlyForDefaults()) { throw new RuntimeException('Modified SDK policy was accepted.'); }
+(new \Elide\Compiler\Compiler)->run(new \Elide\Configuration(__DIR__, output: '.probe', classes: [ProbeLeaf::class, ProbeRoot::class], passes: ['container']));
 require __DIR__.'/.probe/autoload.php';
-eval('class GeneratedProbeApplication extends \\Anneal\\Generated\\Application { public array $calls = []; public function bound($abstract) { $this->calls[] = $abstract; return parent::bound($abstract); } }');
+eval('class GeneratedProbeApplication extends \\Elide\\Generated\\Application { public array $calls = []; public function bound($abstract) { $this->calls[] = $abstract; return parent::bound($abstract); } }');
 $rows = [];
 foreach ([new ProbeApplication(__DIR__), new GeneratedProbeApplication(__DIR__)] as $app) { $app->calls = []; if (! $app->make(ProbeRoot::class)->leaf instanceof ProbeLeaf) { throw new RuntimeException('Modified policy lost its result.'); } $rows[] = $app->calls; }
 if ($rows[0] !== $rows[1] || ! in_array('compiler-probe', $rows[0], true)) { throw new RuntimeException('Modified bound() call ordering was lost.'); }
-if ((new ReflectionMethod(\Anneal\Generated\Application::class, 'build'))->getDeclaringClass()->getName() !== \Illuminate\Container\Container::class) { throw new RuntimeException('Unproven SDK dependency policy still declared compiled construction.'); }
+if ((new ReflectionMethod(\Elide\Generated\Application::class, 'build'))->getDeclaringClass()->getName() !== \Illuminate\Container\Container::class) { throw new RuntimeException('Unproven SDK dependency policy still declared compiled construction.'); }
 echo 'fallback';
 SOURCE);
     $command = [PHP_BINARY];

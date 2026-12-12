@@ -2,20 +2,20 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Laravel;
+namespace Elide\Laravel;
 
-use Anneal\BuildContext;
-use Anneal\Support\Filesystem;
+use Elide\BuildContext;
+use Elide\Support\Filesystem;
 use Illuminate\Foundation\Application;
 use RuntimeException;
 
 final class Bootstrap
 {
     /** @return class-string<Application> */
-    public static function application(string $root, string $output = '.anneal'): string
+    public static function application(string $root, string $output = '.elide'): string
     {
         if (BuildContext::mode() === 'profile') {
-            return \Anneal\Profiling\Application::class;
+            return \Elide\Profiling\Application::class;
         }
         if (BuildContext::mode() !== null) {
             return Application::class;
@@ -32,7 +32,7 @@ final class Bootstrap
         if (! is_file($directory.'/Application.php')) {
             return Application::class;
         }
-        $generated = 'Anneal\\Generated\\Application';
+        $generated = 'Elide\\Generated\\Application';
         if (! is_a($generated, Application::class, true)) {
             throw new RuntimeException('Generated application type is not compatible with Laravel.');
         }

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Runtime;
+namespace Elide\Runtime;
 
 /** Cache declared type relationships only, never callback maps or closures. */
 final class PureCallbacks

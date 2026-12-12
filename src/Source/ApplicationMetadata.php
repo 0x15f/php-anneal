@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Source;
+namespace Elide\Source;
 
 use Illuminate\Container\Container;
 use ReflectionFunction;

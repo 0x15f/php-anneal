@@ -4,10 +4,10 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\ValidationRuleParserCompiler;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\ValidationRuleParserCompiler;
+use Elide\Support\Filesystem;
 
-$root = sys_get_temp_dir().'/anneal-rule-parser-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-rule-parser-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
     $compiler = new ValidationRuleParserCompiler;
@@ -18,7 +18,7 @@ try {
     Filesystem::write($root.'/map.php', '<?php return '.var_export($result['map'], true).';');
     Filesystem::write($root.'/run.php', '<?php require '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).';'.<<<'SOURCE'
 if ($argv[1] === 'compiled') {
-    \Anneal\Runtime\FrameworkOverlay::install(require __DIR__.'/map.php', __DIR__);
+    \Elide\Runtime\FrameworkOverlay::install(require __DIR__.'/map.php', __DIR__);
 }
 class ChildRuleParser extends \Illuminate\Validation\ValidationRuleParser {}
 $log = [];

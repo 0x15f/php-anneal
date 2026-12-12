@@ -5,23 +5,23 @@ declare(strict_types=1);
 require dirname(__DIR__).'/vendor/autoload.php';
 require __DIR__.'/Fixtures/Services.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Configuration;
-use Anneal\Runtime\Artifact;
-use Anneal\Source\ApplicationMetadata;
-use Anneal\Support\Filesystem;
-use Anneal\Tests\Fixtures\AttributedService;
-use Anneal\Tests\Fixtures\CustomFacade;
-use Anneal\Tests\Fixtures\Leaf;
-use Anneal\Tests\Fixtures\Left;
-use Anneal\Tests\Fixtures\OptionalService;
-use Anneal\Tests\Fixtures\OtherLeaf;
-use Anneal\Tests\Fixtures\Port;
-use Anneal\Tests\Fixtures\PrimitiveService;
-use Anneal\Tests\Fixtures\ReferenceService;
-use Anneal\Tests\Fixtures\Right;
-use Anneal\Tests\Fixtures\Root;
-use Anneal\Tests\Fixtures\Target;
+use Elide\Compiler\Compiler;
+use Elide\Configuration;
+use Elide\Runtime\Artifact;
+use Elide\Source\ApplicationMetadata;
+use Elide\Support\Filesystem;
+use Elide\Tests\Fixtures\AttributedService;
+use Elide\Tests\Fixtures\CustomFacade;
+use Elide\Tests\Fixtures\Leaf;
+use Elide\Tests\Fixtures\Left;
+use Elide\Tests\Fixtures\OptionalService;
+use Elide\Tests\Fixtures\OtherLeaf;
+use Elide\Tests\Fixtures\Port;
+use Elide\Tests\Fixtures\PrimitiveService;
+use Elide\Tests\Fixtures\ReferenceService;
+use Elide\Tests\Fixtures\Right;
+use Elide\Tests\Fixtures\Root;
+use Elide\Tests\Fixtures\Target;
 use Illuminate\Container\Container;
 use Illuminate\Support\Facades\Facade;
 use Synthetic\Location;
@@ -47,7 +47,7 @@ function rejects(callable $callback, string $message): void
     check(false, $message);
 }
 
-$root = sys_get_temp_dir().'/anneal-test-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-test-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
@@ -57,9 +57,9 @@ try {
     $manifest = (new Compiler)->run($config);
     check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'compiled')) === 9, 'Expected constructor eligibility');
     check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'fallback')) === 0, 'Supported constructor forms compile');
-    require $root.'/.anneal/autoload.php';
+    require $root.'/.elide/autoload.php';
     $normal = new Container;
-    $generated = new Anneal\Generated\Container;
+    $generated = new Elide\Generated\Container;
     $metadataContainer = new Container;
     $metadataContainer->bind(Port::class, Leaf::class);
     $metadataContainer->bind('opaque', static function () {
@@ -98,11 +98,11 @@ try {
         check($container->make(OptionalService::class) instanceof OptionalService, 'Optional fallback');
         check($container->make(AttributedService::class) instanceof AttributedService, 'Class attribute construction');
     }
-    Filesystem::remove($root.'/.anneal');
+    Filesystem::remove($root.'/.elide');
     $source = <<<'PHP'
 <?php
 namespace Synthetic;
-use Anneal\Tests\Fixtures\CustomFacade as F;
+use Elide\Tests\Fixtures\CustomFacade as F;
 function run($name) { return F::greet(name: $name, suffix: '?'); }
 function changed($callback) { return F::greet($callback()); }
 function reference(&$value) { return F::reference($value); }
@@ -114,13 +114,13 @@ PHP;
     $manifest = (new Compiler)->run(new Configuration($root, passes: ['facades']));
     check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'compiled')) === 4, 'Facade rewrite count');
     // A second artifact's proxy class names are stable and not already loaded.
-    require $root.'/.anneal/Facades.php';
-    Artifact::activate($root.'/.anneal');
+    require $root.'/.elide/Facades.php';
+    Artifact::activate($root.'/.elide');
     $app = new Container;
     $app->instance('fixture', new Target);
     Facade::setFacadeApplication($app);
     Facade::clearResolvedInstances();
-    require $root.'/.anneal/source/app/example.php';
+    require $root.'/.elide/source/app/example.php';
     check(Synthetic\run('Ada') === 'first:Ada?', 'Named facade arguments');
     check(Synthetic\run(12) === 'first:12?', 'Facade magic retains weak scalar coercion');
     check(Synthetic\changed(function () {
@@ -140,21 +140,21 @@ PHP;
     Facade::clearResolvedInstances();
     Facade::setFacadeApplication(null);
     rejects(fn () => Synthetic\missing(), 'Missing root failure');
-    check(Artifact::verify($root.'/.anneal')['compiler'] === Compiler::VERSION, 'Artifact integrity');
-    $originalManifest = file_get_contents($root.'/.anneal/manifest.json');
+    check(Artifact::verify($root.'/.elide')['compiler'] === Compiler::VERSION, 'Artifact integrity');
+    $originalManifest = file_get_contents($root.'/.elide/manifest.json');
     foreach (['format' => 0, 'compiler' => 'incompatible', 'php' => '0.0.0'] as $field => $value) {
         $changed = json_decode($originalManifest, true, flags: JSON_THROW_ON_ERROR);
         $changed[$field] = $value;
-        Filesystem::write($root.'/.anneal/manifest.json', json_encode($changed, JSON_THROW_ON_ERROR));
-        rejects(fn () => Artifact::verify($root.'/.anneal'), 'Incompatible artifact metadata rejected: '.$field);
+        Filesystem::write($root.'/.elide/manifest.json', json_encode($changed, JSON_THROW_ON_ERROR));
+        rejects(fn () => Artifact::verify($root.'/.elide'), 'Incompatible artifact metadata rejected: '.$field);
     }
-    Filesystem::write($root.'/.anneal/manifest.json', $originalManifest);
+    Filesystem::write($root.'/.elide/manifest.json', $originalManifest);
 
     Filesystem::write($root.'/app/added.php', '<?php');
-    rejects(fn () => Artifact::verify($root.'/.anneal'), 'New source invalidates build');
+    rejects(fn () => Artifact::verify($root.'/.elide'), 'New source invalidates build');
     unlink($root.'/app/added.php');
     Filesystem::write($root.'/app/example.php', $source."\n// changed\n");
-    rejects(fn () => Artifact::verify($root.'/.anneal'), 'Changed source invalidates build');
+    rejects(fn () => Artifact::verify($root.'/.elide'), 'Changed source invalidates build');
     Filesystem::write($root.'/app/example.php', $source);
     rejects(fn () => (new Compiler)->run(new Configuration($root)), 'Existing output not overwritten');
     rejects(fn () => new Configuration($root, output: '../escape'), 'Traversal rejected');

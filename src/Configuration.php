@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Anneal;
+namespace Elide;
 
-use Anneal\Support\Filesystem;
+use Elide\Support\Filesystem;
 use InvalidArgumentException;
 
 final readonly class Configuration
@@ -14,7 +14,7 @@ final readonly class Configuration
     public function __construct(
         string $root,
         public array $sources = ['app'],
-        public string $output = '.anneal',
+        public string $output = '.elide',
         public array $classes = [],
         public array $passes = ['container', 'facades'],
         public ?string $bootstrap = null,
@@ -63,7 +63,7 @@ final readonly class Configuration
         }
     }
 
-    public static function load(string $root, string $file = 'anneal.php'): self
+    public static function load(string $root, string $file = 'elide.php'): self
     {
         $root = realpath($root) ?: throw new InvalidArgumentException('Project directory does not exist.');
         $path = Filesystem::within($root, $file);

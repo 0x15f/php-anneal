@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Compiler\FrameworkClass;
-use Anneal\Configuration;
-use Anneal\Generated\ControllerDefinitions;
-use Anneal\Project;
-use Anneal\Runtime\DefinitionPlan;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Compiler\FrameworkClass;
+use Elide\Configuration;
+use Elide\Generated\ControllerDefinitions;
+use Elide\Project;
+use Elide\Runtime\DefinitionPlan;
+use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 use Illuminate\Http\Request;
 use Illuminate\Routing\Controller;
@@ -24,7 +24,7 @@ use RouteBenchmark\Plain;
 $measuring = ($argv[1] ?? '') === 'measure';
 $stock = $measuring ? ($argv[4] ?? '') === 'stock' : in_array('--stock-helpers', $argv, true);
 $di = $measuring ? ($argv[5] ?? '') === 'di' : in_array('--controllers', $argv, true);
-$root = $measuring ? $argv[2] : sys_get_temp_dir().'/anneal-route-benchmark-'.bin2hex(random_bytes(6));
+$root = $measuring ? $argv[2] : sys_get_temp_dir().'/elide-route-benchmark-'.bin2hex(random_bytes(6));
 if (! $measuring) {
     mkdir($root, 0700);
 }
@@ -45,7 +45,7 @@ try {
         foreach ($control['files'] as $file => $contents) {
             Filesystem::write($root.'/.control/'.$file, $contents);
         }
-        Filesystem::write($root.'/.control/autoload.php', '<?php define(\'Anneal\\\\Generated\\\\PROJECT_ROOT\', '.var_export($root, true).'); \\Anneal\\Runtime\\FrameworkOverlay::install('.var_export($control['map'], true).', __DIR__);');
+        Filesystem::write($root.'/.control/autoload.php', '<?php define(\'Elide\\\\Generated\\\\PROJECT_ROOT\', '.var_export($root, true).'); \\Elide\\Runtime\\FrameworkOverlay::install('.var_export($control['map'], true).', __DIR__);');
         $command = [PHP_BINARY];
         foreach (['opcache.enable_cli', 'opcache.jit', 'opcache.jit_buffer_size'] as $option) {
             $command = [...$command, '-d', $option.'='.ini_get($option)];
@@ -65,7 +65,7 @@ try {
         require $root.'/vendor/autoload.php';
         $mode = $argv[3];
         if ($mode === 'compiled') {
-            require $root.'/.anneal/autoload.php';
+            require $root.'/.elide/autoload.php';
         }
         if ($mode === 'overlay') {
             require $root.'/.control/autoload.php';
@@ -73,7 +73,7 @@ try {
         $container = new Container;
         $dependency = new Dependency;
         $container->instance(Dependency::class, $dependency);
-        $dispatcher = $mode === 'compiled' && $di ? new Anneal\Generated\ControllerDispatcher($container) : new ControllerDispatcher($container);
+        $dispatcher = $mode === 'compiled' && $di ? new Elide\Generated\ControllerDispatcher($container) : new ControllerDispatcher($container);
         $plain = new Plain;
         $classic = new Classic;
         $magic = new Magic;
@@ -94,7 +94,7 @@ try {
             }
         }
         if ($mode !== 'native') {
-            $directory = $mode === 'compiled' ? '.anneal' : '.control';
+            $directory = $mode === 'compiled' ? '.elide' : '.control';
             foreach ([Controller::class => 'Controller.php', ControllerDispatcher::class => 'ControllerDispatcher.php'] as $class => $file) {
                 if ((new ReflectionClass($class))->getFileName() !== $root.'/'.$directory.'/framework/'.$file) {
                     throw new RuntimeException('Owned route frame did not activate.');
@@ -102,7 +102,7 @@ try {
             }
         }
         if ($mode === 'compiled' && $di) {
-            $policy = (new ReflectionClass($dispatcher))->getStaticPropertyValue('__annealRoutePolicies');
+            $policy = (new ReflectionClass($dispatcher))->getStaticPropertyValue('__elideRoutePolicies');
             if (($policy[$dispatcher::class] ?? null) !== true) {
                 throw new RuntimeException('Compiled route dependency policy did not activate.');
             }

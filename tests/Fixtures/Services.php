@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Tests\Fixtures;
+namespace Elide\Tests\Fixtures;
 
 use Illuminate\Support\Facades\Facade;
 

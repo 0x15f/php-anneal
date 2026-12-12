@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Profiling;
+namespace Elide\Profiling;
 
 class Container extends \Illuminate\Container\Container
 {

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Anneal;
+namespace Elide;
 
 final readonly class Diagnostic implements \JsonSerializable
 {

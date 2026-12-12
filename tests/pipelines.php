@@ -4,13 +4,13 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Anneal\Compiler\Compiler;
-use Anneal\Compiler\FrameworkClass;
-use Anneal\Compiler\PipelineStrings;
-use Anneal\Configuration;
-use Anneal\Project;
-use Anneal\Source\Syntax;
-use Anneal\Support\Filesystem;
+use Elide\Compiler\Compiler;
+use Elide\Compiler\FrameworkClass;
+use Elide\Compiler\PipelineStrings;
+use Elide\Configuration;
+use Elide\Project;
+use Elide\Source\Syntax;
+use Elide\Support\Filesystem;
 use Illuminate\Pipeline\Pipeline;
 use PhpParser\Node;
 use PhpParser\Node\Scalar\String_;
@@ -35,7 +35,7 @@ function pipelineChild(string $script, string $mode, bool $ignore = false): arra
 }
 
 $stock = in_array('--stock-helpers', $argv, true);
-$root = sys_get_temp_dir().'/anneal-pipelines-'.bin2hex(random_bytes(6));
+$root = sys_get_temp_dir().'/elide-pipelines-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $root = realpath($root);
 try {
@@ -102,7 +102,7 @@ SOURCE);
 <?php
 require __DIR__.'/vendor/autoload.php';
 $compiled = $argv[1] !== 'native';
-if ($compiled) { require __DIR__.'/.anneal/autoload.php'; }
+if ($compiled) { require __DIR__.'/.elide/autoload.php'; }
 $container = new \Illuminate\Container\Container;
 $results = [];
 $run = function ($pipeline, $pipes, $method = 'handle') use (&$results) {
@@ -134,9 +134,9 @@ $container->bind(PipelineFixture\Stage::class, fn () => new PipelineFixture\Stag
 $run(new \Illuminate\Pipeline\Pipeline($container), [PipelineFixture\Stage::class]);
 for ($i = 0; $i < 512; $i++) { (new \Illuminate\Pipeline\Pipeline($container))->send(1)->through([PipelineFixture\Stage::class])->thenReturn(); }
 if ($compiled) {
-    if ((new ReflectionClass(\Illuminate\Pipeline\Pipeline::class))->getFileName() !== __DIR__.'/.anneal/framework/Pipeline.php') { throw new RuntimeException('Pipeline overlay did not load.'); }
-    if ((\Anneal\Generated\PipelinePlans::$accepted[PipelineFixture\Stage::class] ?? null) !== true || (\Anneal\Generated\PipelinePlans::$accepted[\Illuminate\Routing\Pipeline::class] ?? null) !== true) { throw new RuntimeException('Literal middleware dispatch did not activate.'); }
-    \Anneal\Runtime\Artifact::verify(__DIR__.'/.anneal');
+    if ((new ReflectionClass(\Illuminate\Pipeline\Pipeline::class))->getFileName() !== __DIR__.'/.elide/framework/Pipeline.php') { throw new RuntimeException('Pipeline overlay did not load.'); }
+    if ((\Elide\Generated\PipelinePlans::$accepted[PipelineFixture\Stage::class] ?? null) !== true || (\Elide\Generated\PipelinePlans::$accepted[\Illuminate\Routing\Pipeline::class] ?? null) !== true) { throw new RuntimeException('Literal middleware dispatch did not activate.'); }
+    \Elide\Runtime\Artifact::verify(__DIR__.'/.elide');
 }
 $pipeline = new \Illuminate\Pipeline\Pipeline($container);
 $weak = WeakReference::create($pipeline);
@@ -182,7 +182,7 @@ SOURCE);
 <?php
 require __DIR__.'/vendor/autoload.php';
 $compiled = $argv[1] === 'compiled';
-if ($compiled) { require __DIR__.'/.anneal/autoload.php'; }
+if ($compiled) { require __DIR__.'/.elide/autoload.php'; }
 $app = \Illuminate\Foundation\Application::configure(basePath: __DIR__)
     ->withRouting(using: function () { \Illuminate\Support\Facades\Route::middleware(PipelineFixture\HttpStage::class)->get('/example', fn () => 'pipeline-response'); })
     ->withMiddleware(function (\Illuminate\Foundation\Configuration\Middleware $middleware) { $middleware->append(PipelineFixture\HttpStage::class); })
@@ -194,10 +194,10 @@ $request = \Illuminate\Http\Request::create('/example');
 $response = $kernel->handle($request);
 $kernel->terminate($request, $response);
 if ($response->getStatusCode() !== 200 || $response->getContent() !== 'pipeline-response' || $response->headers->get('X-Stage') !== 'compiled') { throw new RuntimeException('HTTP middleware response failed.'); }
-if ($compiled && ((\Anneal\Generated\PipelinePlans::$accepted[PipelineFixture\HttpStage::class] ?? null) !== true || (\Anneal\Generated\PipelinePlans::$accepted[\Illuminate\Routing\Pipeline::class] ?? null) !== true)) { throw new RuntimeException('HTTP middleware did not use literal dispatch.'); }
+if ($compiled && ((\Elide\Generated\PipelinePlans::$accepted[PipelineFixture\HttpStage::class] ?? null) !== true || (\Elide\Generated\PipelinePlans::$accepted[\Illuminate\Routing\Pipeline::class] ?? null) !== true)) { throw new RuntimeException('HTTP middleware did not use literal dispatch.'); }
 $app->register(\Spatie\LaravelData\LaravelDataServiceProvider::class);
 if ((new PipelineFixture\Payload('combined'))->toArray() !== ['name' => 'combined']) { throw new RuntimeException('Combined SDK overlays failed.'); }
-if ($compiled && (new ReflectionClass(\Spatie\LaravelData\Resolvers\TransformedDataResolver::class))->getFileName() !== __DIR__.'/.anneal/framework/TransformedDataResolver.php') { throw new RuntimeException('Combined serializer overlay did not activate.'); }
+if ($compiled && (new ReflectionClass(\Spatie\LaravelData\Resolvers\TransformedDataResolver::class))->getFileName() !== __DIR__.'/.elide/framework/TransformedDataResolver.php') { throw new RuntimeException('Combined serializer overlay did not activate.'); }
 echo json_encode($GLOBALS['httpEvents'], JSON_THROW_ON_ERROR);
 SOURCE);
     [$nativeCode, $native, $nativeError] = pipelineChild($root.'/http.php', 'native');
@@ -214,24 +214,24 @@ $trait = 'Illuminate\\Support\\Traits\\Macroable';
 $interface = 'Illuminate\\Contracts\\Pipeline\\Pipeline';
 if ($mode === 'loaded') { class_exists($target); }
 if ($mode !== 'native') {
-    try { require __DIR__.'/.anneal/autoload.php'; }
+    try { require __DIR__.'/.elide/autoload.php'; }
     catch (RuntimeException $error) { if ($mode !== 'loaded' || $error->getMessage() !== 'Framework overlays must activate before their target classes are loaded.') { throw $error; } echo 'loaded'; exit; }
     if ($mode === 'loaded') { throw new RuntimeException('Loaded pipeline was accepted.'); }
 }
 spl_autoload_register(static function ($class) use (&$trace, $target, $trait, $interface, $mode) {
     if (! in_array($class, [$target, $trait, $interface, 'Illuminate\\Support\\Traits\\Conditionable'], true)) { return; }
     $trace[] = $class;
-    if ($class !== $target && $mode !== 'native' && ! in_array(__DIR__.'/.anneal/framework/Pipeline.php', get_included_files(), true)) { throw new RuntimeException('SDK dependencies autoloaded outside their declaration file.'); }
+    if ($class !== $target && $mode !== 'native' && ! in_array(__DIR__.'/.elide/framework/Pipeline.php', get_included_files(), true)) { throw new RuntimeException('SDK dependencies autoloaded outside their declaration file.'); }
     if ($mode === 'trait' && $class === $trait) { eval('namespace Illuminate\\Support\\Traits; trait Macroable {}'); }
     if ($mode === 'interface' && $class === $interface) { eval('namespace Illuminate\\Contracts\\Pipeline; interface Pipeline {}'); }
 }, true, true);
 class_exists($target);
 $file = (new ReflectionClass($target))->getFileName();
 if (in_array($mode, ['trait', 'interface'], true)) {
-    if ($file === __DIR__.'/.anneal/framework/Pipeline.php') { throw new RuntimeException('Substituted pipeline dependency did not select original SDK.'); }
+    if ($file === __DIR__.'/.elide/framework/Pipeline.php') { throw new RuntimeException('Substituted pipeline dependency did not select original SDK.'); }
     echo $mode;
 } else {
-    if ($mode === 'compiled' && $file !== __DIR__.'/.anneal/framework/Pipeline.php') { throw new RuntimeException('Stock pipeline dependency rejected.'); }
+    if ($mode === 'compiled' && $file !== __DIR__.'/.elide/framework/Pipeline.php') { throw new RuntimeException('Stock pipeline dependency rejected.'); }
     echo json_encode($trace, JSON_THROW_ON_ERROR);
 }
 SOURCE);
@@ -249,11 +249,11 @@ SOURCE);
     Filesystem::write($root.'/substitution.php', <<<'SOURCE'
 <?php
 require __DIR__.'/vendor/autoload.php';
-require __DIR__.'/.anneal/autoload.php';
+require __DIR__.'/.elide/autoload.php';
 spl_autoload_register(static function ($class) { if ($class === 'PipelineFixture\\Stage') { eval('namespace PipelineFixture; class Stage { public function __call($name, $arguments) { return "wrong"; } }'); } }, true, true);
 try { (new \Illuminate\Pipeline\Pipeline(new \Illuminate\Container\Container))->send(1)->through(['PipelineFixture\\Stage'])->thenReturn(); throw new RuntimeException('Substituted middleware used literal dispatch.'); }
 catch (Error $error) { if (! str_contains($error->getMessage(), 'not callable')) { throw $error; } }
-if ((\Anneal\Generated\PipelinePlans::$accepted['PipelineFixture\\Stage'] ?? null) !== false) { throw new RuntimeException('Alternative middleware definition was trusted.'); }
+if ((\Elide\Generated\PipelinePlans::$accepted['PipelineFixture\\Stage'] ?? null) !== false) { throw new RuntimeException('Alternative middleware definition was trusted.'); }
 echo 'substituted';
 SOURCE);
     [$code, $output, $error] = pipelineChild($root.'/substitution.php', 'compiled');
@@ -264,16 +264,16 @@ SOURCE);
 <?php
 require __DIR__.'/vendor/autoload.php';
 require __DIR__.'/sdk-'.$argv[1].'.php';
-$config = new \Anneal\Configuration(__DIR__, passes: ['pipelines']);
-\Anneal\Project::load($config, false);
+$config = new \Elide\Configuration(__DIR__, passes: ['pipelines']);
+\Elide\Project::load($config, false);
 if ($argv[1] === 'named') {
     $GLOBALS['events'] = [];
     $pipeline = new \Illuminate\Pipeline\Pipeline(new \Illuminate\Container\Container);
     if ($pipeline->send(1)->through([PipelineFixture\Stage::class])->thenReturn() !== 3) { throw new RuntimeException('Valid named SDK arguments changed native behavior.'); }
-    (new \Anneal\Compiler\Compiler)->run($config, false);
+    (new \Elide\Compiler\Compiler)->run($config, false);
     echo 'named'; exit;
 }
-try { (new \Anneal\Compiler\Compiler)->run($config, false); throw new RuntimeException('Unknown SDK named arguments were optimized.'); }
+try { (new \Elide\Compiler\Compiler)->run($config, false); throw new RuntimeException('Unknown SDK named arguments were optimized.'); }
 catch (LogicException $error) {
     $expected = $argv[1] === 'dispatch' ? 'Installed pipeline requires one recognized middleware invocation.' : 'Pipeline string specialization requires one native parser call.';
     if ($error->getMessage() !== $expected) { throw $error; }

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Anneal\Compiler;
+namespace Elide\Compiler;
 
 use PhpParser\Node\Stmt;
 use PhpParser\Node\Stmt\Class_;

@@ -27,6 +27,12 @@ final class PureConstructor
         foreach ($class->getConstructor()?->getParameters() ?? [] as $parameter) {
             $parameters[$parameter->getName()] = $parameter;
             if ($parameter->isPromoted()) {
+                $owner = $parameter->getDeclaringClass() ?? $class;
+                $original = $owner->getProperty($parameter->getName());
+                $property = $original->isPrivate() || ! $class->hasProperty($parameter->getName()) ? $original : $class->getProperty($parameter->getName());
+                if (self::restrictedWrite($property, $owner->getName())) {
+                    return 'A promoted property write requires its declaring scope.';
+                }
                 $stored[$parameter->getName()] = true;
                 $targets[$parameter->getName()] = true;
             }
@@ -80,6 +86,9 @@ final class PureConstructor
                 return 'A parameter or property is not stored exactly once in a declared property.';
             }
             $property = $class->getProperty($name);
+            if (self::restrictedWrite($property, $constructor->getDeclaringClass()->getName())) {
+                return 'Property $'.$name.' requires its declaring scope for initialization.';
+            }
             if ($property->isStatic()) {
                 return 'The constructor assigns an instance parameter to static property $'.$name.'.';
             }
@@ -94,6 +103,12 @@ final class PureConstructor
         }
 
         return count($stored) === count($parameters) ? null : 'Not every constructor parameter is stored in a property.';
+    }
+
+    private static function restrictedWrite(\ReflectionProperty $property, string $scope): bool
+    {
+        return $property->getDeclaringClass()->getName() !== $scope
+            && ($property->isReadOnly() || (method_exists($property, 'isPrivateSet') && $property->isPrivateSet()));
     }
 
     /** Omit literal primitive defaults; the engine initializes them at each call. */

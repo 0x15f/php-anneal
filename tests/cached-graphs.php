@@ -34,10 +34,21 @@ class CachedTwig
 {
     public function __construct(public CachedLeaf $leaf) {}
 }
-class CachedMixedRoot
+class CachedOptionsBase
+{
+    protected array $baseOptions = ['base' => true];
+
+    public function baseOptions(): array
+    {
+        return $this->baseOptions;
+    }
+}
+class CachedMixedRoot extends CachedOptionsBase
 {
     public function __construct(public CachedPort $port, public CachedTwig $twig, public bool $enabled = true, public array $options = ['nested' => [1, false, null]], public ?string $label = null, public $mode = 'synthetic-unreported-option') {}
 }
+
+class CachedInheritedRoot extends CachedMixedRoot {}
 
 $root = sys_get_temp_dir().'/anneal-cached-graphs-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
@@ -48,7 +59,7 @@ try {
     $c->bind(CachedPort::class, static function () use ($secret) {
         throw new RuntimeException($secret);
     });
-    $configuration = new Configuration($root, classes: [CachedRoot::class, CachedMixedRoot::class], passes: ['container', 'graphs'], intrinsics: ['framework.stock-helpers', 'graphs.stages', 'graphs.pure', 'graphs.instances']);
+    $configuration = new Configuration($root, classes: [CachedRoot::class, CachedMixedRoot::class, CachedInheritedRoot::class], passes: ['container', 'graphs'], intrinsics: ['framework.stock-helpers', 'graphs.stages', 'graphs.pure', 'graphs.instances']);
     $manifest = (new Compiler)->run($configuration, application: $c);
     if (isset($GLOBALS['serviceConstructions']) || str_contains(json_encode($manifest, JSON_THROW_ON_ERROR), $secret) || str_contains(json_encode($manifest, JSON_THROW_ON_ERROR), 'synthetic-unreported-option')) {
         throw new RuntimeException('Planning executed services or captured factory data.');
@@ -159,71 +170,76 @@ try {
     if ($errors[0] !== $errors[1]) {
         throw new RuntimeException('Incompatible cache error or stack cleanup differs from native: '.json_encode($errors));
     }
-    foreach (['warm', 'cold', 'callback', 'replacement', 'all-cached', 'primitive-context'] as $scenario) {
-        $states = [];
-        foreach ([Container::class, Anneal\Generated\Container::class] as $type) {
-            $c = new $type;
-            $port = new CachedOpaque;
-            $c->instance(CachedPort::class, $port);
-            if (! in_array($scenario, ['cold', 'all-cached'], true)) {
-                $c->make(CachedTwig::class);
-            }
-            if ($scenario === 'all-cached') {
-                $c->instance(CachedTwig::class, new CachedTwig(new CachedLeaf));
-            }
-            $calls = 0;
-            if ($scenario === 'callback') {
-                $c->afterResolving(CachedTwig::class, function () use (&$calls) {
-                    $calls++;
-                });
-            }
-            if ($scenario === 'primitive-context') {
-                $c->when(CachedMixedRoot::class)->needs('$enabled')->give(false);
-            }
-            if ($scenario === 'replacement') {
+    foreach ([CachedMixedRoot::class, CachedInheritedRoot::class] as $mixedRoot) {
+        foreach (['warm', 'cold', 'callback', 'replacement', 'all-cached', 'primitive-context'] as $scenario) {
+            $states = [];
+            foreach ([Container::class, Anneal\Generated\Container::class] as $type) {
+                $c = new $type;
                 $port = new CachedOpaque;
                 $c->instance(CachedPort::class, $port);
-            }
-            $with = [[], []];
-            end($with);
-            (new ReflectionProperty(Container::class, 'with'))->setValue($c, $with);
-            $name = '__annealMixed_'.substr(hash('sha256', CachedMixedRoot::class), 0, 20);
-            if ($type !== Container::class) {
-                $before = [];
-                foreach (['resolved', 'with', 'buildStack'] as $property) {
-                    $before[$property] = (new ReflectionProperty(Container::class, $property))->getValue($c);
+                if (! in_array($scenario, ['cold', 'all-cached'], true)) {
+                    $c->make(CachedTwig::class);
                 }
-                $probe = (new ReflectionMethod($c, $name))->invoke($c);
-                $eligible = $probe instanceof CachedMixedRoot;
-                if ($eligible !== in_array($scenario, ['warm', 'replacement', 'all-cached'], true)) {
-                    throw new RuntimeException('Unexpected mixed eligibility: '.$scenario);
+                if ($scenario === 'all-cached') {
+                    $c->instance(CachedTwig::class, new CachedTwig(new CachedLeaf));
                 }
-                if (! $eligible) {
-                    foreach ($before as $property => $value) {
-                        if ((new ReflectionProperty(Container::class, $property))->getValue($c) !== $value) {
-                            throw new RuntimeException('Mixed guard mutated state before falling back.');
+                $calls = 0;
+                if ($scenario === 'callback') {
+                    $c->afterResolving(CachedTwig::class, function () use (&$calls) {
+                        $calls++;
+                    });
+                }
+                if ($scenario === 'primitive-context') {
+                    $c->when($mixedRoot)->needs('$enabled')->give(false);
+                }
+                if ($scenario === 'replacement') {
+                    $port = new CachedOpaque;
+                    $c->instance(CachedPort::class, $port);
+                }
+                $with = [[], []];
+                end($with);
+                (new ReflectionProperty(Container::class, 'with'))->setValue($c, $with);
+                $name = '__annealMixed_'.substr(hash('sha256', $mixedRoot), 0, 20);
+                if ($type !== Container::class) {
+                    $before = [];
+                    foreach (['resolved', 'with', 'buildStack'] as $property) {
+                        $before[$property] = (new ReflectionProperty(Container::class, $property))->getValue($c);
+                    }
+                    $probe = (new ReflectionMethod($c, $name))->invoke($c);
+                    $eligible = $probe instanceof CachedMixedRoot;
+                    if ($eligible !== in_array($scenario, ['warm', 'replacement', 'all-cached'], true)) {
+                        throw new RuntimeException('Unexpected mixed eligibility: '.$scenario);
+                    }
+                    if (! $eligible) {
+                        foreach ($before as $property => $value) {
+                            if ((new ReflectionProperty(Container::class, $property))->getValue($c) !== $value) {
+                                throw new RuntimeException('Mixed guard mutated state before falling back.');
+                            }
                         }
                     }
                 }
+                $first = $c->make($mixedRoot);
+                $second = $c->make($mixedRoot);
+                if ($first->baseOptions() !== ['base' => true]) {
+                    throw new RuntimeException('Inherited property defaults changed.');
+                }
+                if ($first->enabled !== ($scenario !== 'primitive-context') || $first->options !== ['nested' => [1, false, null]] || $first->label !== null || $first->mode !== 'synthetic-unreported-option') {
+                    throw new RuntimeException('Omitted constructor defaults changed values.');
+                }
+                $first->options['nested'][] = 'local';
+                if ($second->options !== ['nested' => [1, false, null]]) {
+                    throw new RuntimeException('Omitted array defaults lost copy-on-write isolation.');
+                }
+                $state = [];
+                foreach (['resolved', 'with', 'buildStack'] as $property) {
+                    $value = (new ReflectionProperty(Container::class, $property))->getValue($c);
+                    $state[$property] = [$value, key($value)];
+                }
+                $states[] = [$first->port === $port, $first->twig !== $second->twig, $first->twig->leaf !== $second->twig->leaf, $calls, $state];
             }
-            $first = $c->make(CachedMixedRoot::class);
-            $second = $c->make(CachedMixedRoot::class);
-            if ($first->enabled !== ($scenario !== 'primitive-context') || $first->options !== ['nested' => [1, false, null]] || $first->label !== null || $first->mode !== 'synthetic-unreported-option') {
-                throw new RuntimeException('Omitted constructor defaults changed values.');
+            if ($states[0] !== $states[1]) {
+                throw new RuntimeException('Mixed construction differs from native: '.$scenario.' '.json_encode($states));
             }
-            $first->options['nested'][] = 'local';
-            if ($second->options !== ['nested' => [1, false, null]]) {
-                throw new RuntimeException('Omitted array defaults lost copy-on-write isolation.');
-            }
-            $state = [];
-            foreach (['resolved', 'with', 'buildStack'] as $property) {
-                $value = (new ReflectionProperty(Container::class, $property))->getValue($c);
-                $state[$property] = [$value, key($value)];
-            }
-            $states[] = [$first->port === $port, $first->twig !== $second->twig, $first->twig->leaf !== $second->twig->leaf, $calls, $state];
-        }
-        if ($states[0] !== $states[1]) {
-            throw new RuntimeException('Mixed construction differs from native: '.$scenario.' '.json_encode($states));
         }
     }
     foreach ([new class extends Container
@@ -241,7 +257,7 @@ try {
     }] as $custom) {
         $custom->instance(CachedPort::class, new CachedOpaque);
         $custom->make(CachedTwig::class);
-        if ($custom->make(CachedMixedRoot::class)->enabled !== false) {
+        if ($custom->make(CachedInheritedRoot::class)->enabled !== false) {
             throw new RuntimeException('Omitted default bypassed a custom primitive resolver.');
         }
     }

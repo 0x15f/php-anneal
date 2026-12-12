@@ -110,8 +110,15 @@ final class PureGraphCompiler
 
     private function constructor(ReflectionClass $class): void
     {
+        for ($ancestor = $class; $ancestor !== false; $ancestor = $ancestor->getParentClass()) {
+            $this->declaration($ancestor);
+        }
+    }
+
+    private function declaration(ReflectionClass $class): void
+    {
         $boundaries = [
-            'Inherited construction is not flattened.' => $class->getParentClass() !== false,
+            'Internal ancestors retain native construction.' => $class->isInternal(),
             'Trait construction is not flattened.' => $class->getTraits() !== [],
             'Class attributes retain live handling.' => $class->getAttributes() !== [],
             'A destructor can observe construction lifetime.' => $class->hasMethod('__destruct'),

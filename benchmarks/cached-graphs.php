@@ -35,13 +35,16 @@ class CachedBenchmarkOptionsRoot
     public function __construct(public CachedBenchmarkPort $first, public CachedBenchmarkTwig $second, public bool $enabled = true, public array $options = ['mode' => 'local']) {}
 }
 
+class CachedBenchmarkInheritedRoot extends CachedBenchmarkOptionsRoot {}
+
 $root = sys_get_temp_dir().'/anneal-cached-benchmark-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
     mkdir($root.'/app');
-    $defaults = in_array('--defaults', $argv, true);
+    $inherited = in_array('--inherited', $argv, true);
+    $defaults = $inherited || in_array('--defaults', $argv, true);
     $mixed = $defaults || in_array('--mixed', $argv, true);
-    $target = $defaults ? CachedBenchmarkOptionsRoot::class : ($mixed ? CachedBenchmarkMixedRoot::class : CachedBenchmarkRoot::class);
+    $target = $inherited ? CachedBenchmarkInheritedRoot::class : ($defaults ? CachedBenchmarkOptionsRoot::class : ($mixed ? CachedBenchmarkMixedRoot::class : CachedBenchmarkRoot::class));
     $instances = ! in_array('--baseline', $argv, true);
     $configuration = new Configuration($root, classes: [$target], passes: ['container', 'graphs'], intrinsics: ['framework.stock-helpers', 'graphs.stages', 'graphs.pure', ...($instances ? ['graphs.instances'] : [])]);
     (new Compiler)->run($configuration, application: new Container);
@@ -82,7 +85,7 @@ try {
         sort($values);
         $medians[$mode] = ($values[3] + $values[4]) / 2;
     }
-    echo json_encode(['defaults' => $defaults, 'mixed' => $mixed, 'instances' => $instances, 'php' => PHP_VERSION, 'laravel' => Application::VERSION, 'opcache' => ini_get('opcache.enable_cli'), 'jit' => ini_get('opcache.jit'), 'iterations' => $iterations, 'ns_per_root' => $medians, 'samples' => $samples], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT)."\n";
+    echo json_encode(['inherited' => $inherited, 'defaults' => $defaults, 'mixed' => $mixed, 'instances' => $instances, 'php' => PHP_VERSION, 'laravel' => Application::VERSION, 'opcache' => ini_get('opcache.enable_cli'), 'jit' => ini_get('opcache.jit'), 'iterations' => $iterations, 'ns_per_root' => $medians, 'samples' => $samples], JSON_THROW_ON_ERROR | JSON_PRETTY_PRINT)."\n";
 } finally {
     Filesystem::remove($root);
 }

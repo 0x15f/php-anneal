@@ -1,3 +1,12 @@
+<p align="center">
+  <a href="https://github.com/0x15f/elide">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="site/public/brand/logo-dark.svg">
+      <img src="site/public/brand/logo.svg" alt="Elide" height="64">
+    </picture>
+  </a>
+</p>
+
 # Elide
 
 **Ahead-of-time transpilation for Laravel applications.**
@@ -13,7 +22,7 @@ Elide inspects a Laravel application and generates PHP for supported dependency 
 
 **This is an experimental development preview.** Supported transformations have explicit eligibility checks and native fallbacks; arbitrary dynamic PHP and every Laravel extension are not covered. Read the generated diagnostics and test your application before deployment.
 
-[Getting started](docs/getting-started.md) · [Documentation](docs/README.md) · [Technical reference](docs/reference.md) · [Coverage](docs/coverage.md)
+**[Docs site](https://0x15f.github.io/elide/)** · [Getting started](docs/getting-started.md) · [Documentation](docs/README.md) · [Technical reference](docs/reference.md) · [Coverage](docs/coverage.md)
 
 ## Install the development version
 

@@ -1,5 +1,6 @@
 /tests export-ignore
 /benchmarks export-ignore
+/site export-ignore
 /.github export-ignore
 /composer.lock export-ignore
 /.gitignore export-ignore

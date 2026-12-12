@@ -1,0 +1,144 @@
+
+<main id="main">
+  <section class="hero">
+    <div class="hero-copy">
+      <p class="pill"><span class="dot"></span>Experimental development preview · unreleased</p>
+      <h1>Ahead-of-time transpilation for&nbsp;Laravel.</h1>
+      <p class="lede">Elide inspects a Laravel application and generates PHP for supported dependency injection, dispatch, validation and framework paths. The result runs on plain PHP and OPcache. Your application and vendor source stay untouched.</p>
+      <div class="actions">
+        <a class="btn primary" href="{{link:docs/getting-started}}">Get started</a>
+        <a class="btn" href="{{REPO}}">View on GitHub</a>
+      </div>
+      <p class="req">PHP ^8.3 · Laravel 12 or 13 · MIT</p>
+    </div>
+    <div class="hero-art">
+      <img class="mascot" src="brand/ellie.svg" alt="Ellie, the Elide mascot, peeking over the terminal" width="200" height="230">
+    <div class="hero-term" aria-label="Example Elide session">
+      <div class="term-bar"><i></i><i></i><i></i><span>app/</span></div>
+<pre class="term"><code><span class="p">$</span> vendor/bin/elide init
+<span class="c">created elide.php</span>
+<span class="p">$</span> vendor/bin/elide analyze --boot
+<span class="p">$</span> vendor/bin/elide compile --boot
+<span class="c">wrote .elide/</span>
+<span class="p">$</span> vendor/bin/elide verify
+<span class="p">$</span> vendor/bin/elide explain --json
+<span class="k">compiled</span> · <span class="k">retained</span> · <span class="k">fallback</span> · <span class="k">unresolved</span></code></pre>
+    </div>
+    </div>
+  </section>
+
+  <section class="band">
+    <div class="section-head">
+      <p class="eyebrow">How it works</p>
+      <h2>Decide at build time what never changes at runtime.</h2>
+    </div>
+    <ol class="steps">
+      <li>
+        <span class="n">01</span>
+        <h3>Analyze</h3>
+        <p>Elide reads your sources and, with <code>--boot</code>, your service providers. Reports separate compiled behavior, retained declarations, deliberate fallbacks and unresolved dynamic candidates.</p>
+      </li>
+      <li>
+        <span class="n">02</span>
+        <h3>Compile</h3>
+        <p>Selected passes generate PHP into a separate build directory. Plans hold supported code and declaration metadata, never captured services or request data.</p>
+      </li>
+      <li>
+        <span class="n">03</span>
+        <h3>Activate</h3>
+        <p>One helper in <code>bootstrap/app.php</code> picks the generated application. The loader checks source, dependency, Composer and artifact fingerprints and rejects stale builds.</p>
+      </li>
+    </ol>
+  </section>
+
+  <section class="band">
+    <div class="section-head">
+      <p class="eyebrow">Compiler passes</p>
+      <h2>Selective by design.</h2>
+      <p>The default configuration enables <code>container</code> and <code>facades</code>. Everything else is opt-in, with eligibility checks and a native fallback.</p>
+    </div>
+    <div class="passes">
+      <a class="pass" href="{{link:docs/reference}}#compiler-passes">
+        <h3>Dependency injection</h3>
+        <p class="tags"><code>container</code><code>methods</code><code>controllers</code></p>
+        <p>Supported constructor and callable wiring with live resolution policies.</p>
+      </a>
+      <a class="pass" href="{{link:docs/reference}}#dependency-graphs">
+        <h3>Dependency graphs</h3>
+        <p class="tags"><code>graphs</code><code>resolution</code></p>
+        <p>Experimental factories and proved native resolution stages.</p>
+      </a>
+      <a class="pass" href="{{link:docs/reference}}#compiler-passes">
+        <h3>Framework dispatch</h3>
+        <p class="tags"><code>facades</code><code>managers</code><code>routes</code><code>pipelines</code><code>events</code><code>jobs</code></p>
+        <p>Supported installed SDK protocols with runtime guards.</p>
+      </a>
+      <a class="pass" href="{{link:docs/reference}}#validation">
+        <h3>Validation</h3>
+        <p class="tags"><code>validators</code></p>
+        <p>Literal builtin dispatch, eligible success paths and plain-rule setup.</p>
+      </a>
+      <a class="pass" href="{{link:docs/reference}}#nested-data-serialization">
+        <h3>Models and data</h3>
+        <p class="tags"><code>eloquent</code><code>models</code><code>serializers</code></p>
+        <p>Selected forwarding, casts and accessors, and explicit Data contracts.</p>
+      </a>
+      <a class="pass" href="{{link:docs/reference}}#literal-configuration-paths">
+        <h3>Other opt-ins</h3>
+        <p class="tags"><code>config</code><code>helpers</code><code>macros</code><code>raw</code></p>
+        <p>Literal paths and calls, plus documented specialization contracts.</p>
+      </a>
+    </div>
+  </section>
+
+  <section class="band split">
+    <div class="section-head">
+      <p class="eyebrow">Guardrails</p>
+      <h2>Conservative where it counts.</h2>
+    </div>
+    <ul class="guards">
+      <li><strong>Runtime stays runtime.</strong> Live bindings, callbacks, configuration, request values and service lifetimes are left to Laravel.</li>
+      <li><strong>Native fallbacks.</strong> Unsupported paths keep native behavior. <code>--strict</code> refuses a build while any fallback or unresolved candidate remains.</li>
+      <li><strong>Source untouched.</strong> Generated code lives in <code>.elide/</code>. Existing output is never overwritten silently.</li>
+      <li><strong>Nothing leaves the machine.</strong> No telemetry, source, configuration or traces are sent anywhere. Keep build artifacts private.</li>
+    </ul>
+  </section>
+
+  <section class="band">
+    <div class="section-head">
+      <p class="eyebrow">Performance</p>
+      <h2>Measured, with limits.</h2>
+      <p>A retained, fixed 20-pair confirmation on PHP 8.4.7, Laravel 13.46, OPcache and tracing JIT, against a public synthetic application.</p>
+    </div>
+    <div class="stats">
+      <div class="stat pass-stat">
+        <p class="label">In-process HTTP kernel</p>
+        <p class="num">+57.5%</p>
+        <p class="sub">paired throughput gain · one-sided 95% lower bound <strong>+39.7%</strong></p>
+        <p class="verdict ok">30% criterion passed for that workload</p>
+      </div>
+      <div class="stat fail-stat">
+        <p class="label">Loopback socket HTTP</p>
+        <p class="num">+8.2%</p>
+        <p class="sub">paired throughput gain · one-sided 95% lower bound <strong>−15.7%</strong></p>
+        <p class="verdict no">30% criterion failed</p>
+      </div>
+    </div>
+    <p class="fine">A 30% real socket HTTP throughput gain remains unproven. These are historical results for the exact source revision linked in the report, not a guarantee for the current branch or your application. Failed runs are published next to successful ones. <a href="{{link:docs/experiments/http-throughput}}">Read the methodology and raw samples →</a></p>
+  </section>
+
+  <section class="band split install">
+    <div class="section-head">
+      <p class="eyebrow">Install</p>
+      <h2>Try the development version.</h2>
+      <p>There is no tagged release yet. Install from the public VCS repository, keep Elide in production dependencies, and commit your Composer lock file.</p>
+      <a class="btn primary" href="{{link:docs/getting-started}}">Read the getting started guide</a>
+    </div>
+    <div class="snips">
+      <p class="snip-label">Terminal</p>
+      <div class="code" data-lang="sh"><button class="copy" type="button" aria-label="Copy code">Copy</button>{{INSTALL}}</div>
+      <p class="snip-label">bootstrap/app.php</p>
+      <div class="code" data-lang="php"><button class="copy" type="button" aria-label="Copy code">Copy</button>{{BOOTSTRAP}}</div>
+    </div>
+  </section>
+</main>

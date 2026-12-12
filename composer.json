@@ -5,7 +5,7 @@
     "license": "MIT",
     "authors": [{"name": "Jake Casto", "homepage": "https://github.com/0x15f"}],
     "keywords": ["laravel", "compiler", "aot", "dependency-injection", "performance"],
-    "homepage": "https://github.com/0x15f/elide",
+    "homepage": "https://0x15f.github.io/elide/",
     "require": {
         "php": "^8.3",
         "nikic/php-parser": "^5.6"
@@ -35,8 +35,9 @@
     },
     "config": {"sort-packages": true, "allow-plugins": {}},
     "support": {
+        "docs": "https://0x15f.github.io/elide/docs/",
         "issues": "https://github.com/0x15f/elide/issues",
         "source": "https://github.com/0x15f/elide"
     },
-    "archive": {"exclude": ["/vendor", "/tests", "/benchmarks", "/.github", "/composer.lock", "/build", "/.elide*", "/.cache"]}
+    "archive": {"exclude": ["/vendor", "/tests", "/benchmarks", "/site", "/.github", "/composer.lock", "/build", "/.elide*", "/.cache"]}
 }

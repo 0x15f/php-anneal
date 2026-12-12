@@ -1,3 +1,27 @@
+# Current alpha HTTP evidence audit
+
+The new alpha artifacts were copied byte-for-byte from the completed formal runs into [kernel JSON](results/elide-alpha-kernel-php84-laravel13.json) and [socket JSON](results/elide-alpha-socket-php84-laravel13.json). This audit performed no load or reruns and did not change any historical artifact.
+
+| Current run | Samples / pairs | Requests per sample | Recomputed geometric mean | Recomputed lower bound | Decision |
+| --- | --- | --- | --- | --- | --- |
+| Alpha kernel | 40 / 20 | 18,000 | 1.5019368510918372 | 1.4903594875355215 | Pass |
+| Alpha socket | 40 / 20 | 20,000 | 1.4454029827150088 | 1.427715336967349 | Pass |
+
+Kernel geometric mean differs from the stored value by floating-point rounding only. The formulas retain the planned paired sample standard deviation and kernel 1.7291328 / socket 1.96 multipliers. Both lower bounds exceed 1.30; neither geometric mean reaches 1.60. The 60% stretch target is unmet.
+
+All counts and stored paired ratios match raw values. Kernel pair order and chronological sample order alternate AB/BA. Socket execution_order contains 40 records, matching raw row pair/mode/order/start/end metadata, alternating AB/BA with monotonically non-overlapping worker timestamps. Socket records span 2026-12-12T05:05:46.133013Z through 2026-12-12T05:09:24.296572Z. Kernel start/completion were observed at 05:01:15/05:04:53 UTC; the artifact does not contain an exact kernel end timestamp.
+
+Each run reports PHP 8.4.7, Laravel v13.46.0, OPcache and JIT enabled, CLI OPcache 1, file-update protection 0, tracing JIT, and buffer 64M consistently across all samples. Every stock sample reports validation_success_ready and validation_results_ready true; both are null for native. Stock cached_graph_ready and pure_graph_ready remain null. Socket internal_warmup_requests is 1,024 in every sample, with 256 network warmup requests in options. There are 720,000 measured kernel cycles and 800,000 measured socket responses; every socket pair exceeds 1.30. Common response hashes are given in the [report](http-throughput.md). Kernel hashes are exact streams; socket hashes are canonical after the harness's response and sequence checks.
+
+Report throughput, latency, startup, and memory medians were derived independently from the raw samples. Socket startup/memory telemetry is absent. Source provenance identifies candidate `8a4f158d7c12e8c73f0b9443550bfacf09bd8c4b`, compiler 0.1.0-alpha.1 / FORMAT 78, and execution HEAD `658b670`; compiler and harness source are identical between those commits. The separate [fixed plan](elide-confirmation-plan.md) records the pre-measurement lock. Source revision and host details are provenance supplied separately from the JSON, rather than new runtime measurements.
+
+File SHA-256 checksums:
+
+- Kernel: `f148d1143133a58d2f6a78c8518e4c04dbbe83a04579032f8ac146fd0ca55e1a`
+- Socket: `cee12a2355741863162b2d000bd5d4d6750f0bcbc74d976ff9ba7d56e6f85877`
+
+The 30% real HTTP criterion is now met for this public synthetic loopback workload through the custom single persistent worker. This supplies no FPM/Octane, database-heavy, universal application, or model-derived performance guarantee. Historical socket failure remains valid for its own source/harness/counts and is preserved below.
+
 # Historical HTTP evidence audit
 
 This audit recomputes the three retained HTTP confirmations from raw per-process throughput values. It runs no benchmark, changes no raw artifact, and supplies no performance evidence for the current compiler source. The artifacts describe historical synthetic workloads; they do not establish a general application speedup.
@@ -28,7 +52,9 @@ Reproduce the ratio calculation from the repository root with Python's standard 
 import json, math, statistics
 from pathlib import Path
 
-for path in sorted(Path("docs/experiments/results").glob("http-*.json")):
+paths = Path("docs/experiments/results")
+for path in sorted([*paths.glob("http-*.json"),
+                    *paths.glob("elide-alpha-*.json")]):
     data = json.loads(path.read_text())
     socket = "raw" in data
     rows = data["raw"] if socket else {

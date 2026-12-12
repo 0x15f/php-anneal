@@ -250,7 +250,7 @@ function searchDialog(route) {
 
 function foot(route) {
   return `<footer class="foot">
-  <div>${MARK}<span>Elide is experimental and unreleased. MIT license, © Jake Casto.</span></div>
+  <div>${MARK}<span>Elide is an experimental alpha preview. MIT license, © Jake Casto.</span></div>
   <nav><a href="${REPO}">GitHub</a><a href="${rel(route, 'docs/security')}">Security</a><a href="${REPO}/blob/main/LICENSE">License</a></nav>
 </footer>
 ${searchDialog(route)}
@@ -349,7 +349,7 @@ async function build() {
       route: '',
       title: 'Elide · Ahead-of-time transpilation for Laravel',
       description:
-        'Elide inspects a Laravel application and generates PHP for supported dependency injection, dispatch, validation and framework paths. Experimental and unreleased.',
+        'Elide inspects a Laravel application and generates PHP for supported dependency injection, dispatch, validation and framework paths. Experimental alpha preview.',
     }) +
     '\n<body class="home">\n' +
     topbar('', '') +

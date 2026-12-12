@@ -122,22 +122,22 @@ See the [pass reference](docs/reference.md#compiler-passes), [coverage and roadm
 
 ## Performance: measured, with limits
 
-The retained fixed 20-pair confirmation used PHP 8.4.7, Laravel 13.46, OPcache and tracing JIT on a public synthetic application:
+The alpha confirmation used PHP 8.4.7, Laravel 13.46, OPcache and tracing JIT on a public synthetic application. Each measurement completed its fixed 20 paired trials:
 
 | Measurement | Paired throughput gain | One-sided 95% lower bound | 30% criterion |
 | --- | --- | --- | --- |
-| In-process HTTP kernel | **+57.5%** | **+39.7%** | Passed for that workload |
-| Loopback socket HTTP | +8.2% | −15.7% | Failed |
+| In-process HTTP kernel | **+50.2%** | **+49.0%** | Passed for that workload |
+| Loopback socket HTTP | **+44.5%** | **+42.8%** | Passed for that workload |
 
-**A 30% real socket HTTP throughput gain remains unproven.** The 60% stretch target is also unproven. Kernel cycles exclude network I/O; the socket harness uses a custom persistent worker, not FPM or Octane. Startup time and memory increased in the retained kernel run.
+**The alpha confirmation passed the 30% real socket HTTP throughput criterion**, with all 800,000 measured socket responses correct. The socket harness uses a custom single persistent PHP worker; these results do not establish FPM, Octane or universal application speedups. Kernel cycles exclude network I/O.
 
-These are historical results for the exact source revision linked in the report, not a guarantee for the current development branch or another application. Subsequent safety changes and the Elide rename require fresh confirmation. Failed runs remain available alongside successful ones.
+Results apply to the exact source and configuration recorded in the [full report](docs/experiments/http-throughput.md). Earlier confirmations, including the failed socket run, remain historical evidence for their original source revisions.
 
-Read the [full methodology and results](docs/experiments/http-throughput.md), [kernel raw samples](docs/experiments/results/http-kernel-final-confirmation-php84-laravel13.json), and [socket raw samples](docs/experiments/results/http-socket-final-confirmation-php84-laravel13.json). The [socket harness guide](benchmarks/http.md) describes its lifecycle. Measure your own workload before choosing passes or deployment contracts.
+Read the [methodology and results](docs/experiments/http-throughput.md), [alpha kernel raw samples](docs/experiments/results/elide-alpha-kernel-php84-laravel13.json), and [alpha socket raw samples](docs/experiments/results/elide-alpha-socket-php84-laravel13.json). The [socket harness guide](benchmarks/http.md) describes its lifecycle. Measure your own workload before choosing passes or deployment contracts.
 
 ## Project status and documentation
 
-Elide is **experimental**. Tagged previews and assets are listed on [Releases](https://github.com/0x15f/elide/releases). The public source, synthetic fixtures, diagnostics and retained benchmark evidence are available now. Full PHP/Laravel behavior coverage, universal speedups and production-web-server performance have not been established.
+Elide is **experimental**. Check [Releases](https://github.com/0x15f/elide/releases) for published tagged previews and assets. The public source, synthetic fixtures, diagnostics and retained benchmark evidence are available now. Full PHP/Laravel behavior coverage, universal speedups and production-web-server performance have not been established.
 
 - [Getting started](docs/getting-started.md): installation, configuration, activation and rebuilds.
 - [Documentation index](docs/README.md): guides, internals and experiment notes.

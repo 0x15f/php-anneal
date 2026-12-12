@@ -2,7 +2,7 @@
 <main id="main">
   <section class="hero">
     <div class="hero-copy">
-      <p class="pill"><span class="dot"></span>Experimental development preview · unreleased</p>
+      <p class="pill"><span class="dot"></span>Experimental alpha preview</p>
       <h1>Ahead-of-time transpilation for&nbsp;Laravel.</h1>
       <p class="lede">Elide inspects a Laravel application and generates PHP for supported dependency injection, dispatch, validation and framework paths. The result runs on plain PHP and OPcache. Your application and vendor source stay untouched.</p>
       <div class="actions">
@@ -108,30 +108,30 @@
     <div class="section-head">
       <p class="eyebrow">Performance</p>
       <h2>Measured, with limits.</h2>
-      <p>A retained, fixed 20-pair confirmation on PHP 8.4.7, Laravel 13.46, OPcache and tracing JIT, against a public synthetic application.</p>
+      <p>Alpha confirmations, each with fixed 20 paired trials, on PHP 8.4.7, Laravel 13.46, OPcache and tracing JIT, against a public synthetic application.</p>
     </div>
     <div class="stats">
       <div class="stat pass-stat">
         <p class="label">In-process HTTP kernel</p>
-        <p class="num">+57.5%</p>
-        <p class="sub">paired throughput gain · one-sided 95% lower bound <strong>+39.7%</strong></p>
+        <p class="num">+50.2%</p>
+        <p class="sub">paired throughput gain · one-sided 95% lower bound <strong>+49.0%</strong></p>
         <p class="verdict ok">30% criterion passed for that workload</p>
       </div>
-      <div class="stat fail-stat">
+      <div class="stat pass-stat">
         <p class="label">Loopback socket HTTP</p>
-        <p class="num">+8.2%</p>
-        <p class="sub">paired throughput gain · one-sided 95% lower bound <strong>−15.7%</strong></p>
-        <p class="verdict no">30% criterion failed</p>
+        <p class="num">+44.5%</p>
+        <p class="sub">paired throughput gain · one-sided 95% lower bound <strong>+42.8%</strong></p>
+        <p class="verdict ok">30% criterion passed for that workload</p>
       </div>
     </div>
-    <p class="fine">A 30% real socket HTTP throughput gain remains unproven. These are historical results for the exact source revision linked in the report, not a guarantee for the current branch or your application. Failed runs are published next to successful ones. <a href="{{link:docs/experiments/http-throughput}}">Read the methodology and raw samples →</a></p>
+    <p class="fine">The alpha socket confirmation passed the 30% criterion with all 800,000 measured responses correct. It uses a custom single persistent PHP worker, not FPM or Octane; kernel cycles exclude network I/O. Results apply to the recorded source and configuration, with no universal application speedup guaranteed. Earlier failed runs remain available as historical evidence. <a href="{{link:docs/experiments/http-throughput}}">Read the methodology and raw samples →</a></p>
   </section>
 
   <section class="band split install">
     <div class="section-head">
       <p class="eyebrow">Install</p>
       <h2>Try the development version.</h2>
-      <p>There is no tagged release yet. Install from the public VCS repository, keep Elide in production dependencies, and commit your Composer lock file.</p>
+      <p>Install the development branch from the public VCS repository, keep Elide in production dependencies, and commit your Composer lock file. Check <a href="{{REPO}}/releases">Releases</a> for published tagged previews.</p>
       <a class="btn primary" href="{{link:docs/getting-started}}">Read the getting started guide</a>
     </div>
     <div class="snips">

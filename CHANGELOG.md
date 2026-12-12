@@ -4,6 +4,10 @@ Changes are recorded here before they are tagged. Elide is experimental; an impl
 
 ## Unreleased
 
+No changes recorded yet.
+
+## 0.1.0-alpha.1 — 2026-12-12
+
 ### Added
 
 - A standalone Composer package and CLI for ahead-of-time transpilation of Laravel applications, with `init`, `analyze`, `compile`, `verify`, `explain`, `profile`, and owned-artifact cleanup commands.
@@ -31,9 +35,9 @@ Changes are recorded here before they are tagged. Elide is experimental; an impl
 
 ### Performance evidence and limits
 
-- One recorded PHP 8.4.7 / Laravel 13.46.0 synthetic **in-process HTTP kernel** confirmation measured a paired geometric mean of **1.5748×** and a one-sided 95% lower bound of **1.3966×** over 20 pairs. This passes that fixture's preregistered 1.30× threshold.
-- The retained first kernel confirmation failed its lower-bound threshold. The retained socket confirmation also failed: geometric mean **1.0822×**, lower bound **0.8432×**. A real socket throughput improvement of at least 30%, the 60% stretch target, and universal Laravel speedups remain unproven.
-- These are historical source/runtime-specific measurements, not a benchmark certification of every subsequent change or release. The [HTTP report and raw results](docs/experiments/http-throughput.md) identify the measured source and workload. Reconfirm claims on the exact release candidate before attributing them to that release.
+- The preregistered alpha confirmation on PHP 8.4.7 / Laravel 13.46.0 measured **+50.2%** synthetic in-process kernel throughput (one-sided 95% lower bound **+49.0%**) and **+44.5%** real loopback HTTP throughput (conservative lower bound **+42.8%**), with 20 fresh paired trials per harness. Both pass the fixed 30% acceptance threshold.
+- The socket run verified **800,000 measured responses** in a custom single persistent PHP worker. These results cover the independently written synthetic workload with OPcache/JIT enabled; they do not establish FPM, Octane, database-bound, or universal application gains. The 60% stretch target remains unmet.
+- The first kernel confirmation and earlier socket confirmation failed and remain published. The [HTTP report and raw results](docs/experiments/http-throughput.md) identify all measured sources, runtime flags, timing boundaries, trial order, and historical results. The alpha runs measured source-identical compiler and benchmark code at commit `658b6700357ace74d12f1ca773887c1ee5d02701`; subsequent release edits contain documentation and evidence only.
 - Activation must follow the documented loading order and use the deployment PHP version and final build location. Unsupported SDK revisions and dynamic behavior retain fallback; explicit intrinsics carry additional contracts. Some isolated experimental passes are slower than native Laravel.
 
 The current code is prepared as candidate `v0.1.0-alpha.1`, subject to the release gates below. Published tags and assets are listed on [GitHub Releases](https://github.com/0x15f/elide/releases).

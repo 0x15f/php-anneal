@@ -151,7 +151,7 @@ vendor/bin/elide profile --boot --runner=tools/profile.php
 
 The [profiling reference](reference.md#profile-actual-resolutions) explains bootstrap/workload separation and report fields. Keep profiling instrumentation out of normal production execution.
 
-Performance depends on the chosen passes, SDK, workload and deployment lifecycle. The retained [HTTP report](experiments/http-throughput.md) establishes an in-process synthetic kernel gain; its socket run failed the 30% threshold. It does not establish a universal application or production-server speedup.
+Performance depends on the chosen passes, SDK, workload and deployment lifecycle. The alpha [HTTP confirmation](experiments/http-throughput.md) completed fixed 20-pair runs on PHP 8.4.7 / Laravel 13.46 with OPcache and tracing JIT: kernel throughput increased **50.2%** (one-sided 95% lower bound **49.0%**), and socket throughput increased **44.5%** (lower bound **42.8%**). Both passed the 30% criterion; all 800,000 measured socket responses were correct. The socket test uses a custom single persistent PHP worker, so it does not establish FPM, Octane or universal application speedups. Results apply to the recorded source and configuration; earlier results remain historical evidence.
 
 ## Next steps
 

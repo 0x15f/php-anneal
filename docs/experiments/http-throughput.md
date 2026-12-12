@@ -1,5 +1,42 @@
 # HTTP throughput confirmation report
 
+**Current alpha confirmation: kernel and real loopback HTTP both pass the preregistered 30% threshold.** These results apply to the public synthetic fixture and custom single persistent PHP worker described below. They establish neither FPM/Octane performance nor a universal production application gain. The **60% stretch target remains unmet**.
+
+The candidate is compiler **0.1.0-alpha.1, FORMAT 78**, `stock` versus native Laravel, at source revision `8a4f158d7c12e8c73f0b9443550bfacf09bd8c4b`. The [new fixed plan](elide-confirmation-plan.md) was locked at 2026-12-12 04:53:08 UTC and committed before timing; execution HEAD was `658b670`, with identical compiler and benchmark source. This candidate includes validation-result specialization and DI guard hoisting. The socket client-loop correction also separates this harness from the failed historical socket run; socket batches increased from 5,000 to 20,000 requests. These combined changes prevent attributing the gain to any one optimization.
+
+Runtime and recorded worker flags: **PHP 8.4.7, Laravel 13.46.0**, OPcache enabled, CLI OPcache `1`, file-update protection `0`, tracing JIT enabled with a `64M` buffer. Host: macOS 15.6, arm64. Runs executed serially on 2026-12-12 UTC. Kernel start was observed at 05:01:15 UTC and completion observed at 05:04:53 UTC; these are observation times, not per-process timestamps. Socket worker timestamps span **05:05:46.133013–05:09:24.296572 UTC** and are retained in the raw JSON.
+
+| Current alpha measurement | Native median throughput | Stock median throughput | Paired geometric mean ratio | Lower bound | Decision | Raw evidence |
+| --- | --- | --- | --- | --- | --- | --- |
+| In-process HTTP kernel | 4,074.09 cycles/s | 6,123.69 cycles/s | 1.50193685 (+50.2%) | 1.49035949 (+49.0%) | **Pass** | [40 samples / 20 pairs](results/elide-alpha-kernel-php84-laravel13.json) |
+| Real loopback HTTP | 3,573.57 requests/s | 5,188.80 requests/s | 1.44540298 (+44.5%) | 1.42771534 (+42.8%) | **Pass** | [40 samples / 20 pairs](results/elide-alpha-socket-php84-laravel13.json) |
+
+All fixed pairs completed, with no samples removed. Each kernel process measures 18,000 cycles after 1,024 warmup requests: **720,000 timed cycles** total. Each socket worker receives 1,024 internal warmup requests, 256 network warmup requests, and 20,000 measured requests at concurrency eight: **800,000 verified measured HTTP responses** total. Both designs alternate native/stock then stock/native. Every socket pair exceeds 1.30, independently of the aggregate acceptance calculation.
+
+Both modes perform identical fixture work: FormRequest validation, controller dependency injection, transient and cached dependencies, middleware, synchronous jobs, events, termination, and scoped reset. Verification occurs outside timing. The socket client uses actual loopback TCP/HTTP/1.1 and wall-clock timing including scheduling and transport, with a serial kernel inside a persistent worker. There is no database, storage, or external service workload. All 40 samples per run report the expected runtime settings; all 20 stock samples report both validation-success and validation-result specialization ready. Native readiness fields remain null. Cached/pure graph readiness fields are null for this stock mode and are not claimed as activated.
+
+Kernel responses share exact stream hash `014a5c47bedcdf74f0633475b98108c845fbd2899ea75a88547ab2b4874d3a53`. All socket samples share canonical hash `3429f8f40f34b82362d21c53ab7f904e7c4c6a0a04ea6e9a29e8005401a783e9`, after the existing full-response and contiguous scope/job/event checks and sequence normalization.
+
+The calculation uses paired logs `x = log(stock/native)` and `exp(mean(x))`. Kernel lower bound: `exp(mean(x) - 1.7291328 * sample_sd(x) / sqrt(20))`; socket lower bound uses the preregistered conservative multiplier **1.96**. Each must reach **1.30** independently. These are statistical bounds for the observed design, not guarantees for future workloads. Throughput medians above differ from the paired geometric means.
+
+| Current alpha metric, median across processes | Native | Stock |
+| --- | --- | --- |
+| Kernel p50 / p95 / p99, µs | 242.67 / 257.85 / 285.96 | 160.96 / 171.96 / 195.27 |
+| Socket transfer p50 / p95 / p99, µs | 1,827.0 / 3,781.0 / 4,010.5 | 1,215.5 / 2,499.0 / 2,653.0 |
+| Kernel activation, ms | <0.001 | 34.59 |
+| Kernel setup, ms | 30.11 | 66.75 |
+| Kernel cold first request, ms | 104.02 | 105.25 |
+| Kernel cold start, ms | 134.16 | 175.61 |
+| Kernel peak PHP allocation, MiB | 12 | 16 |
+| Kernel peak RSS, MiB | 59.20 | 65.68 |
+| Kernel OPcache allocation, MiB | 27.87 | 31.75 |
+
+Latency values are medians of per-process percentiles, not pooled percentiles. Startup metrics are separately calculated medians and need not sum. Stock adds startup and memory costs while improving warm throughput. PHP allocation, RSS, and OPcache allocation are distinct measures and must not be added together. Socket startup/memory metrics were not captured and are not inferred from kernel measurements. [Independent evidence audit and reproduction](evidence-audit.md).
+
+## Historical confirmations retained unchanged
+
+The remaining sections describe earlier source and harness versions. Their failures and successes remain separate historical outcomes; statements that the socket threshold was unproven refer to those earlier confirmations.
+
 **Status: the in-process kernel confirmation passes; the socket confirmation fails its 30% threshold.** The kernel result establishes a gain for the synthetic in-process workload only. Preserve the initial failed confirmation and report the socket outcome separately. A suspected client scheduling problem is under investigation; the failed socket samples remain intact.
 
 The selected candidate is `stock`, compared with native Laravel. The measured source is [commit 5b0ab670f379c312c4977052112c0b3b0cc8828b](https://github.com/0x15f/elide/tree/5b0ab670f379c312c4977052112c0b3b0cc8828b). The [preregistered confirmation plan](https://github.com/0x15f/elide/blob/5b0ab670f379c312c4977052112c0b3b0cc8828b/docs/experiments/http-confirmation-plan.md) fixes the candidate, counts, pair order, acceptance thresholds, and stopping rule before the final runs. Both recorded runs completed all fixed pairs without dropping samples. The socket harness is being investigated separately before any further confirmation.

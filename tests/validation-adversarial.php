@@ -7,9 +7,59 @@ require dirname(__DIR__).'/vendor/autoload.php';
 use Anneal\Compiler\ValidatorCompiler;
 use Anneal\Support\Filesystem;
 
+/** Bound child execution and preserve the last synthetic case if PHP stalls. */
+function adversarialChild(array $command, string $root, string $label, float $timeout = 30.0): string
+{
+    file_put_contents($root.'/progress.log', 'child starting');
+    echo 'RUN: adversarial child '.$label."\n";
+    $process = proc_open($command, [1 => ['file', $root.'/child-stdout.log', 'w'], 2 => ['file', $root.'/child-stderr.log', 'w']], $pipes);
+    if (! is_resource($process)) {
+        throw new RuntimeException('Could not start adversarial child '.$label);
+    }
+    $deadline = hrtime(true) + $timeout * 1e9;
+    while (true) {
+        $status = proc_get_status($process);
+        if (! $status['running']) {
+            $exit = $status['exitcode'];
+            proc_close($process);
+            break;
+        }
+        if (hrtime(true) >= $deadline) {
+            proc_terminate($process);
+            usleep(100000);
+            if (proc_get_status($process)['running']) {
+                proc_terminate($process, 9);
+            }
+            proc_close($process);
+            throw new RuntimeException($label.' adversarial child timed out after '.$timeout.'s; last progress: '.file_get_contents($root.'/progress.log').'; stderr: '.substr(file_get_contents($root.'/child-stderr.log'), -4096));
+        }
+        usleep(20000);
+    }
+    $error = file_get_contents($root.'/child-stderr.log');
+    $output = file_get_contents($root.'/child-stdout.log');
+    if ($exit !== 0 || $error !== '') {
+        throw new RuntimeException($label.' adversarial child failed: '.$error.'; last progress: '.file_get_contents($root.'/progress.log'));
+    }
+
+    return $output;
+}
+
 $root = sys_get_temp_dir().'/anneal-validation-adversarial-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
+    if (in_array('--timeout-probe', $argv, true)) {
+        try {
+            adversarialChild([PHP_BINARY, '-r', 'file_put_contents($argv[1], "injected sleeping case"); usleep(5000000);', $root.'/progress.log'], $root, 'timeout-probe', 0.2);
+            throw new RuntimeException('Injected child did not time out.');
+        } catch (RuntimeException $error) {
+            if (! str_contains($error->getMessage(), 'timed out') || ! str_contains($error->getMessage(), 'injected sleeping case')) {
+                throw $error;
+            }
+            echo "PASS: bounded child timeout reports mode and last progress.\n";
+        }
+
+        return;
+    }
     $result = (new ValidatorCompiler)->compile($root, true);
     foreach ($result['files'] as $file => $source) {
         Filesystem::write($root.'/'.$file, $source);
@@ -29,7 +79,9 @@ function state($validator) {
     }
     return [$out, $validator->errors()->toArray(), $validator->getData()];
 }
+file_put_contents(__DIR__.'/progress.log', 'bootstrap complete');
 if (($argv[2] ?? '') === 'support-helper') {
+    file_put_contents(__DIR__.'/progress.log', 'support-helper');
     eval('namespace Illuminate\\Support; function preg_split(...$arguments) { return ["Intercepted"]; }');
     $v = new \Illuminate\Validation\Validator($translator, ['x' => 'yes'], ['x' => 'required|string|min:1|max:3']);
     try { echo serialize([$v->passes(), $v->failed()]); }
@@ -57,14 +109,18 @@ $cases[] = [['x' => null], ['x' => 'nullable|string', 'missing' => 'nullable|int
 $output = [];
 foreach ($cases as $index => [$data, $rules]) {
     foreach ([false, true] as $stop) {
+        $progress = var_export(['index' => $index, 'stop' => $stop, 'data' => $data, 'rules' => $rules], true);
+        file_put_contents(__DIR__.'/progress.log', 'construct '.$progress);
         $validator = new \Illuminate\Validation\Validator($translator, $data, $rules);
         $validator->stopOnFirstFailure($stop);
         $afterStates = [];
         $validator->after(function ($v) use (&$afterStates) { $afterStates[] = state($v); });
         $entry = [];
         try {
+            file_put_contents(__DIR__.'/progress.log', 'first passes '.$progress);
             $entry[] = $validator->passes();
             $entry[] = state($validator);
+            file_put_contents(__DIR__.'/progress.log', 'second passes '.$progress);
             $entry[] = $validator->passes();
             $entry[] = state($validator);
             $entry[] = $afterStates;
@@ -75,6 +131,7 @@ foreach ($cases as $index => [$data, $rules]) {
     }
 }
 foreach (['mutate', 'message', 'extension', 'subclass'] as $mode) {
+    file_put_contents(__DIR__.'/progress.log', 'callback '.$mode);
     $class = $mode === 'subclass' ? AdversarialValidator::class : \Illuminate\Validation\Validator::class;
     $v = new $class($translator, ['x' => 'yes'], ['x' => 'required|string|min:1|max:3']);
     $log = [];
@@ -91,25 +148,11 @@ echo base64_encode(serialize($output));
 SOURCE);
     $outputs = [];
     foreach (['native', 'compiled'] as $mode) {
-        $process = proc_open([PHP_BINARY, $root.'/run.php', $mode], [1 => ['pipe', 'w'], 2 => ['file', $root.'/child-stderr.log', 'w']], $pipes);
-        $outputs[$mode] = stream_get_contents($pipes[1]);
-        fclose($pipes[1]);
-        $exit = proc_close($process);
-        $error = file_get_contents($root.'/child-stderr.log');
-        if ($exit !== 0 || $error !== '') {
-            throw new RuntimeException($mode.' adversarial probe failed: '.$error.$outputs[$mode]);
-        }
+        $outputs[$mode] = adversarialChild([PHP_BINARY, $root.'/run.php', $mode], $root, $mode);
     }
     $helperOutputs = [];
     foreach (['native', 'compiled'] as $mode) {
-        $process = proc_open([PHP_BINARY, $root.'/run.php', $mode, 'support-helper'], [1 => ['pipe', 'w'], 2 => ['file', $root.'/child-stderr.log', 'w']], $pipes);
-        $helperOutputs[$mode] = stream_get_contents($pipes[1]);
-        fclose($pipes[1]);
-        $exit = proc_close($process);
-        $error = file_get_contents($root.'/child-stderr.log');
-        if ($exit !== 0 || $error !== '') {
-            throw new RuntimeException($mode.' helper probe failed: '.$error);
-        }
+        $helperOutputs[$mode] = adversarialChild([PHP_BINARY, $root.'/run.php', $mode, 'support-helper'], $root, $mode.' support-helper');
     }
     if ($helperOutputs['native'] !== $helperOutputs['compiled']) {
         throw new RuntimeException('Support helper mismatch: '.var_export($helperOutputs, true));

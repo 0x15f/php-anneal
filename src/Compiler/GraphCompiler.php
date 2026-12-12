@@ -190,16 +190,18 @@ final class GraphCompiler
                     $targets[] = $constructors[$class];
                 }
                 if ($cached !== null) {
-                    $cachedName = '__annealCached_'.substr(hash('sha256', $class), 0, 20);
+                    $branches = $pureCompiler->mixed($cached, $graph);
+                    $cached['mixed_transient_dependencies'] = array_keys($branches);
+                    $cachedName = ($branches === [] ? '__annealCached_' : '__annealMixed_').substr(hash('sha256', $class), 0, 20);
                     foreach ($targets as $target) {
                         self::entry($target, $cachedName, 'annealCached');
                     }
-                    $factoryMethods[] = GeneratedSyntax::method($pureCompiler->cachedMethod($cachedName, $cached));
+                    $factoryMethods[] = GeneratedSyntax::method($pureCompiler->cachedMethod($cachedName, $cached, $branches, $policy));
                 }
                 $node = $graph['nodes'][$class] ?? null;
                 if ($node === null || $node['concrete'] !== $class) {
                     $reason = 'No unambiguous constructor graph targets this class.';
-                    $this->plans[$class] = $cached === null ? ['status' => 'fallback', 'reason' => $reason] : ['status' => 'compiled', 'cached_dependencies' => $cached['dependencies'], 'transient_fallback' => $reason];
+                    $this->plans[$class] = $cached === null ? ['status' => 'fallback', 'reason' => $reason] : ['status' => 'compiled', 'cached_dependencies' => $cached['dependencies'], 'mixed_transient_dependencies' => $cached['mixed_transient_dependencies'], 'transient_fallback' => $reason];
                     $this->diagnostics[] = new Diagnostic('graphs.pure', $cached === null ? 'fallback' : 'compiled', $class, $cached === null ? $reason : 'Cached dependency construction compiled; transient boundary: '.$reason);
 
                     continue;
@@ -214,7 +216,7 @@ final class GraphCompiler
                 if (($plan = $pureCompiler->plan($class, $graph)) === null) {
                     $status = $cached !== null ? 'compiled' : ($pureCompiler->singleAllocation ? 'skipped' : 'fallback');
                     $reason = $pureCompiler->fallback ?? 'The constructor graph is not eligible for flattening.';
-                    $this->plans[$class] = $cached === null ? ['status' => $status, 'reason' => $reason] : ['status' => 'compiled', 'cached_dependencies' => $cached['dependencies'], 'transient_fallback' => $reason];
+                    $this->plans[$class] = $cached === null ? ['status' => $status, 'reason' => $reason] : ['status' => 'compiled', 'cached_dependencies' => $cached['dependencies'], 'mixed_transient_dependencies' => $cached['mixed_transient_dependencies'], 'transient_fallback' => $reason];
                     $this->diagnostics[] = new Diagnostic('graphs.pure', $status, $class, $cached === null ? $reason : 'Cached dependency construction compiled; transient boundary: '.$reason);
 
                     continue;
@@ -238,7 +240,7 @@ final class GraphCompiler
                 }
                 if ($emitted) {
                     $factoryMethods[] = GeneratedSyntax::method($pureCompiler->method($name, $plan, $policy));
-                    $this->plans[$class] = ['status' => 'compiled', 'allocations' => $plan['count'], 'classes' => array_keys($plan['definitions']), ...($cached === null ? [] : ['cached_dependencies' => $cached['dependencies']])];
+                    $this->plans[$class] = ['status' => 'compiled', 'allocations' => $plan['count'], 'classes' => array_keys($plan['definitions']), ...($cached === null ? [] : ['cached_dependencies' => $cached['dependencies'], 'mixed_transient_dependencies' => $cached['mixed_transient_dependencies']])];
                     $this->diagnostics[] = new Diagnostic('graphs.pure', 'compiled', $class, 'Warm pure constructor graph flattened into '.$plan['count'].' direct allocations with live fallback guards.');
                 }
             }

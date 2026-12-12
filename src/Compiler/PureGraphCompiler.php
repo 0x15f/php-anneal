@@ -163,30 +163,75 @@ final class PureGraphCompiler
         }
     }
 
-    public function cachedMethod(string $name, array $plan): string
+    public function cachedMethod(string $name, array $plan, array $branches = [], array $policy = []): string
     {
         $keys = array_values(array_unique($plan['dependencies']));
         $guard = ['! (self::$__annealGraphPolicies[$this::class] ??= \\Anneal\\Runtime\\GraphPolicy::accepts($this, GraphDefinition::POLICY))'];
         foreach (['instances', 'aliases', 'with', 'buildStack', 'contextual', 'globalBeforeResolvingCallbacks', 'beforeResolvingCallbacks'] as $property) {
             $guard[] = '! isset($this->'.$property.') || ! \\is_array($this->'.$property.')';
         }
+        if ($branches !== []) {
+            $guard[] = '! ('.implode(' || ', array_map(static fn ($dependency) => 'isset($this->instances['.var_export($dependency, true).'])', $keys)).')';
+        }
         $guard[] = '$this->contextual !== [] || $this->globalBeforeResolvingCallbacks !== []';
         $guard[] = '($this->with === [] ? [] : $this->with[\\array_key_last($this->with)]) !== []';
         $guard[] = '($this instanceof \\Illuminate\\Foundation\\Application && (! isset($this->deferredServices) || ! \\is_array($this->deferredServices)))';
         foreach ($keys as $dependency) {
             $key = var_export($dependency, true);
-            $guard[] = '! isset($this->instances['.$key.']) || isset($this->aliases['.$key.'])';
-            $guard[] = '(! \\class_exists('.$key.', false) && ! \\interface_exists('.$key.', false)) || ! ($this->instances['.$key.'] instanceof \\'.$dependency.')';
+            $guard[] = 'isset($this->aliases['.$key.'])';
+            $typeGuard = '(! \\class_exists('.$key.', false) && ! \\interface_exists('.$key.', false)) || ! ($this->instances['.$key.'] instanceof \\'.$dependency.')';
+            $missing = isset($branches[$dependency]) ? '('.implode(' || ', $this->guards($branches[$dependency], $policy)).')' : 'true';
+            $guard[] = '(isset($this->instances['.$key.']) ? ('.$typeGuard.') : '.$missing.')';
         }
         $guard[] = '$this->beforeResolvingCallbacks !== [] && ! \\Anneal\\Runtime\\PureCallbacks::irrelevant($this->beforeResolvingCallbacks, '.var_export($keys, true).', '.var_export(hash('sha256', implode("\0", $keys)), true).')';
         $guard[] = '! \\class_exists('.var_export($plan['root'], true).', false) || ! \\Anneal\\Runtime\\DefinitionPlan::accepts('.var_export($plan['root'], true).', '.var_export($plan['definition'], true).')';
-        $arguments = array_map(static fn ($dependency) => '$this->instances['.var_export($dependency, true).']', $plan['dependencies']);
+        $arguments = [];
+        $writes = '';
+        $transient = [];
+        foreach ($plan['dependencies'] as $dependency) {
+            $key = var_export($dependency, true);
+            $cached = '$this->instances['.$key.']';
+            if (isset($branches[$dependency])) {
+                $arguments[] = '(isset('.$cached.') ? '.$cached.' : '.$branches[$dependency]['expression'].')';
+                $transient[] = '! isset('.$cached.')';
+                $writes .= 'if (! isset('.$cached.')) {';
+                foreach ($branches[$dependency]['resolved'] as $abstract) {
+                    $writes .= '$this->resolved['.var_export($abstract, true).'] = true;';
+                }
+                $writes .= '}';
+            } else {
+                $arguments[] = $cached;
+            }
+        }
+        if ($branches !== []) {
+            $writes .= 'if ('.implode(' || ', $transient).') { \\reset($this->with); }';
+        }
 
         // Cache hits do not push/pop override frames or mark dependencies resolved.
-        return 'private function '.$name.'() { if ('.implode(' || ', $guard).') { return null; } $object = new \\'.$plan['root'].'('.implode(', ', $arguments).'); \\reset($this->buildStack); return $object; }';
+        return 'private function '.$name.'() { if ('.implode(' || ', $guard).') { return null; } $object = new \\'.$plan['root'].'('.implode(', ', $arguments).'); '.$writes.' \\reset($this->buildStack); return $object; }';
     }
 
-    public function method(string $name, array $plan, array $policy): string
+    public function mixed(array $plan, array $graph): array
+    {
+        if (count($plan['dependencies']) < 2) {
+            return [];
+        }
+        $branches = [];
+        $count = 0;
+        foreach (array_unique($plan['dependencies']) as $dependency) {
+            $definitions = $bindings = $classes = $resolved = [];
+            try {
+                $expression = $this->expression($dependency, $graph, [$plan['root'] => true], $definitions, $bindings, $classes, $resolved, $count);
+                $branches[$dependency] = ['root' => $plan['root'], ...compact('expression', 'definitions', 'bindings', 'classes', 'resolved', 'count')];
+            } catch (\LogicException|\ReflectionException) {
+                // An unsupported branch must already be cached.
+            }
+        }
+
+        return $branches;
+    }
+
+    private function guards(array $plan, array $policy): array
     {
         $guard = ['! (self::$__annealGraphPolicies[$this::class] ??= \\Anneal\\Runtime\\GraphPolicy::accepts($this, GraphDefinition::POLICY))'];
         foreach (['bindings', 'instances', 'aliases', 'extenders', 'with', 'buildStack', 'resolved', 'checkedForAttributeBindings', 'checkedForSingletonOrScopedAttributes'] as $property) {
@@ -226,6 +271,13 @@ final class PureGraphCompiler
             $key = var_export($abstract, true);
             $guard[] = '\\array_key_exists('.$key.', $this->resolved) && $this->resolved['.$key.'] !== true';
         }
+
+        return $guard;
+    }
+
+    public function method(string $name, array $plan, array $policy): string
+    {
+        $guard = $this->guards($plan, $policy);
         $writes = '';
         foreach ($plan['resolved'] as $abstract) {
             $writes .= '$this->resolved['.var_export($abstract, true).'] = true;';

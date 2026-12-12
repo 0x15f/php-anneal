@@ -29,6 +29,16 @@ class CachedRoot
     public function __construct(public CachedPort $port, public CachedRich $rich) {}
 }
 
+class CachedLeaf {}
+class CachedTwig
+{
+    public function __construct(public CachedLeaf $leaf) {}
+}
+class CachedMixedRoot
+{
+    public function __construct(public CachedPort $port, public CachedTwig $twig) {}
+}
+
 $root = sys_get_temp_dir().'/anneal-cached-graphs-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
@@ -38,10 +48,13 @@ try {
     $c->bind(CachedPort::class, static function () use ($secret) {
         throw new RuntimeException($secret);
     });
-    $configuration = new Configuration($root, classes: [CachedRoot::class], passes: ['container', 'graphs'], intrinsics: ['framework.stock-helpers', 'graphs.stages', 'graphs.pure', 'graphs.instances']);
+    $configuration = new Configuration($root, classes: [CachedRoot::class, CachedMixedRoot::class], passes: ['container', 'graphs'], intrinsics: ['framework.stock-helpers', 'graphs.stages', 'graphs.pure', 'graphs.instances']);
     $manifest = (new Compiler)->run($configuration, application: $c);
     if (isset($GLOBALS['serviceConstructions']) || str_contains(json_encode($manifest, JSON_THROW_ON_ERROR), $secret)) {
         throw new RuntimeException('Planning executed services or captured factory data.');
+    }
+    if (($manifest['pure_graphs'][CachedMixedRoot::class]['mixed_transient_dependencies'] ?? null) !== [CachedTwig::class]) {
+        throw new RuntimeException('Planning omitted the eligible mixed transient branch.');
     }
     require $root.'/.anneal/autoload.php';
     $rows = [];
@@ -146,7 +159,64 @@ try {
     if ($errors[0] !== $errors[1]) {
         throw new RuntimeException('Incompatible cache error or stack cleanup differs from native: '.json_encode($errors));
     }
-    echo "PASS cached opaque dependencies, identity, construction counts, resolution state and ambient pointers\n";
+    foreach (['warm', 'cold', 'callback', 'replacement', 'all-cached'] as $scenario) {
+        $states = [];
+        foreach ([Container::class, Anneal\Generated\Container::class] as $type) {
+            $c = new $type;
+            $port = new CachedOpaque;
+            $c->instance(CachedPort::class, $port);
+            if (! in_array($scenario, ['cold', 'all-cached'], true)) {
+                $c->make(CachedTwig::class);
+            }
+            if ($scenario === 'all-cached') {
+                $c->instance(CachedTwig::class, new CachedTwig(new CachedLeaf));
+            }
+            $calls = 0;
+            if ($scenario === 'callback') {
+                $c->afterResolving(CachedTwig::class, function () use (&$calls) {
+                    $calls++;
+                });
+            }
+            if ($scenario === 'replacement') {
+                $port = new CachedOpaque;
+                $c->instance(CachedPort::class, $port);
+            }
+            $with = [[], []];
+            end($with);
+            (new ReflectionProperty(Container::class, 'with'))->setValue($c, $with);
+            $name = '__annealMixed_'.substr(hash('sha256', CachedMixedRoot::class), 0, 20);
+            if ($type !== Container::class) {
+                $before = [];
+                foreach (['resolved', 'with', 'buildStack'] as $property) {
+                    $before[$property] = (new ReflectionProperty(Container::class, $property))->getValue($c);
+                }
+                $probe = (new ReflectionMethod($c, $name))->invoke($c);
+                $eligible = $probe instanceof CachedMixedRoot;
+                if ($eligible !== in_array($scenario, ['warm', 'replacement', 'all-cached'], true)) {
+                    throw new RuntimeException('Unexpected mixed eligibility: '.$scenario);
+                }
+                if (! $eligible) {
+                    foreach ($before as $property => $value) {
+                        if ((new ReflectionProperty(Container::class, $property))->getValue($c) !== $value) {
+                            throw new RuntimeException('Mixed guard mutated state before falling back.');
+                        }
+                    }
+                }
+            }
+            $first = $c->make(CachedMixedRoot::class);
+            $second = $c->make(CachedMixedRoot::class);
+            $state = [];
+            foreach (['resolved', 'with', 'buildStack'] as $property) {
+                $value = (new ReflectionProperty(Container::class, $property))->getValue($c);
+                $state[$property] = [$value, key($value)];
+            }
+            $states[] = [$first->port === $port, $first->twig !== $second->twig, $first->twig->leaf !== $second->twig->leaf, $calls, $state];
+        }
+        if ($states[0] !== $states[1]) {
+            throw new RuntimeException('Mixed construction differs from native: '.$scenario.' '.json_encode($states));
+        }
+    }
+    echo "PASS cached/mixed opaque dependencies, callbacks, fallback, identity, construction counts, resolution state and ambient pointers\n";
 } finally {
     Filesystem::remove($root);
 }

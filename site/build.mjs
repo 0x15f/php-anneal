@@ -18,7 +18,7 @@ const root = path.resolve(here, '..');
 const dist = path.join(here, 'dist');
 const REPO = 'https://github.com/0x15f/elide';
 const BLOB = `${REPO}/blob/main`;
-const SITE_URL = (process.env.SITE_URL || '').replace(/\/$/, '');
+const SITE_URL = (process.env.SITE_URL ?? '').replace(/\/$/, '');
 
 // ---------------------------------------------------------------------------
 // Page map: source Markdown (repo-relative) -> output route (dist-relative dir)
@@ -366,8 +366,8 @@ async function build() {
   const base404 = SITE_URL ? SITE_URL + '/' : './';
   await writeFile(
     path.join(dist, '404.html'),
-    head({ route: '', title: 'Not found · Elide', description: 'Page not found.' }).replaceAll('href="brand/', `href="${base404}brand/`).replaceAll('href="assets/', `href="${base404}assets/`) +
-      `<body class="home"><main class="notfound">${MARK}<h1>Elided.</h1><p>This page isn't part of the build.</p><a class="btn primary" href="${base404}">Back to Elide</a></main></body></html>`,
+    head({ route: '', title: 'Not found · Elide', description: 'Page not found.' }).replaceAll('="./', `="${base404}`) +
+      `<body class="home"><main class="notfound"><img class="mascot" src="${base404}brand/ellie.svg" alt="Ellie, the Elide mascot" width="180" height="207"><h1>Elided.</h1><p>This page isn't part of the build.</p><a class="btn primary" href="${base404}">Back to Elide</a></main></body></html>`,
   );
   await writeFile(path.join(dist, '.nojekyll'), '');
   console.log(`built ${PAGES.length + 1} pages -> ${path.relative(root, dist)}`);

@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 460" role="img" aria-label="Ellie, the Elide mascot">
+  <title>Ellie, the Elide mascot</title>
+  <defs>
+    <linearGradient id="iris" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b1c22"/>
+      <stop offset="0.55" stop-color="#5a2410"/>
+      <stop offset="1" stop-color="#ff7a3d"/>
+    </linearGradient>
+    <linearGradient id="hair" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2a2c36"/>
+      <stop offset="1" stop-color="#14151a"/>
+    </linearGradient>
+  </defs>
+  <g stroke="#0E0F12" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <!-- back hair (bob) -->
+    <path fill="url(#hair)" d="M96 196 C 86 110, 140 58, 202 58 C 266 58, 318 108, 306 200 C 304 250, 312 292, 322 318 C 290 330, 262 318, 252 300 L 150 300 C 140 320, 108 330, 80 318 C 92 290, 98 248, 96 196 Z"/>
+    <!-- hoodie -->
+    <path fill="#F4F2EC" d="M72 460 C 74 392, 104 352, 150 338 L 250 338 C 296 352, 326 392, 328 460 Z"/>
+    <path fill="#E4E0D6" d="M150 338 C 168 362, 232 362, 250 338 C 240 330, 160 330, 150 338 Z"/>
+    <path fill="none" stroke-width="4" d="M176 352 L 172 402 M224 352 L 228 402"/>
+    <circle cx="172" cy="406" r="5" fill="#FF5F1F" stroke-width="3"/>
+    <circle cx="228" cy="406" r="5" fill="#FF5F1F" stroke-width="3"/>
+    <g transform="translate(232 400) scale(0.55)" stroke="none"><path fill="#0E0F12" d="M14 12h36v10H24v20h26v10H14z"/><rect fill="#FF5F1F" x="36" y="27" width="10" height="10"/></g>
+    <!-- neck -->
+    <path fill="#F7D9C6" d="M182 300 L 182 340 C 194 348, 206 348, 218 340 L 218 300 Z"/>
+    <!-- face -->
+    <path fill="#FCE6D6" d="M116 168 C 112 240, 146 296, 200 302 C 254 296, 288 240, 284 168 Z"/>
+    <!-- side locks over face -->
+    <path fill="url(#hair)" d="M112 150 C 104 210, 110 262, 128 300 C 134 262, 136 214, 140 168 Z"/>
+    <path fill="url(#hair)" d="M288 150 C 296 210, 290 262, 272 300 C 266 262, 264 214, 260 168 Z"/>
+    <!-- bangs -->
+    <path fill="url(#hair)" d="M106 172 C 100 98, 150 66, 202 66 C 256 66, 302 98, 294 172 C 286 160, 276 150, 270 140 C 268 158, 262 172, 254 184 C 250 164, 242 150, 234 142 C 232 160, 224 176, 214 186 C 212 166, 206 150, 198 140 C 194 160, 186 176, 174 186 C 174 166, 168 152, 160 144 C 156 160, 148 174, 136 182 C 138 166, 134 154, 128 146 C 120 156, 112 166, 106 172 Z"/>
+    <path fill="none" stroke="#4a4d5c" stroke-width="7" stroke-linecap="round" d="M146 96 C 176 82, 226 82, 256 96"/>
+    <!-- ahoge -->
+    <path fill="none" stroke-width="6" d="M204 64 C 210 34, 236 26, 246 40 C 230 36, 216 46, 212 66"/>
+    <!-- hairpin: the elided dot -->
+    <rect x="128" y="132" width="22" height="22" fill="#FF5F1F" transform="rotate(-12 139 143)"/>
+  </g>
+  <!-- eyes -->
+  <g>
+    <g transform="translate(160 222)">
+      <ellipse rx="25" ry="31" fill="#fff"/>
+      <ellipse rx="21" ry="28" cy="3" fill="url(#iris)"/>
+      <ellipse rx="10" ry="13" cy="0" fill="#0E0F12"/>
+      <ellipse cx="-8" cy="-11" rx="7" ry="9" fill="#fff"/>
+      <circle cx="9" cy="14" r="4" fill="#fff" opacity="0.85"/>
+      <path d="M27 -14 C 24 -34, -20 -38, -28 -18 L -36 -22" fill="none" stroke="#0E0F12" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <g transform="translate(240 222)">
+      <ellipse rx="25" ry="31" fill="#fff"/>
+      <ellipse rx="21" ry="28" cy="3" fill="url(#iris)"/>
+      <ellipse rx="10" ry="13" cy="0" fill="#0E0F12"/>
+      <ellipse cx="-8" cy="-11" rx="7" ry="9" fill="#fff"/>
+      <circle cx="9" cy="14" r="4" fill="#fff" opacity="0.85"/>
+      <path d="M-27 -14 C -24 -34, 20 -38, 28 -18 L 36 -22" fill="none" stroke="#0E0F12" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+    </g>
+    <!-- blush -->
+    <ellipse cx="140" cy="262" rx="15" ry="7" fill="#FF8A6B" opacity="0.45"/>
+    <ellipse cx="260" cy="262" rx="15" ry="7" fill="#FF8A6B" opacity="0.45"/>
+    <!-- mouth -->
+    <path d="M190 268 Q200 284 210 268 Z" fill="#c2410c" stroke="#0E0F12" stroke-width="3.5" stroke-linejoin="round"/>
+    <!-- nose -->
+    <path d="M200 250 l -2 4" stroke="#d9a58d" stroke-width="3" stroke-linecap="round"/>
+  </g>
+  <!-- speech bubble: an ellipsis, naturally -->
+  <g stroke="#0E0F12" stroke-width="4" stroke-linejoin="round">
+    <path fill="#fff" d="M300 70 h76 a14 14 0 0 1 14 14 v30 a14 14 0 0 1 -14 14 h-46 l-16 16 l2 -16 h-16 a14 14 0 0 1 -14 -14 v-30 a14 14 0 0 1 14 -14 z"/>
+  </g>
+  <g fill="#0E0F12"><circle cx="318" cy="100" r="5"/><circle cx="338" cy="100" r="5"/><rect x="353" y="95" width="10" height="10" fill="#FF5F1F"/></g>
+</svg>

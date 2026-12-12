@@ -27,8 +27,7 @@ jobs:
       - run: npm run build
         working-directory: site
         env:
-          # Set the repository variable SITE_URL (e.g. https://elide.dev) once the custom domain is live.
-          SITE_URL: ${{ vars.SITE_URL }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://0x15f.github.io/elide' }}
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:

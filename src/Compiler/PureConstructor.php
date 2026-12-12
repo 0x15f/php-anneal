@@ -62,7 +62,7 @@ final class PureConstructor
         if ($constructor->getAttributes() !== []) {
             return 'The constructor has attributes.';
         }
-        foreach (NativeMethod::read($class->getName(), '__construct')->stmts ?? [] as $statement) {
+        foreach (DefaultExpression::method($constructor)->stmts ?? [] as $statement) {
             if ($statement instanceof Node\Stmt\Nop) {
                 continue;
             }
@@ -108,7 +108,11 @@ final class PureConstructor
         if ($class === null) {
             return false;
         }
-        $syntax = NativeMethod::read($class->getName(), '__construct')->params[$parameter->getPosition()]->default ?? null;
+        $constructor = $class->getConstructor();
+        if ($constructor === null) {
+            return false;
+        }
+        $syntax = DefaultExpression::method($constructor)->params[$parameter->getPosition()]->default ?? null;
 
         return $syntax instanceof Node\Expr && self::literal($syntax);
     }

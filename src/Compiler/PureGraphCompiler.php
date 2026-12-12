@@ -110,8 +110,21 @@ final class PureGraphCompiler
 
     private function constructor(ReflectionClass $class): void
     {
+        $seen = [];
         for ($ancestor = $class; $ancestor !== false; $ancestor = $ancestor->getParentClass()) {
-            $this->declaration($ancestor);
+            $this->composition($ancestor, $seen);
+        }
+    }
+
+    private function composition(ReflectionClass $class, array &$seen): void
+    {
+        if (isset($seen[$class->getName()])) {
+            return;
+        }
+        $seen[$class->getName()] = true;
+        $this->declaration($class);
+        foreach ($class->getTraits() as $trait) {
+            $this->composition($trait, $seen);
         }
     }
 
@@ -119,7 +132,6 @@ final class PureGraphCompiler
     {
         $boundaries = [
             'Internal ancestors retain native construction.' => $class->isInternal(),
-            'Trait construction is not flattened.' => $class->getTraits() !== [],
             'Class attributes retain live handling.' => $class->getAttributes() !== [],
             'A destructor can observe construction lifetime.' => $class->hasMethod('__destruct'),
             'Class constants retain native initialization.' => $class->getReflectionConstants() !== [],
@@ -161,7 +173,11 @@ final class PureGraphCompiler
                     || $parameter->isVariadic() || $parameter->isPassedByReference() || $parameter->getAttributes() !== []) {
                     throw new \LogicException('Cached constructor arguments require non-null class types without overrides or parameter attributes.');
                 }
-                $dependencies[] = $type->getName() === 'self' ? $parameter->getDeclaringClass()->getName() : $type->getName();
+                $dependencies[] = match ($type->getName()) {
+                    'self' => $parameter->getDeclaringClass()->getName(),
+                    'parent' => ($parameter->getDeclaringClass()->getParentClass() ?: throw new \LogicException('An unresolved parent type retains native construction.'))->getName(),
+                    default => $type->getName(),
+                };
             }
             if ($dependencies === []) {
                 return null;

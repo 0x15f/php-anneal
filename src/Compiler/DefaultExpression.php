@@ -10,6 +10,7 @@ use PhpParser\Node;
 use PhpParser\NodeFinder;
 use PhpParser\PrettyPrinter\Standard;
 use ReflectionClass;
+use ReflectionMethod;
 use ReflectionParameter;
 
 /** Read default syntax without executing object initializers or freezing configuration values. */
@@ -38,6 +39,22 @@ final class DefaultExpression
             return '('.(new Standard)->prettyPrintExpr(self::resolve($matches[0], $parameter)).')';
         }
         throw new LogicException('Default expression could not be proven from source.');
+    }
+
+    /** Identify the actual source body, including consumed trait aliases. */
+    public static function method(ReflectionMethod $method): Node\Stmt\ClassMethod
+    {
+        $file = $method->getFileName();
+        $line = $method->getStartLine();
+        if ($file === false || $line === false || ! is_file($file)) {
+            throw new LogicException('Constructor source is not a stable file.');
+        }
+        $matches = self::sourceMethods($method->getDeclaringClass(), $method->getName(), $line, Syntax::file($file));
+        if (count($matches) !== 1) {
+            throw new LogicException('Constructor source is ambiguous.');
+        }
+
+        return array_values($matches)[0];
     }
 
     /** Follow actual class/trait ownership and aliases; equal source lines alone do not prove identity. */

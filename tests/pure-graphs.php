@@ -40,6 +40,18 @@ class DeferredAncestor { private $flag = UndeclaredDefaults::VALUE; }
 class DeferredAncestorRoot extends DeferredAncestor { public function __construct(public Port $leaf) {} }
 class ImpureAncestor { public function __construct(public Port $leaf) { $GLOBALS['impureAncestor'] = true; } }
 class ImpureAncestorRoot extends ImpureAncestor {}
+trait StorageConstructor { public function __construct(public Port $leaf, public bool $enabled = true) {} }
+trait NestedStorageConstructor { use StorageConstructor; private array $traitDefaults = ['nested' => true]; public function traitDefaults(): array { return $this->traitDefaults; } }
+class TraitConstructorRoot { use NestedStorageConstructor; }
+class InheritedTraitRoot extends TraitConstructorRoot {}
+trait AlternateStorageConstructor { public function __construct(public Port $leaf, public bool $enabled = false) {} }
+class SelectedTraitRoot { use StorageConstructor, AlternateStorageConstructor { StorageConstructor::__construct insteadof AlternateStorageConstructor; } }
+trait AliasStorageConstructor { public function wire(Port $leaf, bool $enabled = true) { $this->leaf = $leaf; $this->enabled = $enabled; } }
+class AliasedTraitRoot { use AliasStorageConstructor { wire as __construct; } public Port $leaf; public bool $enabled; }
+trait DeferredTraitFields { private $value = UndeclaredDefaults::VALUE; }
+class DeferredTraitRoot { use DeferredTraitFields; public function __construct(public Port $leaf) {} }
+trait ImpureTraitConstructor { public function __construct(public Port $leaf) { $GLOBALS['impureTrait'] = true; } }
+class ImpureTraitRoot { use ImpureTraitConstructor; }
 class LifetimeAncestor { public function __destruct() { $GLOBALS['ancestorDestructions'] = true; } }
 class LifetimeAncestorRoot extends LifetimeAncestor { public function __construct(public Port $leaf) {} }
 trait AncestorFields { public array $values = []; }
@@ -99,7 +111,7 @@ SOURCE);
         || ($plans['PureFixture\\Leaf']['status'] ?? null) !== 'skipped') {
         throw new RuntimeException('Missing compiled/skipped graph planning report.');
     }
-    foreach (['ComputedRoot' => 'computed assignment', 'NarrowRoot' => 'parameter type', 'Lost' => 'Not every', 'ConstantRoot' => 'constants', 'DeferredDefaultRoot' => 'default expression', 'DeferredArrayRoot' => 'default expression', 'DeferredAncestorRoot' => 'default expression', 'ImpureAncestorRoot' => 'computed assignment', 'LifetimeAncestorRoot' => 'destructor', 'TraitAncestorRoot' => 'Trait', 'AttributedAncestorRoot' => 'attributes'] as $symbol => $reason) {
+    foreach (['ComputedRoot' => 'computed assignment', 'NarrowRoot' => 'parameter type', 'Lost' => 'Not every', 'ConstantRoot' => 'constants', 'DeferredDefaultRoot' => 'default expression', 'DeferredArrayRoot' => 'default expression', 'DeferredAncestorRoot' => 'default expression', 'ImpureAncestorRoot' => 'computed assignment', 'LifetimeAncestorRoot' => 'destructor', 'AttributedAncestorRoot' => 'attributes', 'DeferredTraitRoot' => 'default expression', 'ImpureTraitRoot' => 'computed assignment'] as $symbol => $reason) {
         $entry = $plans['PureFixture\\'.$symbol] ?? [];
         if (($entry['status'] ?? null) !== 'fallback' || ! str_contains($entry['reason'], $reason)) {
             throw new RuntimeException('Missing specific graph fallback reason for '.$symbol);
@@ -143,7 +155,7 @@ if ($compiled) {
     if (! method_exists($c, $name) || ! (new ReflectionMethod($c, $name))->invoke($c) instanceof PureFixture\Root) {
         throw new RuntimeException('Warm pure graph did not activate.');
     }
-    foreach ([PureFixture\Impure::class, PureFixture\Lost::class, PureFixture\ConstantRoot::class, PureFixture\TickRoot::class, PureFixture\StaticAssignmentRoot::class, PureFixture\ComputedRoot::class, PureFixture\NarrowRoot::class, PureFixture\DeferredDefaultRoot::class, PureFixture\DeferredParameterRoot::class, PureFixture\DeferredAncestorRoot::class, PureFixture\ImpureAncestorRoot::class, PureFixture\LifetimeAncestorRoot::class, PureFixture\TraitAncestorRoot::class, PureFixture\AttributedAncestorRoot::class] as $unsupported) {
+    foreach ([PureFixture\Impure::class, PureFixture\Lost::class, PureFixture\ConstantRoot::class, PureFixture\TickRoot::class, PureFixture\StaticAssignmentRoot::class, PureFixture\ComputedRoot::class, PureFixture\NarrowRoot::class, PureFixture\DeferredDefaultRoot::class, PureFixture\DeferredParameterRoot::class, PureFixture\DeferredAncestorRoot::class, PureFixture\ImpureAncestorRoot::class, PureFixture\LifetimeAncestorRoot::class, PureFixture\AttributedAncestorRoot::class, PureFixture\DeferredTraitRoot::class, PureFixture\ImpureTraitRoot::class] as $unsupported) {
         if (method_exists($c, '__annealPure_'.substr(hash('sha256', $unsupported), 0, 20))) {
             throw new RuntimeException('Application behavior or default initialization was flattened.');
         }
@@ -217,7 +229,7 @@ foreach (['buildStack', 'with'] as $property) {
 }
 $rows[] = $pointers;
 $reset();
-foreach ([PureFixture\AssignedRoot::class, PureFixture\UntypedRoot::class, PureFixture\ReadonlyRoot::class, PureFixture\MixedRoot::class, PureFixture\DefaultRoot::class, PureFixture\LiteralRoot::class, PureFixture\StaticDefaultsRoot::class, PureFixture\InheritedStorageRoot::class] as $assignedType) {
+foreach ([PureFixture\AssignedRoot::class, PureFixture\UntypedRoot::class, PureFixture\ReadonlyRoot::class, PureFixture\MixedRoot::class, PureFixture\DefaultRoot::class, PureFixture\LiteralRoot::class, PureFixture\StaticDefaultsRoot::class, PureFixture\InheritedStorageRoot::class, PureFixture\TraitAncestorRoot::class, PureFixture\TraitConstructorRoot::class, PureFixture\InheritedTraitRoot::class, PureFixture\AliasedTraitRoot::class, PureFixture\SelectedTraitRoot::class] as $assignedType) {
     $c->make($assignedType); $assigned = $c->make($assignedType);
     $assignedName = '__annealPure_'.substr(hash('sha256', $assignedType), 0, 20);
     if ($compiled && ! (new ReflectionMethod($c, $assignedName))->invoke($c) instanceof $assignedType) {
@@ -275,6 +287,12 @@ $rows[] = [$direct::class, $GLOBALS['rootProviderLoads'] ?? 0];
 $provided = $c->make(PureFixture\Root::class);
 $rows[] = [$provided::class, $GLOBALS['rootProviderLoads'] ?? 0, $provided === $c->make(PureFixture\Root::class)];
 Illuminate\Container\Container::setInstance(null);
+$selected = $c->make(PureFixture\SelectedTraitRoot::class);
+$rows[] = [$selected->leaf::class, $selected->enabled];
+$aliased = $c->make(PureFixture\AliasedTraitRoot::class);
+$rows[] = [$aliased->leaf::class, $aliased->enabled];
+$trait = $c->make(PureFixture\InheritedTraitRoot::class);
+$rows[] = [$trait->leaf::class, $trait->enabled, $trait->traitDefaults()];
 $inherited = $c->make(PureFixture\InheritedStorageRoot::class);
 $rows[] = [$inherited->leaf::class, $inherited->defaults()];
 $left = $c->make(PureFixture\LiteralRoot::class); $right = $c->make(PureFixture\LiteralRoot::class);

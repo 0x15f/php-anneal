@@ -50,6 +50,14 @@ class CachedMixedRoot extends CachedOptionsBase
 
 class CachedInheritedRoot extends CachedMixedRoot {}
 
+class CachedEmptyParent {}
+class CachedParentRoot extends CachedEmptyParent
+{
+    public function __construct(public parent $base, public CachedTwig $twig) {}
+}
+
+class CachedInheritedParentRoot extends CachedParentRoot {}
+
 $root = sys_get_temp_dir().'/anneal-cached-graphs-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
@@ -59,7 +67,7 @@ try {
     $c->bind(CachedPort::class, static function () use ($secret) {
         throw new RuntimeException($secret);
     });
-    $configuration = new Configuration($root, classes: [CachedRoot::class, CachedMixedRoot::class, CachedInheritedRoot::class], passes: ['container', 'graphs'], intrinsics: ['framework.stock-helpers', 'graphs.stages', 'graphs.pure', 'graphs.instances']);
+    $configuration = new Configuration($root, classes: [CachedRoot::class, CachedMixedRoot::class, CachedInheritedRoot::class, CachedParentRoot::class, CachedInheritedParentRoot::class], passes: ['container', 'graphs'], intrinsics: ['framework.stock-helpers', 'graphs.stages', 'graphs.pure', 'graphs.instances']);
     $manifest = (new Compiler)->run($configuration, application: $c);
     if (isset($GLOBALS['serviceConstructions']) || str_contains(json_encode($manifest, JSON_THROW_ON_ERROR), $secret) || str_contains(json_encode($manifest, JSON_THROW_ON_ERROR), 'synthetic-unreported-option')) {
         throw new RuntimeException('Planning executed services or captured factory data.');
@@ -259,6 +267,25 @@ try {
         $custom->make(CachedTwig::class);
         if ($custom->make(CachedInheritedRoot::class)->enabled !== false) {
             throw new RuntimeException('Omitted default bypassed a custom primitive resolver.');
+        }
+    }
+    foreach ([CachedParentRoot::class, CachedInheritedParentRoot::class] as $parentRoot) {
+        foreach ([Container::class, Anneal\Generated\Container::class] as $type) {
+            $c = new $type;
+            $base = new CachedEmptyParent;
+            $c->instance(CachedEmptyParent::class, $base);
+            $c->make(CachedTwig::class);
+            if ($type !== Container::class) {
+                $method = '__annealMixed_'.substr(hash('sha256', $parentRoot), 0, 20);
+                if (! (new ReflectionMethod($c, $method))->invoke($c) instanceof $parentRoot) {
+                    throw new RuntimeException('Declaring-scope parent dependency did not activate.');
+                }
+            }
+            $first = $c->make($parentRoot);
+            $second = $c->make($parentRoot);
+            if ($first->base !== $base || $first->twig === $second->twig) {
+                throw new RuntimeException('Declaring-scope parent dependency changed cache or transient identity.');
+            }
         }
     }
     echo "PASS cached/mixed opaque dependencies, callbacks, fallback, identity, construction counts, resolution state and ambient pointers\n";

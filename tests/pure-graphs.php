@@ -26,10 +26,11 @@ class AssignedRoot { public Port $leaf; public AssignedBranch $branch; public fu
 class UntypedRoot { public $leaf = null; public function __construct(Port $leaf) { $this->leaf = $leaf; } }
 class ReadonlyRoot { public readonly Port $leaf; public function __construct(Port $leaf) { $this->leaf = $leaf; } }
 class MixedRoot { public Port $other; public function __construct(public Port $leaf, Port $other) { $this->other = $other; } }
-class LiteralRoot { public Port $leaf; public string $label = 'literal'; public int $offset = -2; public float $ratio = +0.25; public bool $enabled = true; public array $options = ['mode' => 'a', '2' => 'numeric', 'nested' => [false, null, 2.5, -7], -2 => 'signed']; public function __construct(Port $leaf) { $this->leaf = $leaf; } }
+class LiteralRoot { public ?string $name; public Port $leaf; public string $label = 'literal'; public int $offset = -2; public float $ratio = +0.25; public bool $enabled = true; public array $options = ['mode' => 'a', '2' => 'numeric', 'nested' => [false, null, 2.5, -7], -2 => 'signed']; public function __construct(Port $leaf, bool $enabled = true, ?string $name = null) { $this->leaf = $leaf; $this->enabled = $enabled; $this->name = $name; } }
 class StaticDefaultsRoot { public static array $cache = ['initialized' => true]; public function __construct(public Port $leaf) {} }
 class StaticAssignmentRoot { public static $leaf = null; public function __construct(Port $leaf) { $this->leaf = $leaf; } }
 class DeferredArrayRoot { public array $values = [UndeclaredDefaults::VALUE]; public function __construct(public Port $leaf) {} }
+class DeferredParameterRoot { public function __construct(public Port $leaf, public string $label = UndeclaredDefaults::VALUE) {} }
 class DeferredDefaultRoot { public $flag = UndeclaredDefaults::VALUE; public function __construct(public Port $leaf) {} }
 class ComputedRoot { public Port $leaf; public function __construct(Port $leaf) { $this->leaf = (static fn ($value) => $value)($leaf); } }
 class NarrowRoot { public Leaf $leaf; public function __construct(Port $leaf) { $this->leaf = $leaf; } }
@@ -72,7 +73,7 @@ SOURCE);
         spl_autoload_unregister($defaultLoader);
     }
     if ($defaultLoads !== []) {
-        throw new RuntimeException('Constructor planning evaluated a property default.');
+        throw new RuntimeException('Constructor planning evaluated an initializer.');
     }
     StaticDefaultsRoot::$cache = [];
     unset($staticValue);
@@ -129,7 +130,7 @@ if ($compiled) {
     if (! method_exists($c, $name) || ! (new ReflectionMethod($c, $name))->invoke($c) instanceof PureFixture\Root) {
         throw new RuntimeException('Warm pure graph did not activate.');
     }
-    foreach ([PureFixture\Impure::class, PureFixture\Lost::class, PureFixture\ConstantRoot::class, PureFixture\TickRoot::class, PureFixture\StaticAssignmentRoot::class, PureFixture\ComputedRoot::class, PureFixture\NarrowRoot::class, PureFixture\DeferredDefaultRoot::class] as $unsupported) {
+    foreach ([PureFixture\Impure::class, PureFixture\Lost::class, PureFixture\ConstantRoot::class, PureFixture\TickRoot::class, PureFixture\StaticAssignmentRoot::class, PureFixture\ComputedRoot::class, PureFixture\NarrowRoot::class, PureFixture\DeferredDefaultRoot::class, PureFixture\DeferredParameterRoot::class] as $unsupported) {
         if (method_exists($c, '__annealPure_'.substr(hash('sha256', $unsupported), 0, 20))) {
             throw new RuntimeException('Application behavior or default initialization was flattened.');
         }
@@ -268,6 +269,22 @@ PureFixture\StaticDefaultsRoot::$cache = ['live' => 'synthetic-live-static-value
 $c->make(PureFixture\StaticDefaultsRoot::class);
 $rows[] = PureFixture\StaticDefaultsRoot::$cache;
 $reset();
+$constantLoads = [];
+$loader = static function ($class) use (&$constantLoads) {
+    if ($class === 'PureFixture\\UndeclaredDefaults') {
+        $constantLoads[] = $class;
+        eval('namespace PureFixture; class UndeclaredDefaults { public const VALUE = "runtime-default"; }');
+    }
+};
+spl_autoload_register($loader, true, true);
+try {
+    $overridden = $c->make(PureFixture\DeferredParameterRoot::class, ['label' => 'override']);
+    if ($constantLoads !== []) { throw new RuntimeException('An overridden constant default was evaluated.'); }
+    $defaulted = $c->make(PureFixture\DeferredParameterRoot::class);
+    $rows[] = [$overridden->label, $defaulted->label, count($constantLoads)];
+} finally {
+    spl_autoload_unregister($loader);
+}
 $weak = WeakReference::create($c);
 $c = null; gc_collect_cycles();
 $rows[] = $weak->get() === null;

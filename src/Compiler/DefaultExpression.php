@@ -102,6 +102,9 @@ final class DefaultExpression
             }
             $constant = $node->name->toString();
             if (strtolower($constant) !== 'class') {
+                if (! class_exists($class, false) && ! interface_exists($class, false) && ! trait_exists($class, false)) {
+                    throw new LogicException('An unloaded constant owner retains native default evaluation.');
+                }
                 $reflection = (new ReflectionClass($class))->getReflectionConstant($constant);
                 if ($reflection === false || ! $reflection->isPublic()) {
                     throw new LogicException('Non-public constant defaults retain their original scope.');

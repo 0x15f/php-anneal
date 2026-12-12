@@ -9,6 +9,7 @@ use Anneal\Source\Syntax;
 use PhpParser\Node;
 use ReflectionClass;
 use ReflectionNamedType;
+use ReflectionParameter;
 
 /** Prove storage-only initialization without evaluating property defaults. */
 final class PureConstructor
@@ -85,7 +86,7 @@ final class PureConstructor
             $type = $property->getType();
             $parameterType = $parameter->getType();
             if ($type !== null && (! $type instanceof ReflectionNamedType || ! $parameterType instanceof ReflectionNamedType
-                || $type->isBuiltin() || $type->getName() !== $parameterType->getName())) {
+                || $type->getName() !== $parameterType->getName() || ($parameterType->allowsNull() && ! $type->allowsNull()))) {
                 return 'Property $'.$name.' has an unsupported or different parameter type.';
             }
             $stored[$parameter->getName()] = true;
@@ -93,6 +94,23 @@ final class PureConstructor
         }
 
         return count($stored) === count($parameters) ? null : 'Not every constructor parameter is stored in a property.';
+    }
+
+    /** Omit literal primitive defaults; the engine initializes them at each call. */
+    public static function omittedDefault(ReflectionParameter $parameter): bool
+    {
+        $type = $parameter->getType();
+        if (! $parameter->isDefaultValueAvailable() || ! $parameter->isOptional() || $parameter->isVariadic() || $parameter->isPassedByReference()
+            || $parameter->getAttributes() !== [] || ($type !== null && (! $type instanceof ReflectionNamedType || ! $type->isBuiltin()))) {
+            return false;
+        }
+        $class = $parameter->getDeclaringClass();
+        if ($class === null) {
+            return false;
+        }
+        $syntax = NativeMethod::read($class->getName(), '__construct')->params[$parameter->getPosition()]->default ?? null;
+
+        return $syntax instanceof Node\Expr && self::literal($syntax);
     }
 
     /** Recognize syntax only: never ask reflection to evaluate an initializer. */

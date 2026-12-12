@@ -85,6 +85,9 @@ final class PureGraphCompiler
         $arguments = [];
         if (($constructor = $class->getConstructor()) !== null) {
             foreach ($constructor->getParameters() as $parameter) {
+                if (PureConstructor::omittedDefault($parameter)) {
+                    continue;
+                }
                 $type = $parameter->getType();
                 if ($parameter->getAttributes() !== [] || $parameter->isPassedByReference() || $parameter->isVariadic()
                     || $parameter->isDefaultValueAvailable() || ! $type instanceof ReflectionNamedType || $type->isBuiltin() || $type->allowsNull()) {
@@ -143,6 +146,9 @@ final class PureGraphCompiler
             }
             $dependencies = [];
             foreach ($reflection->getConstructor()?->getParameters() ?? [] as $parameter) {
+                if (PureConstructor::omittedDefault($parameter)) {
+                    continue;
+                }
                 $type = $parameter->getType();
                 if (! $type instanceof ReflectionNamedType || $type->isBuiltin() || $type->allowsNull() || $parameter->isDefaultValueAvailable()
                     || $parameter->isVariadic() || $parameter->isPassedByReference() || $parameter->getAttributes() !== []) {

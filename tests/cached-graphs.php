@@ -36,7 +36,7 @@ class CachedTwig
 }
 class CachedMixedRoot
 {
-    public function __construct(public CachedPort $port, public CachedTwig $twig) {}
+    public function __construct(public CachedPort $port, public CachedTwig $twig, public bool $enabled = true, public array $options = ['nested' => [1, false, null]], public ?string $label = null, public $mode = 'synthetic-unreported-option') {}
 }
 
 $root = sys_get_temp_dir().'/anneal-cached-graphs-'.bin2hex(random_bytes(6));
@@ -50,7 +50,7 @@ try {
     });
     $configuration = new Configuration($root, classes: [CachedRoot::class, CachedMixedRoot::class], passes: ['container', 'graphs'], intrinsics: ['framework.stock-helpers', 'graphs.stages', 'graphs.pure', 'graphs.instances']);
     $manifest = (new Compiler)->run($configuration, application: $c);
-    if (isset($GLOBALS['serviceConstructions']) || str_contains(json_encode($manifest, JSON_THROW_ON_ERROR), $secret)) {
+    if (isset($GLOBALS['serviceConstructions']) || str_contains(json_encode($manifest, JSON_THROW_ON_ERROR), $secret) || str_contains(json_encode($manifest, JSON_THROW_ON_ERROR), 'synthetic-unreported-option')) {
         throw new RuntimeException('Planning executed services or captured factory data.');
     }
     if (($manifest['pure_graphs'][CachedMixedRoot::class]['mixed_transient_dependencies'] ?? null) !== [CachedTwig::class]) {
@@ -159,7 +159,7 @@ try {
     if ($errors[0] !== $errors[1]) {
         throw new RuntimeException('Incompatible cache error or stack cleanup differs from native: '.json_encode($errors));
     }
-    foreach (['warm', 'cold', 'callback', 'replacement', 'all-cached'] as $scenario) {
+    foreach (['warm', 'cold', 'callback', 'replacement', 'all-cached', 'primitive-context'] as $scenario) {
         $states = [];
         foreach ([Container::class, Anneal\Generated\Container::class] as $type) {
             $c = new $type;
@@ -176,6 +176,9 @@ try {
                 $c->afterResolving(CachedTwig::class, function () use (&$calls) {
                     $calls++;
                 });
+            }
+            if ($scenario === 'primitive-context') {
+                $c->when(CachedMixedRoot::class)->needs('$enabled')->give(false);
             }
             if ($scenario === 'replacement') {
                 $port = new CachedOpaque;
@@ -205,6 +208,13 @@ try {
             }
             $first = $c->make(CachedMixedRoot::class);
             $second = $c->make(CachedMixedRoot::class);
+            if ($first->enabled !== ($scenario !== 'primitive-context') || $first->options !== ['nested' => [1, false, null]] || $first->label !== null || $first->mode !== 'synthetic-unreported-option') {
+                throw new RuntimeException('Omitted constructor defaults changed values.');
+            }
+            $first->options['nested'][] = 'local';
+            if ($second->options !== ['nested' => [1, false, null]]) {
+                throw new RuntimeException('Omitted array defaults lost copy-on-write isolation.');
+            }
             $state = [];
             foreach (['resolved', 'with', 'buildStack'] as $property) {
                 $value = (new ReflectionProperty(Container::class, $property))->getValue($c);
@@ -214,6 +224,25 @@ try {
         }
         if ($states[0] !== $states[1]) {
             throw new RuntimeException('Mixed construction differs from native: '.$scenario.' '.json_encode($states));
+        }
+    }
+    foreach ([new class extends Container
+    {
+        protected function resolvePrimitive(ReflectionParameter $parameter)
+        {
+            return $parameter->getName() === 'enabled' ? false : parent::resolvePrimitive($parameter);
+        }
+    }, new class extends Anneal\Generated\Container
+    {
+        protected function resolvePrimitive(ReflectionParameter $parameter)
+        {
+            return $parameter->getName() === 'enabled' ? false : parent::resolvePrimitive($parameter);
+        }
+    }] as $custom) {
+        $custom->instance(CachedPort::class, new CachedOpaque);
+        $custom->make(CachedTwig::class);
+        if ($custom->make(CachedMixedRoot::class)->enabled !== false) {
+            throw new RuntimeException('Omitted default bypassed a custom primitive resolver.');
         }
     }
     echo "PASS cached/mixed opaque dependencies, callbacks, fallback, identity, construction counts, resolution state and ambient pointers\n";

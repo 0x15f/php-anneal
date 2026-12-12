@@ -27,7 +27,7 @@ jobs:
       - run: npm run build
         working-directory: site
         env:
-          SITE_URL: ${{ vars.SITE_URL || 'https://elidephp.com' }}
+          SITE_URL: ${{ vars.SITE_URL || 'https://0x15f.github.io/elide' }}
       - if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3
         with:

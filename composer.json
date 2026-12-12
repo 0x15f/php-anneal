@@ -38,5 +38,5 @@
         "issues": "https://github.com/0x15f/elide/issues",
         "source": "https://github.com/0x15f/elide"
     },
-    "archive": {"exclude": ["/vendor", "/tests", "/benchmarks", "/.github", "/composer.lock", "/build", "/.elide*", "/.cache"]}
+    "archive": {"exclude": ["/vendor", "/tests", "/benchmarks", "/site", "/.github", "/composer.lock", "/build", "/.elide*", "/.cache"]}
 }

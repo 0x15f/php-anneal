@@ -220,6 +220,8 @@ Add `graphs.pure` alongside `graphs.stages` and `framework.stock-helpers` to fla
 
 `php benchmarks/application.php --pure-graphs --json` adds a flattening control with `pure_graph_ready` to confirm activation. Reports also measure a graph nested inside an ordinary constructor as `di_nested_ns`. See [the pure graph notes](docs/experiments/pure-graphs.md) for eligibility, validation and measured limits.
 
+`php benchmarks/application.php --cached-graphs --json` uses a cached service shared across nested dependencies and runs nine fully rotated trials. It reports branch/root activation separately and adds a DI-only control to isolate broader SDK overhead. See [the cached application experiment](docs/experiments/cached-application.md) for the workload and remaining recursive-cache boundary.
+
 Use `--assignment-graphs --json` to run the same application benchmark with ordinary constructor assignments instead of promoted properties; it requires active flattening in every pure-mode process.
 
 A six-trial Laravel 13 / PHP 8.4.7 OPcache/tracing-JIT run with active flattening measured the direct graph at 5.49 µs native versus 2.08 µs compiled (about 62% saved), and a graph inside an ordinary constructor at 6.95 µs versus 4.07 µs (about 41%). Singleton resolution stayed around 162–163 ns. HTTP throughput was 3,724 cycles/s native versus 3,655 compiled, so this establishes a DI improvement rather than an overall request-throughput win. Peak PHP allocation was 12 MiB native versus 16 MiB with flattening. These synthetic results apply to the eligible warm graph, not arbitrary application code.

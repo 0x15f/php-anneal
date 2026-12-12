@@ -1,3 +1,12 @@
+<p align="center">
+  <a href="https://github.com/0x15f/elide">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="site/public/brand/logo-dark.svg">
+      <img src="site/public/brand/logo.svg" alt="Elide" height="64">
+    </picture>
+  </a>
+</p>
+
 # Elide
 
 **Ahead-of-time transpilation for Laravel applications.**

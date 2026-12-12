@@ -49,7 +49,7 @@ try {
     }
     for ($index = 0; $index < $zip->numFiles; $index++) {
         $name = $zip->getNameIndex($index);
-        if (preg_match('~(^|/)(vendor|tests|benchmarks|\.git|\.github|\.cache|build)/|(^|/)\.elide[^/]*(/|$)|(^|/)composer\.lock$|(^|/)\.env($|\.)~', $name)) {
+        if (preg_match('~(^|/)(vendor|tests|benchmarks|site|\.git|\.github|\.cache|build)/|(^|/)\.elide[^/]*(/|$)|(^|/)composer\.lock$|(^|/)\.env($|\.)~', $name)) {
             throw new RuntimeException('Distribution includes a development, generated or private configuration artifact.');
         }
     }

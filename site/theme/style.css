@@ -198,8 +198,8 @@ kbd { font-size: 11px; padding: 1px 6px; border: 1px solid var(--line); border-b
 .sidebar .group:first-child { margin-top: 0; }
 .sidebar ul { list-style: none; margin: 0; padding: 0; }
 .sidebar a { display: block; padding: 5px 10px; border-radius: 7px; color: var(--fg-2); font-size: 14.5px; line-height: 1.45; }
-.sidebar a:hover { color: var(--fg); background: var(--bg-2); text-decoration: none; }
-.sidebar a[aria-current] { color: var(--fg); background: var(--bg-2); font-weight: 600; box-shadow: inset 2px 0 0 var(--accent); }
+.sidebar a:hover { color: var(--fg); text-decoration: none; }
+.sidebar a[aria-current] { color: var(--fg); font-weight: 600; }
 
 .content { min-width: 0; padding: 44px 56px 80px; max-width: 860px; }
 .content > h1 { margin: 10px 0 24px; font-size: 40px; line-height: 1.1; letter-spacing: -0.04em; text-wrap: balance; }

@@ -12,6 +12,7 @@ if (! extension_loaded('curl')) {
 
 // Real TCP transport around a single persistent Laravel kernel, not FPM or Octane.
 $smoke = in_array('--smoke', $argv, true);
+$diagnostics = in_array('--diagnostics', $argv, true);
 $options = ['mode' => 'stock', 'pairs' => $smoke ? 2 : 20, 'requests' => $smoke ? 16 : 5000, 'concurrency' => $smoke ? 2 : 8, 'warmup' => $smoke ? 8 : 256];
 foreach ($argv as $argument) {
     if (preg_match('/^--(mode|pairs|requests|concurrency|warmup)=(.+)$/', $argument, $match)) {
@@ -128,8 +129,8 @@ SERVER;
                 throw new RuntimeException('Worker did not bind an ephemeral loopback address.');
             }
             $url = 'http://'.$state['address'].'/bench';
-            loadHttp($url, $options['warmup'], $options['concurrency']);
-            $row = loadHttp($url, $options['requests'], $options['concurrency']);
+            loadHttp($url, $options['warmup'], $options['concurrency'], $diagnostics);
+            $row = loadHttp($url, $options['requests'], $options['concurrency'], $diagnostics);
             $raw[$mode][] = ['pair' => $pair, ...$state, ...$row];
             proc_terminate($worker);
             fclose($pipes[1]);
@@ -149,7 +150,7 @@ SERVER;
     $variance = count($logs) > 1 ? array_sum(array_map(static fn ($value) => ($value - $mean) ** 2, $logs)) / (count($logs) - 1) : 0;
     // 1.96 is conservative relative to one-sided 95% t with >= 10 pairs.
     $lower = count($logs) >= 10 ? exp($mean - 1.96 * sqrt($variance / count($logs))) : null;
-    echo json_encode(['server' => 'custom single persistent PHP worker; real loopback HTTP/1.1; not FPM/Octane', 'timing' => 'client wall clock includes TCP, HTTP transfer and complete kernel handle/terminate/scoped reset; client response verification excluded', 'options' => $options, 'php' => PHP_VERSION, 'smoke' => $smoke, 'confidence' => ['level' => 0.95, 'sidedness' => 'one-sided', 'critical_value' => 1.96, 'minimum_pairs' => 10, 'required_throughput_ratio' => 1.30], 'paired_throughput_ratios' => $ratios, 'geometric_mean_ratio' => exp($mean), 'conservative_lower_bound' => $lower, 'accepted_30_percent' => ! $smoke && $lower !== null && $lower >= 1.30, 'raw' => $raw], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n";
+    echo json_encode(['server' => 'custom single persistent PHP worker; real loopback HTTP/1.1; not FPM/Octane', 'timing' => 'client wall clock includes TCP, HTTP transfer and complete kernel handle/terminate/scoped reset; client response verification excluded', 'options' => $options, 'php' => PHP_VERSION, 'smoke' => $smoke, 'diagnostics' => $diagnostics, 'confidence' => ['level' => 0.95, 'sidedness' => 'one-sided', 'critical_value' => 1.96, 'minimum_pairs' => 10, 'required_throughput_ratio' => 1.30], 'paired_throughput_ratios' => $ratios, 'geometric_mean_ratio' => exp($mean), 'conservative_lower_bound' => $lower, 'accepted_30_percent' => ! $smoke && ! $diagnostics && $lower !== null && $lower >= 1.30, 'raw' => $raw], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n";
 } finally {
     if (is_resource($worker)) {
         proc_terminate($worker);
@@ -166,27 +167,35 @@ SERVER;
 }
 
 /** Fixed-count concurrent HTTP client; inspect every response after timing. */
-function loadHttp(string $url, int $requests, int $concurrency): array
+function loadHttp(string $url, int $requests, int $concurrency, bool $diagnostics = false): array
 {
     $multi = curl_multi_init();
     $handles = [];
     $responses = [];
     $sent = 0;
     $payload = json_encode(['name' => ' Example ', 'items' => [['count' => 1], ['count' => 2], ['count' => 3]]], JSON_THROW_ON_ERROR);
-    $add = static function () use ($multi, &$handles, &$sent, $url, $payload): void {
+    $add = static function () use ($multi, &$handles, &$sent, $url, $payload, $diagnostics): void {
         $handle = curl_init($url);
-        curl_setopt_array($handle, [CURLOPT_PROXY => '', CURLOPT_POST => true, CURLOPT_POSTFIELDS => $payload, CURLOPT_HTTPHEADER => ['Accept: application/json', 'Content-Type: application/json', 'Expect:'], CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1]);
+        curl_setopt_array($handle, [CURLOPT_HEADER => $diagnostics, CURLOPT_PROXY => '', CURLOPT_POST => true, CURLOPT_POSTFIELDS => $payload, CURLOPT_HTTPHEADER => ['Accept: application/json', 'Content-Type: application/json', 'Expect:'], CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 30, CURLOPT_HTTP_VERSION => CURL_HTTP_VERSION_1_1]);
         $handles[spl_object_id($handle)] = $handle;
         curl_multi_add_handle($multi, $handle);
         $sent++;
     };
+    $components = ['exec_ns' => 0, 'drain_replenish_ns' => 0, 'select_ns' => 0, 'select_calls' => 0, 'max_select_ns' => 0, 'select_over_100ms' => 0];
+    $usage = $diagnostics ? getrusage() : [];
     $start = hrtime(true);
     try {
         for ($i = 0; $i < min($concurrency, $requests); $i++) {
             $add();
         }
         do {
+            $componentStart = $diagnostics ? hrtime(true) : 0;
             $result = curl_multi_exec($multi, $active);
+            if ($diagnostics) {
+                $components['exec_ns'] += hrtime(true) - $componentStart;
+                $componentStart = hrtime(true);
+            }
+            $added = false;
             if ($result !== CURLM_OK) {
                 throw new RuntimeException('Concurrent HTTP client failed: '.curl_multi_strerror($result));
             }
@@ -195,18 +204,34 @@ function loadHttp(string $url, int $requests, int $concurrency): array
                 if ($info['result'] !== CURLE_OK) {
                     throw new RuntimeException('HTTP transfer failed: '.curl_error($handle));
                 }
-                $responses[] = ['status' => curl_getinfo($handle, CURLINFO_RESPONSE_CODE), 'body' => curl_multi_getcontent($handle), 'us' => curl_getinfo($handle, CURLINFO_TOTAL_TIME) * 1e6];
+                $responses[] = ['status' => curl_getinfo($handle, CURLINFO_RESPONSE_CODE), 'body' => curl_multi_getcontent($handle), 'header_bytes' => $diagnostics ? curl_getinfo($handle, CURLINFO_HEADER_SIZE) : 0, 'us' => curl_getinfo($handle, CURLINFO_TOTAL_TIME) * 1e6];
                 curl_multi_remove_handle($multi, $handle);
                 unset($handles[spl_object_id($handle)]);
                 if ($sent < $requests) {
                     $add();
-                    $active++;
+                    $added = true;
                 }
             }
-            if ($active > 0 && curl_multi_select($multi, 1.0) === -1) {
-                usleep(1000);
+            if ($diagnostics) {
+                $components['drain_replenish_ns'] += hrtime(true) - $componentStart;
             }
-        } while ($active > 0);
+            // Newly queued handles must be driven before waiting on their sockets.
+            // https://curl.se/libcurl/c/curl_multi_perform.html
+            if ($handles !== [] && ! $added) {
+                $componentStart = $diagnostics ? hrtime(true) : 0;
+                $selected = curl_multi_select($multi, 1.0);
+                if ($diagnostics) {
+                    $wait = hrtime(true) - $componentStart;
+                    $components['select_ns'] += $wait;
+                    $components['select_calls']++;
+                    $components['max_select_ns'] = max($components['max_select_ns'], $wait);
+                    $components['select_over_100ms'] += $wait > 100000000 ? 1 : 0;
+                }
+                if ($selected === -1) {
+                    usleep(1000);
+                }
+            }
+        } while ($handles !== []);
         $elapsed = hrtime(true) - $start;
     } finally {
         foreach ($handles as $handle) {
@@ -217,9 +242,30 @@ function loadHttp(string $url, int $requests, int $concurrency): array
     if (count($responses) !== $requests) {
         throw new RuntimeException('HTTP response count mismatch.');
     }
+    $endUsage = $diagnostics ? getrusage() : [];
+    if ($diagnostics) {
+        $components['client_cpu_ms'] = 0;
+        foreach (['utime', 'stime'] as $kind) {
+            $components['client_cpu_ms'] += (($endUsage['ru_'.$kind.'.tv_sec'] - $usage['ru_'.$kind.'.tv_sec']) * 1000)
+                + (($endUsage['ru_'.$kind.'.tv_usec'] - $usage['ru_'.$kind.'.tv_usec']) / 1000);
+        }
+    }
+    $serverTotals = [];
     $hash = hash_init('sha256');
     $scopes = [];
     foreach ($responses as $response) {
+        if ($response['header_bytes'] > 0) {
+            $headers = substr($response['body'], 0, $response['header_bytes']);
+            $response['body'] = substr($response['body'], $response['header_bytes']);
+            if (preg_match('/^X-Anneal-Timing: ([^\r\n]+)$/mi', $headers, $timing)) {
+                foreach (json_decode(base64_decode(trim($timing[1]), true), true, flags: JSON_THROW_ON_ERROR) as $name => $value) {
+                    if (! is_numeric($value)) {
+                        throw new RuntimeException('Invalid server diagnostic timing.');
+                    }
+                    $serverTotals[$name] = ($serverTotals[$name] ?? 0) + $value;
+                }
+            }
+        }
         $data = json_decode($response['body'], true, flags: JSON_THROW_ON_ERROR);
         $scope = $data['scope'] ?? null;
         if ($response['status'] !== 200 || ! is_int($scope) || $scope < 1 || $data !== ['name' => 'Example', 'counts' => [1, 2, 3], 'graph' => 4, 'scope' => $scope, 'hops' => 3, 'job' => $scope + 2, 'event' => [$scope + 2]]) {
@@ -238,5 +284,5 @@ function loadHttp(string $url, int $requests, int $concurrency): array
     $times = array_column($responses, 'us');
     sort($times);
 
-    return ['requests' => $requests, 'throughput' => $requests * 1e9 / $elapsed, 'elapsed_ms' => $elapsed / 1e6, 'p50_us' => $times[(int) floor(($requests - 1) * 0.50)], 'p95_us' => $times[(int) floor(($requests - 1) * 0.95)], 'p99_us' => $times[(int) floor(($requests - 1) * 0.99)], 'response_hash' => hash_final($hash)];
+    return ['client_diagnostics' => $diagnostics ? $components : null, 'server_diagnostics' => $serverTotals, 'requests' => $requests, 'throughput' => $requests * 1e9 / $elapsed, 'elapsed_ms' => $elapsed / 1e6, 'p50_us' => $times[(int) floor(($requests - 1) * 0.50)], 'p95_us' => $times[(int) floor(($requests - 1) * 0.95)], 'p99_us' => $times[(int) floor(($requests - 1) * 0.99)], 'response_hash' => hash_final($hash)];
 }

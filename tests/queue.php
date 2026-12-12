@@ -89,7 +89,7 @@ mkdir($root.'/bootstrap/cache', 0700, true);
 mkdir($root.'/storage/logs', 0700, true);
 Filesystem::write($root.'/composer.json', '{"name":"demo/application"}');
 try {
-    $manifest = (new Compiler)->run(new Configuration($root, classes: [JobScope::class, QueuedWork::class, JobTrace::class], passes: ['container', 'methods']));
+    $manifest = (new Compiler)->run(new Configuration($root, classes: [JobScope::class, QueuedWork::class, JobTrace::class], passes: ['container', 'methods'], intrinsics: ['framework.stock-helpers']));
     if (count(array_filter($manifest['diagnostics'], fn ($d) => $d->pass === 'methods' && $d->status === 'compiled' && $d->symbol === QueuedWork::class.'::handle')) !== 1) {
         throw new RuntimeException('Queued handle injection was not compiled.');
     }

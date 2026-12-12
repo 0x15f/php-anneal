@@ -8,6 +8,7 @@ use Elide\Diagnostic;
 use Elide\Source\Metadata;
 use Elide\Source\Syntax;
 use PhpParser\Node;
+use PhpParser\NodeFinder;
 use PhpParser\NodeTraverser;
 use PhpParser\NodeVisitor\CloningVisitor;
 use PhpParser\NodeVisitorAbstract;
@@ -22,6 +23,9 @@ final class FormRequestCompiler
     public function compile(array $classes, string $root): array
     {
         if (! FormRequestAttributeRecipe::supported()) {
+            $this->diagnostics[] = new Diagnostic('form-request-attributes', 'fallback', 'Illuminate\\Foundation\\Http\\FormRequest::nearestClassWithAttribute',
+                'Unsupported attribute lookup or source execution/identity policy retains the native FormRequest implementation.');
+
             return ['files' => [], 'map' => []];
         }
         $prefix = FormRequestAttributeRecipe::prefix($classes, $root);
@@ -31,16 +35,18 @@ final class FormRequestCompiler
         $class = new ReflectionClass('Illuminate\\Foundation\\Http\\FormRequest');
         $file = $class->getFileName();
         $nodes = (new NodeTraverser(new CloningVisitor))->traverse(Syntax::file($file));
-        $nodes = (new NodeTraverser(new class($file, $prefix) extends NodeVisitorAbstract
+        $target = (new NodeFinder)->findFirst($nodes, static fn (Node $node): bool => $node instanceof Node\Stmt\Class_
+            && isset($node->namespacedName) && $node->namespacedName->toString() === $class->getName());
+        if (! $target instanceof Node\Stmt\Class_ || ($method = $target->getMethod('nearestClassWithAttribute')) === null || $method->stmts === null) {
+            return ['files' => [], 'map' => []];
+        }
+        $method->stmts = [...$prefix, ...$method->stmts];
+        $nodes = (new NodeTraverser(new class($file) extends NodeVisitorAbstract
         {
-            public function __construct(private string $file, private array $prefix) {}
+            public function __construct(private string $file) {}
 
             public function leaveNode(Node $node): ?Node
             {
-                if ($node instanceof Node\Stmt\ClassMethod && $node->name->toString() === 'nearestClassWithAttribute') {
-                    $node->stmts = [...$this->prefix, ...$node->stmts];
-                }
-
                 return match (true) {
                     $node instanceof Node\Scalar\MagicConst\File => new Node\Scalar\String_($this->file),
                     $node instanceof Node\Scalar\MagicConst\Dir => new Node\Scalar\String_(dirname($this->file)),

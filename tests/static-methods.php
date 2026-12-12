@@ -105,7 +105,7 @@ $root = sys_get_temp_dir().'/elide-static-methods-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 $count = 0;
 try {
-    Filesystem::write($root.'/CallsServices.php', (new MethodCompiler)->compile([StaticWork::class, AbstractStaticWork::class]));
+    Filesystem::write($root.'/CallsServices.php', (new MethodCompiler)->compile([StaticWork::class, AbstractStaticWork::class], null, true));
     require $root.'/CallsServices.php';
     $normal = new StaticNative;
     $compiled = new class extends StaticNative

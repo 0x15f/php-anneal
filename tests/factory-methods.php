@@ -107,7 +107,7 @@ class FactoryNative extends Container
 $root = sys_get_temp_dir().'/elide-factory-methods-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
-    Filesystem::write($root.'/CallsServices.php', (new MethodCompiler)->compile([FactoryHandler::class, FactoryAlternate::class, FactoryOuter::class]));
+    Filesystem::write($root.'/CallsServices.php', (new MethodCompiler)->compile([FactoryHandler::class, FactoryAlternate::class, FactoryOuter::class], null, true));
     if (FactoryDefault::$created !== 0) {
         throw new RuntimeException('Factory default initialized during compilation.');
     }

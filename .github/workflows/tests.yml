@@ -4,7 +4,7 @@ permissions:
   contents: read
 jobs:
   test:
-    name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }}${{ matrix.provisional && ' (provisional)' || '' }}
+    name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -15,10 +15,8 @@ jobs:
         include:
           - php: '8.2'
             laravel: '12'
-            provisional: true
           - php: '8.6'
             laravel: '13'
-            provisional: true
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -28,15 +26,6 @@ jobs:
           extensions: zip, curl
           coverage: none
       - run: composer validate --strict
-      - name: Prepare provisional PHP 8.2 package constraint
-        if: matrix.php == '8.2'
-        run: |
-          php <<'PHP'
-          <?php
-          $manifest = json_decode(file_get_contents('composer.json'), flags: JSON_THROW_ON_ERROR);
-          $manifest->require->php = '^8.2';
-          file_put_contents('composer.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n");
-          PHP
       - run: composer update --with='laravel/framework:^${{ matrix.laravel }}.0' --no-interaction --prefer-dist
       - name: Record actual runtime and resolved SDK
         run: |

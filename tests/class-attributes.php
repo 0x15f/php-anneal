@@ -30,11 +30,11 @@ class Active implements \Illuminate\Contracts\Container\ContextualAttribute {
 SOURCE);
     Filesystem::write($root.'/Cold.php', '<?php namespace AttributePlanFixture; $GLOBALS["events"][] = "cold-autoload"; #[\\Attribute(\\Attribute::TARGET_CLASS)] class Cold {}');
     Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if ($class === "AttributePlanFixture\\\\Cold") { require_once __DIR__."/../Cold.php"; } elseif (str_starts_with($class, "AttributePlanFixture\\\\")) { require_once __DIR__."/../app/Targets.php"; } });');
-    foreach (['baseline' => [], 'noop' => ['attributes.noop']] as $mode => $intrinsics) {
+    foreach (['baseline' => [], 'noop' => ['attributes.noop'], 'noopstock' => ['attributes.noop', 'framework.stock-helpers']] as $mode => $intrinsics) {
         $config = new Configuration($root, output: '.elide-'.$mode, passes: ['container'], intrinsics: $intrinsics);
         Project::load($config, false);
         $manifest = (new Compiler)->run($config);
-        if ($mode === 'noop' && count(array_filter($manifest['diagnostics'], static fn ($d) => $d->pass === 'attributes' && $d->status === 'compiled' && in_array($d->symbol, ['AttributePlanFixture\\Tagged', 'AttributePlanFixture\\ColdTarget', 'AttributePlanFixture\\Contextual'], true))) !== 3) {
+        if ($mode === 'noopstock' && count(array_filter($manifest['diagnostics'], static fn ($d) => $d->pass === 'attributes' && $d->status === 'compiled' && in_array($d->symbol, ['AttributePlanFixture\\Tagged', 'AttributePlanFixture\\ColdTarget', 'AttributePlanFixture\\Contextual'], true))) !== 3) {
             throw new RuntimeException('No-op class plans did not compile: '.json_encode($manifest['diagnostics']));
         }
     }
@@ -46,12 +46,13 @@ SOURCE);
 require __DIR__.'/vendor/autoload.php';
 $mode = $argv[1];
 $early = ($argv[3] ?? 'late') === 'early';
+$stock = ($argv[3] ?? '') === 'stock';
 if ($mode !== 'native') { require __DIR__.'/.elide-'.$mode.'/autoload.php'; }
 $container = $mode === 'native' ? new \Illuminate\Container\Container : new \Elide\Generated\Container;
 $GLOBALS['events'] = [];
 if ($early) { eval('namespace Illuminate\\Container; function is_a(...$args) { $GLOBALS["events"][] = "namespace-is-a"; return \\is_a(...$args); }'); }
 foreach ([\AttributePlanFixture\Tagged::class, \AttributePlanFixture\Tagged::class, \AttributePlanFixture\ColdTarget::class, \AttributePlanFixture\ColdTarget::class, \AttributePlanFixture\Contextual::class, \AttributePlanFixture\Contextual::class] as $class) { $container->build($class); }
-if ($mode === 'noop' && ! $early) {
+if ($mode === 'noopstock' && $stock) {
     $inert = (new ReflectionClass(\Elide\Runtime\ClassAttributePlan::class))->getStaticPropertyValue('inert');
     if (($inert[\AttributePlanFixture\Tagged::class] ?? null) !== true || ($inert[\AttributePlanFixture\ColdTarget::class] ?? null) !== true || ($inert[\AttributePlanFixture\Contextual::class] ?? null) !== false) { throw new RuntimeException('No-op metadata paths were not active.'); }
 }
@@ -72,7 +73,7 @@ if (($argv[2] ?? '') === '--benchmark' && ! $early) {
     $GLOBALS['events'] = $trace;
     sort($samples);
 }
-if (! $early) { eval('namespace Illuminate\\Container; function is_a(...$args) { $GLOBALS["events"][] = "namespace-is-a"; return \\is_a(...$args); }'); }
+if (! $early && ! $stock) { eval('namespace Illuminate\\Container; function is_a(...$args) { $GLOBALS["events"][] = "namespace-is-a"; return \\is_a(...$args); }'); }
 $container->build(\AttributePlanFixture\Tagged::class);
 $parent = $mode === 'native' ? '\\Illuminate\\Container\\Container' : '\\Elide\\Generated\\Container';
 eval('class CustomAttributeContainer extends '.$parent.' { protected function getCallbacksForType($abstract, $object, array $callbacksPerType) { $GLOBALS["events"][] = "custom-callback-query"; return parent::getCallbacksForType($abstract, $object, $callbacksPerType); } }');
@@ -83,11 +84,11 @@ echo json_encode(['events' => $GLOBALS['events'], 'ns' => $samples === [] ? null
 SOURCE);
     $outputs = [];
     $measurements = [];
-    $modes = ['native', 'baseline', 'noop'];
+    $modes = ['native', 'baseline', 'noop', 'noopstock'];
     $trials = in_array('--benchmark', $argv, true) ? 3 : 1;
     for ($trial = 0; $trial < $trials; $trial++) {
         foreach ([...array_slice($modes, $trial), ...array_slice($modes, 0, $trial)] as $mode) {
-            foreach (['late', 'early'] as $phase) {
+            foreach ($mode === 'noopstock' ? ['stock'] : ['late', 'early', 'stock'] as $phase) {
                 $command = [PHP_BINARY];
                 foreach (['opcache.enable_cli', 'opcache.jit', 'opcache.jit_buffer_size'] as $option) {
                     $command = [...$command, '-d', $option.'='.ini_get($option)];
@@ -108,7 +109,7 @@ SOURCE);
             }
         }
     }
-    if ($outputs['late']['native'] !== $outputs['late']['baseline'] || $outputs['late']['native'] !== $outputs['late']['noop'] || $outputs['early']['native'] !== $outputs['early']['baseline'] || $outputs['early']['native'] !== $outputs['early']['noop']) {
+    if ($outputs['late']['native'] !== $outputs['late']['baseline'] || $outputs['late']['native'] !== $outputs['late']['noop'] || $outputs['early']['native'] !== $outputs['early']['baseline'] || $outputs['early']['native'] !== $outputs['early']['noop'] || $outputs['stock']['native'] !== $outputs['stock']['noopstock']) {
         throw new RuntimeException('Class attribute behavior differs: '.json_encode($outputs));
     }
     Filesystem::write($root.'/marker.php', '<?php require '.var_export(dirname(__DIR__).'/src/Runtime/ClassAttributePlan.php', true).'; '.<<<'SOURCE'

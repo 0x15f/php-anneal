@@ -60,7 +60,7 @@ try {
     mkdir($root.'/app');
     Filesystem::write($root.'/composer.json', '{"name":"synthetic/http-roots"}');
     try {
-        new Configuration($root, passes: [], intrinsics: ['http.middleware']);
+        new Configuration($root, passes: [], intrinsics: ['http.middleware', 'framework.stock-helpers']);
         throw new RuntimeException('HTTP middleware intrinsic accepted without the container pass.');
     } catch (InvalidArgumentException $error) {
         if ($error->getMessage() !== 'http.middleware requires the container pass.') {
@@ -72,7 +72,7 @@ try {
     if (str_contains($plain, 'case \\Illuminate\\Http\\Middleware\\HandleCors::class:')) {
         throw new RuntimeException('Default constructor roots unexpectedly expanded.');
     }
-    (new Compiler)->run(new Configuration($root, passes: ['container'], intrinsics: ['http.middleware']));
+    (new Compiler)->run(new Configuration($root, passes: ['container'], intrinsics: ['http.middleware', 'framework.stock-helpers']));
     $compiled = file_get_contents($root.'/.elide/BuildsServices.php');
     foreach ($roots as $name) {
         if (! str_contains($compiled, 'case \\'.$name.'::class:')) {

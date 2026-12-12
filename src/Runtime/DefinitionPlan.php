@@ -29,6 +29,12 @@ final class DefinitionPlan
         self::$framework[$original] = $loaded;
     }
 
+    /** Resolve only an artifact-owned framework mapping registered by the loader. */
+    public static function frameworkFile(string $original): string
+    {
+        return self::$framework[$original] ?? $original;
+    }
+
     /** Load only pure, artifact-owned traits before any consuming application class. */
     public static function compilerTraits(array $map, string $directory): void
     {

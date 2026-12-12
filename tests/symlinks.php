@@ -23,6 +23,7 @@ try {
     $config = new Configuration($root, passes: ['container']);
     Project::load($config, false);
     (new Compiler)->run($config);
+    (new Compiler)->run(new Configuration($root, output: '.elide-stock', passes: ['container'], intrinsics: ['framework.stock-helpers']));
     Filesystem::write($root.'/run.php', <<<'PHP'
 <?php
 require __DIR__.'/vendor/autoload.php';
@@ -30,8 +31,8 @@ class CountingBase extends \Illuminate\Container\Container {
     public int $builds = 0;
     public function build($concrete) { $this->builds++; return parent::build($concrete); }
 }
-if (($argv[1] ?? '') === 'compiled') {
-    require __DIR__.'/.elide/autoload.php';
+if (($argv[1] ?? '') !== 'original') {
+    require __DIR__.($argv[1] === 'stock' ? '/.elide-stock/autoload.php' : '/.elide/autoload.php');
     class CountingCompiled extends CountingBase { use \Elide\Generated\BuildsServices; }
     $container = new CountingCompiled;
 } else { $container = new CountingBase; }
@@ -39,7 +40,7 @@ $value = $container->make(\LinkFixture\Linked::class);
 echo json_encode([$value->origin, $value->directory, $container->builds], JSON_THROW_ON_ERROR);
 PHP);
     $results = [];
-    foreach (['original', 'compiled'] as $mode) {
+    foreach (['original', 'compiled', 'stock'] as $mode) {
         $pipes = [];
         $process = proc_open([PHP_BINARY, $root.'/run.php', $mode], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
         $output = stream_get_contents($pipes[1]);
@@ -52,7 +53,8 @@ PHP);
         $results[] = json_decode($output, true, flags: JSON_THROW_ON_ERROR);
     }
     if ($results[0] !== [$root.'/support/Real.php', $root.'/support', 1]
-        || $results[1] !== [$root.'/support/Real.php', $root.'/support', 0]) {
+        || $results[1] !== $results[0]
+        || $results[2] !== [$root.'/support/Real.php', $root.'/support', 0]) {
         throw new RuntimeException('Linked source lost canonical magic constants or constructor eligibility.');
     }
     echo "PASS: canonical linked-source constants and accepted compiled constructor identity.\n";

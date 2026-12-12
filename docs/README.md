@@ -31,24 +31,24 @@ These documents report synthetic workloads and specific source/runtime configura
 
 | Document | Scope |
 | --- | --- |
-| [HTTP throughput report](experiments/http-throughput.md) | Retained kernel confirmation, failed socket confirmation, methodology and raw evidence |
-| [HTTP confirmation plan](experiments/http-confirmation-plan.md) | Preselected candidate, pair counts, ordering and acceptance rules |
+| [HTTP throughput report](experiments/http-throughput.md) | Alpha kernel/socket confirmations, historical failures, methodology and raw evidence |
+| [HTTP confirmation plan](experiments/elide-confirmation-plan.md) | Preselected candidate, pair counts, ordering and acceptance rules |
 | [Socket harness](../benchmarks/http.md) | Actual loopback HTTP/1.1 around a custom persistent PHP worker |
 | [Validation success and setup](experiments/validation-success.md) | Eligibility, live SDK/configuration guards and differential checks |
 | [Cached application graphs](experiments/cached-application.md) | Cached service graph experiment and baseline measurements |
 | [Pure graphs](experiments/pure-graphs.md) | Flattening eligibility and measured limitations |
 | [Class-attribute elision](experiments/class-attribute-elision.md) | Optional native no-op attribute specialization |
 
-The retained HTTP result is **+57.5% in-process kernel throughput**, with a **+39.7% one-sided 95% lower bound**, for the source revision identified in the report. Its socket confirmation **failed**; a 30% socket throughput gain and the 60% stretch target remain unproven. Later source changes and the Elide rename require fresh confirmation.
+The published alpha measured **+50.2% in-process kernel throughput** (one-sided 95% lower bound **+49.0%**) and **+44.5% socket throughput** (conservative lower bound **+42.8%**). Both fixed confirmations passed the 30% criterion on the synthetic persistent-worker workload. The new 60% target remains unproven; later development changes require their own confirmation.
 
-Raw evidence: [kernel samples](experiments/results/http-kernel-final-confirmation-php84-laravel13.json), [socket samples](experiments/results/http-socket-final-confirmation-php84-laravel13.json), and the [retained initial failed kernel confirmation](experiments/results/http-kernel-initial-confirmation-php84-laravel13.json).
+Raw alpha evidence: [kernel samples](experiments/results/elide-alpha-kernel-php84-laravel13.json) and [socket samples](experiments/results/elide-alpha-socket-php84-laravel13.json). The [full report](experiments/http-throughput.md) retains earlier failed outcomes. See the [new exploration record](experiments/elide-60-exploration.md) and [draft 60% plan](experiments/elide-60-plan.md) for ongoing development.
 
 ## Development and releases
 
 - [Contributing](../CONTRIBUTING.md): development checks and change expectations.
 - [Release policy](RELEASING.md): candidate verification and publication requirements.
-- [Draft first prerelease notes](releases/v0.1.0-alpha.1-draft.md): pending work and explicitly unreleased status.
+- [Published alpha release](https://github.com/0x15f/elide/releases/tag/v0.1.0-alpha.1): release notes and distribution artifacts.
 - [Changelog](../CHANGELOG.md): implemented changes and current status.
 - [License](../LICENSE) and [third-party notices](../THIRD_PARTY_NOTICES.md).
 
-The live [Tests workflow](https://github.com/0x15f/elide/actions/workflows/tests.yml) is the source for CI status. Its configured matrix covers PHP 8.3–8.5 with Laravel 12 and 13; configuration alone is not a claim that every current job passed.
+The live [Tests workflow](https://github.com/0x15f/elide/actions/workflows/tests.yml) is the source for CI status. Its eight-combination matrix covers Laravel 12 on PHP 8.2–8.5 and Laravel 13 on PHP 8.3–8.6, following upstream active or security support. See the [support policy and recorded full-run evidence](experiments/compatibility-expansion.md); configuration alone does not prove a later candidate passed.

@@ -52,7 +52,7 @@ mkdir($root, 0700);
 mkdir($root.'/app');
 $root = realpath($root);
 try {
-    (new Compiler)->run(new Configuration($root, classes: [SelfService::class, SelfLeaf::class], passes: ['container', 'methods']));
+    (new Compiler)->run(new Configuration($root, classes: [SelfService::class, SelfLeaf::class], passes: ['container', 'methods'], intrinsics: ['framework.stock-helpers']));
     $source = file_get_contents($root.'/.elide/BuildsServices.php');
     if (! str_contains($source, 'buildSelfBuildingInstance')) {
         throw new RuntimeException('Self-building construction was not compiled.');

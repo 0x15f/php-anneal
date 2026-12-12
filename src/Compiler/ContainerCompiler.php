@@ -19,13 +19,18 @@ final class ContainerCompiler
 
     public function compile(array $classes, ?string $root = null, bool $noopAttributes = false, bool $stockHelpers = false): string
     {
+        if (! $stockHelpers) {
+            $this->diagnostics[] = new Diagnostic('container', 'fallback', 'namespace-helper-binding', 'Native construction preserves SDK namespace helper binding; specialization requires framework.stock-helpers.');
+
+            return "<?php namespace Elide\\Generated; final class BuildCallbackPolicy { public const POLICY = []; public const BUILD = []; } trait BuildsServices {}\n";
+        }
         if ($noopAttributes && ! CallbackPolicy::classCallbacks()) {
             $noopAttributes = false;
             $this->diagnostics[] = new Diagnostic('attributes', 'fallback', 'class callbacks', 'Unproven SDK callback bodies retain native class-attribute handling.');
         }
         $cases = [];
         $argumentMethods = [];
-        $literalOverrides = $stockHelpers && BuildHelperPolicy::literalOverrides();
+        $literalOverrides = BuildHelperPolicy::literalOverrides();
         $guards = ['resolveDependencies', 'resolveClass', 'resolvePrimitive', 'unresolvablePrimitive', 'resolveVariadicClass', 'hasParameterOverride', 'getParameterOverride', 'getLastParameterOverride', 'getAlias', 'isAlias', 'getContextualConcrete', 'findInContextualBindings'];
         if (! ClassResolutionPolicy::boundOnlyForDefaults()) {
             $guards[] = 'bound';
@@ -146,7 +151,6 @@ final class ContainerCompiler
                 }
                 $cases[$class] = '            case \\'.$class.'::class:'."\n".
                     '                if (! (self::$__elideBuildDefinitions[$concrete] ??= \\Elide\\Runtime\\DefinitionPlan::accepts($concrete, '.var_export(Definition::of($reflection, $root), true).'))) { return parent::build($concrete); }'."\n".
-                    ($stockHelpers ? '' : '                if (! \\Elide\\Runtime\\BuildHelperPlan::$warmed || \\function_exists(\'Illuminate\\\\Container\\\\is_a\')) { $instance = \\Illuminate\\Container\\Container::build($concrete); \\Elide\\Runtime\\BuildHelperPlan::completed($concrete, '.($noopAttributes ? 'true' : 'false').'); return $instance; }'."\n").
 
                     (is_a($class, 'Illuminate\\Contracts\\Container\\SelfBuilding', true)
                         ? '                if (! in_array($concrete, $this->buildStack, true)) { return $this->buildSelfBuildingInstance($concrete, new \\ReflectionClass($concrete)); }'."\n" : '').

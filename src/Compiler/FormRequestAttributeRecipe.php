@@ -7,6 +7,9 @@ namespace Elide\Compiler;
 use Elide\Source\Definition;
 use Elide\Source\Metadata;
 use Elide\Source\StableClass;
+use Elide\Source\Syntax;
+use PhpParser\Node;
+use PhpParser\NodeFinder;
 use PhpParser\PrettyPrinter\Standard;
 use ReflectionClass;
 
@@ -17,8 +20,32 @@ final class FormRequestAttributeRecipe
 
     public static function supported(): bool
     {
-        if (! class_exists(self::BASE) || ! (new ReflectionClass(self::BASE))->hasMethod('nearestClassWithAttribute')) {
+        if (! class_exists(self::BASE)) {
             return false;
+        }
+        $class = new ReflectionClass(self::BASE);
+        if ($class->getName() !== self::BASE || ! $class->hasMethod('nearestClassWithAttribute')) {
+            return false;
+        }
+        $file = $class->getFileName();
+        if ($file === false) {
+            return false;
+        }
+        // A method-body match does not prove its lexical execution policy.
+        // Eliding reflection would also elide ticks declared outside the method.
+        $nodes = Syntax::file($file);
+        $finder = new NodeFinder;
+        if ($finder->findFirst($nodes, static fn (Node $node): bool => $node instanceof Node\Expr\Include_ || $node instanceof Node\Expr\Eval_
+            || $node instanceof Node\Stmt\HaltCompiler || ($node instanceof Node\Stmt\Class_ && $node->isAnonymous())) !== null) {
+            return false;
+        }
+        foreach ($finder->findInstanceOf($nodes, Node\Stmt\Declare_::class) as $declaration) {
+            foreach ($declaration->declares as $entry) {
+                if ($entry->key->toString() !== 'strict_types' || ! $entry->value instanceof Node\Scalar\Int_
+                    || ! in_array($entry->value->value, [0, 1], true)) {
+                    return false;
+                }
+            }
         }
 
         return hash('sha256', (new Standard)->prettyPrint([NativeMethod::read(self::BASE, 'nearestClassWithAttribute')])) === 'f0e10aef79d18ea6f55da7c6530f5d73c8575f817c6b1690569056db737dc790';

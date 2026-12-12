@@ -64,11 +64,14 @@ try {
             || ! class_exists(Listener::class, false) || ! interface_exists(ShouldQueue::class, false))) {
             throw new RuntimeException('Event metadata fast path did not activate.');
         }
-        if ($di && $mode === 'compiled') {
+        if ($di && $stock && $mode === 'compiled') {
             $policy = (new ReflectionClass($container))->getStaticPropertyValue('__elideBuildCallbacks');
             if (($policy[$container::class] ?? null) !== true) {
                 throw new RuntimeException('Constructor policy did not activate.');
             }
+        }
+        if ($di && ! $stock && $mode === 'compiled' && (new ReflectionMethod($container, 'build'))->getDeclaringClass()->getName() !== Illuminate\Container\Container::class) {
+            throw new RuntimeException('Ordinary DI must retain native SDK helper call sites.');
         }
         $samples = [];
         for ($round = 0; $round < 9; $round++) {
@@ -85,7 +88,7 @@ try {
         }
         $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
         echo 'PHP '.PHP_VERSION.'; OPcache '.(($status['opcache_enabled'] ?? false) ? 'on' : 'off').'; JIT '.(($status['jit']['on'] ?? false) ? 'on' : 'off')."\n";
-        echo $mode.($di && $mode === 'compiled' ? '; compiled DI' : '; native DI').($stock ? '; explicit stock helper contract' : '; guarded helpers')."; 9 rounds x 30,000 dispatches; startup and I/O excluded.\n";
+        echo $mode.($di && $stock && $mode === 'compiled' ? '; compiled DI' : '; native DI').($stock ? '; explicit stock helper contract' : '; guarded helpers')."; 9 rounds x 30,000 dispatches; startup and I/O excluded.\n";
         foreach ($samples as $event => $values) {
             sort($values);
             printf("%-24s %8.1f ns/dispatch\n", $event, $values[4]);

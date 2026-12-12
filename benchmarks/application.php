@@ -123,6 +123,7 @@ $smoke = $argv[2] === 'smoke';
 $requests = (int) ($argv[6] ?? ($smoke ? 3 : 1800));
 $resolution = $argv[3] === 'resolution';
 $graphs = $argv[4] === 'graphs' && $mode !== 'constructors';
+$stockHelpers = !in_array($mode, ['native', 'guarded', 'constructors'], true);
 $cached = $argv[5] === 'cached';
 $activationStart = hrtime(true);
 if ($mode !== 'native') { require __DIR__.'/.elide-'.$mode.'/autoload.php'; }
@@ -155,6 +156,9 @@ $cycle = static function () use ($app, $kernel, $hash, &$expected) {
 };
 $pureReady = null;
 $cachedReady = null;
+$constructorReady = null;
+$methodReady = null;
+$graphReady = null;
 $validationReady = null;
 $validationResultsReady = null;
 $pureCallbacks = [];
@@ -180,12 +184,13 @@ if ($mode !== 'native') {
         $resolutionPolicies = (new ReflectionClass($app))->getStaticPropertyValue('__elideResolutionPolicies');
         if (($resolutionPolicies[$app::class] ?? null) !== true) { throw new RuntimeException('Specialized service resolution did not activate.'); }
     }
-    if ($graphs) {
+    if ($graphs && $stockHelpers) {
         if (\Elide\Generated\GraphDefinition::POLICY['inline_stages'] !== in_array($mode, ['stages', 'pure', 'instances', 'di-only'], true)) { throw new RuntimeException('SDK graph stage control did not activate.'); }
         $graphPolicies = (new ReflectionClass($app))->getStaticPropertyValue('__elideGraphPolicies');
         $recipes = (new ReflectionClass(\Elide\Runtime\BindingRecipe::class))->getStaticPropertyValue('recipes');
         $binding = $app->getBindings()[\ApplicationBenchmark\Port::class]['concrete'];
         if (($graphPolicies[$app::class] ?? null) !== true || (!$cached && ($recipes[$binding] ?? null) !== [\ApplicationBenchmark\Port::class, \ApplicationBenchmark\Leaf::class])) { throw new RuntimeException('Executable graph binding recipe did not activate.'); }
+        $graphReady = true;
     }
     if ($mode === 'pure') {
         $pureMethod = '__elidePure_'.substr(hash('sha256', \ApplicationBenchmark\Graph::class), 0, 20);
@@ -205,14 +210,29 @@ if ($mode !== 'native') {
             'root' => (new ReflectionMethod($app, $rootMethod))->invoke($app) instanceof \ApplicationBenchmark\Graph];
         if (!$cachedReady['branch'] || !$cachedReady['root']) { throw new RuntimeException('Recursive cached dependency graph did not activate.'); }
     }
-    $policy = (new ReflectionClass($app))->getStaticPropertyValue('__elideBuildCallbacks');
-    if (($policy[$app::class] ?? null) !== true) { throw new RuntimeException('Constructor plans did not activate.'); }
-    if ($mode !== 'di-only') {
-        $calls = (new ReflectionClass($app))->getStaticPropertyValue('__elideCallCallbacks');
-        if (($calls[$app::class] ?? null) !== true || (\Elide\Generated\PipelinePlans::$accepted[\ApplicationBenchmark\Hop::class] ?? null) !== true || (\Elide\Generated\BusPlans::$accepted[\ApplicationBenchmark\Job::class] ?? null) !== true) { throw new RuntimeException('Combined application plans did not activate.'); }
+    if ($stockHelpers) {
+        $policy = (new ReflectionClass($app))->getStaticPropertyValue('__elideBuildCallbacks');
+        if (($policy[$app::class] ?? null) !== true) { throw new RuntimeException('Constructor plans did not activate.'); }
+        $constructorReady = true;
+        if ($mode !== 'di-only') {
+            $calls = (new ReflectionClass($app))->getStaticPropertyValue('__elideCallCallbacks');
+            if (($calls[$app::class] ?? null) !== true) { throw new RuntimeException('Method plans did not activate.'); }
+            $methodReady = true;
+        }
+    } else {
+        foreach (['build', 'call'] as $method) {
+            if ((new ReflectionMethod($app, $method))->getDeclaringClass()->getName() !== \Illuminate\Container\Container::class) { throw new RuntimeException('Ordinary helper mode must inherit native SDK '.$method.'.'); }
+        }
+        $constructorReady = false;
+        $methodReady = false;
+        if ($graphs) {
+            if (class_exists('Elide\\Generated\\GraphDefinition', false)) { throw new RuntimeException('Ordinary helper mode unexpectedly activated generated graph factories.'); }
+            $graphReady = false;
+        }
     }
+    if ($mode !== 'di-only' && ((\Elide\Generated\PipelinePlans::$accepted[\ApplicationBenchmark\Hop::class] ?? null) !== true || (\Elide\Generated\BusPlans::$accepted[\ApplicationBenchmark\Job::class] ?? null) !== true)) { throw new RuntimeException('Combined application plans did not activate.'); }
     $accepted = (new ReflectionClass(\Elide\Runtime\DefinitionPlan::class))->getStaticPropertyValue('accepted');
-    foreach ([\ApplicationBenchmark\Graph::class, \ApplicationBenchmark\Endpoint::class] as $class) {
+    foreach ($stockHelpers ? [\ApplicationBenchmark\Graph::class, \ApplicationBenchmark\Endpoint::class] : [\ApplicationBenchmark\Endpoint::class] as $class) {
         if (($accepted[$class] ?? null) !== true) { throw new RuntimeException('Application definition guard rejected a timed target: '.$class); }
     }
 }
@@ -251,7 +271,7 @@ sort($samples); $count = count($samples);
 $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
 $usage = function_exists('getrusage') ? getrusage() : [];
 $rss = isset($usage['ru_maxrss']) ? $usage['ru_maxrss'] / (PHP_OS_FAMILY === 'Darwin' ? 1048576 : 1024) : null;
-echo json_encode(['mode' => $mode, 'validation_success_ready' => $validationReady, 'validation_results_ready' => $validationResultsReady, 'cached_graph_ready' => $cachedReady, 'pure_graph_ready' => $pureReady, 'pure_callback_boundaries' => $pureCallbacks, 'di_transient_ns' => $di['transient'][intdiv(count($di['transient']), 2)], 'di_nested_ns' => $di['nested'][intdiv(count($di['nested']), 2)], 'di_root_build_ns' => $di['root-build'][intdiv(count($di['root-build']), 2)], 'root_build_callbacks' => $rootBuildCallbacks, 'di_singleton_ns' => $di['singleton'][intdiv(count($di['singleton']), 2)], 'php' => PHP_VERSION, 'laravel' => \Composer\InstalledVersions::getPrettyVersion('laravel/framework'), 'runtime_flags' => array_combine(['opcache.enable_cli', 'opcache.file_update_protection', 'opcache.jit', 'opcache.jit_buffer_size'], array_map(ini_get(...), ['opcache.enable_cli', 'opcache.file_update_protection', 'opcache.jit', 'opcache.jit_buffer_size'])), 'opcache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false, 'requests' => $count, 'throughput' => $count * 1e9 / array_sum($samples), 'p50_us' => $samples[(int) floor(($count - 1) * 0.50)] / 1000, 'p95_us' => $samples[(int) floor(($count - 1) * 0.95)] / 1000, 'p99_us' => $samples[(int) floor(($count - 1) * 0.99)] / 1000, 'setup_ms' => $setup / 1e6, 'activation_ms' => $activation / 1e6, 'cold_request_ms' => $cold / 1e6, 'cold_start_ms' => ($setup + $cold) / 1e6, 'php_peak_mib' => memory_get_peak_usage(true) / 1048576, 'rss_peak_mib' => $rss, 'opcache_mib' => ($status['memory_usage']['used_memory'] ?? 0) / 1048576, 'response_hash' => hash_final($hash)], JSON_THROW_ON_ERROR);
+echo json_encode(['mode' => $mode, 'constructor_ready' => $constructorReady, 'method_ready' => $methodReady, 'graph_ready' => $graphReady, 'validation_success_ready' => $validationReady, 'validation_results_ready' => $validationResultsReady, 'cached_graph_ready' => $cachedReady, 'pure_graph_ready' => $pureReady, 'pure_callback_boundaries' => $pureCallbacks, 'di_transient_ns' => $di['transient'][intdiv(count($di['transient']), 2)], 'di_nested_ns' => $di['nested'][intdiv(count($di['nested']), 2)], 'di_root_build_ns' => $di['root-build'][intdiv(count($di['root-build']), 2)], 'root_build_callbacks' => $rootBuildCallbacks, 'di_singleton_ns' => $di['singleton'][intdiv(count($di['singleton']), 2)], 'php' => PHP_VERSION, 'laravel' => \Composer\InstalledVersions::getPrettyVersion('laravel/framework'), 'runtime_flags' => array_combine(['opcache.enable_cli', 'opcache.file_update_protection', 'opcache.jit', 'opcache.jit_buffer_size'], array_map(ini_get(...), ['opcache.enable_cli', 'opcache.file_update_protection', 'opcache.jit', 'opcache.jit_buffer_size'])), 'opcache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false, 'requests' => $count, 'throughput' => $count * 1e9 / array_sum($samples), 'p50_us' => $samples[(int) floor(($count - 1) * 0.50)] / 1000, 'p95_us' => $samples[(int) floor(($count - 1) * 0.95)] / 1000, 'p99_us' => $samples[(int) floor(($count - 1) * 0.99)] / 1000, 'setup_ms' => $setup / 1e6, 'activation_ms' => $activation / 1e6, 'cold_request_ms' => $cold / 1e6, 'cold_start_ms' => ($setup + $cold) / 1e6, 'php_peak_mib' => memory_get_peak_usage(true) / 1048576, 'rss_peak_mib' => $rss, 'opcache_mib' => ($status['memory_usage']['used_memory'] ?? 0) / 1048576, 'response_hash' => hash_final($hash)], JSON_THROW_ON_ERROR);
 SOURCE);
     if ($exportFixture) {
         $retainFixture = true;

@@ -69,12 +69,15 @@ try {
             || (PipelinePlans::$accepted[Stage::class] ?? null) !== true)) {
             throw new RuntimeException('Pipeline fast path was not activated.');
         }
-        if ($di && $mode === 'compiled') {
+        if ($di && $stock && $mode === 'compiled') {
             $reflection = new ReflectionClass($container);
             $policy = $reflection->getStaticPropertyValue('__elideBuildCallbacks');
             if (($policy[$container::class] ?? null) !== true || $reflection->getMethod('build')->getFileName() !== $root.'/.elide/BuildsServices.php') {
                 throw new RuntimeException('Compiled constructor policy was not activated.');
             }
+        }
+        if ($di && ! $stock && $mode === 'compiled' && (new ReflectionMethod($container, 'build'))->getDeclaringClass()->getName() !== Container::class) {
+            throw new RuntimeException('Ordinary DI must retain native SDK helper call sites.');
         }
         for ($round = 0; $round < 9; $round++) {
             foreach ($round % 2 ? array_reverse($cases, true) : $cases as $name => [$pipeline, $pipes, $expected]) {
@@ -90,7 +93,7 @@ try {
         }
         $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
         echo 'PHP '.PHP_VERSION.'; OPcache '.(($status['opcache_enabled'] ?? false) ? 'on' : 'off').'; JIT '.(($status['jit']['on'] ?? false) ? 'on' : 'off')."\n";
-        echo $mode.($di && $mode === 'compiled' ? '; compiled DI' : '; native DI').($stock ? '; explicit stock helper contract' : '; guarded helpers')."; three middleware stages; 9 rounds x 20,000 pipelines; startup and I/O excluded.\n";
+        echo $mode.($di && $stock && $mode === 'compiled' ? '; compiled DI' : '; native DI').($stock ? '; explicit stock helper contract' : '; guarded helpers')."; three middleware stages; 9 rounds x 20,000 pipelines; startup and I/O excluded.\n";
         foreach ($samples as $name => $values) {
             sort($values);
             printf("%-28s %8.1f ns/pipeline\n", $name, $values[4]);

@@ -5,6 +5,7 @@ declare(strict_types=1);
 require dirname(__DIR__).'/vendor/autoload.php';
 
 use Elide\Compiler\Compiler;
+use Elide\Compiler\PureGraphCompiler;
 use Elide\Configuration;
 use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
@@ -32,15 +33,15 @@ SOURCE);
     require $root.'/app/Leaf.php';
     $metadata = new Container;
     $metadata->bind(Port::class, Leaf::class);
-    $explicit = in_array('--pure', $argv, true);
-    $configuration = new Configuration($root, passes: ['container', 'graphs'], intrinsics: $explicit ? ['framework.stock-helpers', 'graphs.stages', 'graphs.pure', 'graphs.instances'] : []);
+    $supported = PureGraphCompiler::supported();
+    $configuration = new Configuration($root, passes: ['container', 'graphs'], intrinsics: ['framework.stock-helpers', 'graphs.stages', 'graphs.pure', 'graphs.instances']);
     (new Compiler)->run($configuration, application: $metadata);
     Filesystem::write($root.'/run.php', <<<'SOURCE'
 <?php
 require $argv[1];
 $mode = $argv[2];
 $scenario = $argv[3];
-$explicit = $argv[4] === 'pure';
+$supported = $argv[4] === 'supported';
 $loads = [];
 spl_autoload_register(static function ($class) use (&$loads) {
     if (str_starts_with($class, 'StructuralFixture\\')) {
@@ -51,11 +52,10 @@ spl_autoload_register(static function ($class) use (&$loads) {
 if ($mode === 'compiled') { require __DIR__.'/.elide/autoload.php'; }
 $type = $mode === 'compiled' ? Elide\Generated\Container::class : Illuminate\Container\Container::class;
 $c = new $type;
-$pureName = ($explicit ? '__elidePure_' : '__elideStructural_').substr(hash('sha256', 'StructuralFixture\Root'), 0, 20);
-$cachedName = ($explicit ? '__elideMixed_' : '__elideStructuralCached_').substr(hash('sha256', 'StructuralFixture\CachedRoot'), 0, 20);
-if ($mode === 'compiled') {
-    if (!$explicit && (Elide\Generated\GraphDefinition::POLICY['inline_stages'] || Elide\Generated\GraphDefinition::POLICY['pure'])) { throw new RuntimeException('Structural candidates changed explicit graph flags.'); }
-    if (!$explicit && ! in_array('Illuminate\Container\is_subclass_of', Elide\Generated\StructuralGraphDefinition::POLICY['live_helpers'], true)) { throw new RuntimeException('Before-callback helper missing from live inventory.'); }
+$pureName = '__elidePure_'.substr(hash('sha256', 'StructuralFixture\Root'), 0, 20);
+if ($mode === 'compiled' && !$supported && method_exists($c, $pureName)) { throw new RuntimeException('An unsupported structural protocol emitted a candidate.'); }
+$cachedName = '__elideMixed_'.substr(hash('sha256', 'StructuralFixture\CachedRoot'), 0, 20);
+if ($mode === 'compiled' && $supported) {
     if ((new ReflectionMethod($c, $pureName))->invoke($c) !== null || $loads !== []) { throw new RuntimeException('Cold candidate autoloaded application declarations.'); }
 }
 if ($scenario === 'substitution') {
@@ -66,7 +66,7 @@ $c->bind('StructuralFixture\Port', 'StructuralFixture\Leaf');
 $c->make('StructuralFixture\Root');
 $c->make('StructuralFixture\Root');
 $events = [];
-if ($scenario === 'irrelevant-before' || $scenario === 'late-helper') {
+if ($scenario === 'irrelevant-before') {
     $c->beforeResolving(stdClass::class, static function () { throw new RuntimeException('Unrelated callback ran.'); });
 }
 if ($scenario === 'binding') { $c->bind('StructuralFixture\Port', 'StructuralFixture\Other'); }
@@ -91,7 +91,7 @@ if ($scenario === 'override-scoped') {
 }
 if ($scenario === 'late-callback-alias') {
     $c->afterResolving('StructuralFixture\\LateAlias', static function () use (&$events) { $events[] = 'late-alias'; });
-    if ($mode === 'compiled' && !(new ReflectionMethod($c, $pureName))->invoke($c) instanceof StructuralFixture\Root) { throw new RuntimeException('Unknown callback alias incorrectly blocks unrelated construction.'); }
+    if ($mode === 'compiled' && $supported && !(new ReflectionMethod($c, $pureName))->invoke($c) instanceof StructuralFixture\Root) { throw new RuntimeException('Unknown callback alias incorrectly blocks unrelated construction.'); }
     class_alias('StructuralFixture\\Branch', 'StructuralFixture\\LateAlias');
 }
 if ($scenario === 'cached-parent') {
@@ -99,18 +99,15 @@ if ($scenario === 'cached-parent') {
     $c->instance('StructuralFixture\\DeepBranch', $deep->branch);
     $c->alias('StructuralFixture\\MissingLeaf', 'StructuralFixture\\DeepLeaf');
     $c->beforeResolving('StructuralFixture\\DeepLeaf', static function () { throw new RuntimeException('Cached parent resolved an unreachable leaf.'); });
-    if ($mode === 'compiled') {
-        $name = ($explicit ? '__elideMixed_' : '__elideStructuralCached_').substr(hash('sha256', 'StructuralFixture\\DeepRoot'), 0, 20);
+    if ($mode === 'compiled' && $supported) {
+        $name = '__elideMixed_'.substr(hash('sha256', 'StructuralFixture\\DeepRoot'), 0, 20);
         $probe = (new ReflectionMethod($c, $name))->invoke($c);
         if (!$probe instanceof StructuralFixture\DeepRoot || $probe->branch !== $deep->branch) { throw new RuntimeException('Cached parent failed to cut off descendant guards.'); }
     }
     $again = $c->make('StructuralFixture\\DeepRoot');
     $GLOBALS['cachedParentResult'] = [$again->branch === $deep->branch, get_class($again->branch->leaf)];
 }
-if ($scenario === 'late-helper') {
-    eval('namespace Illuminate\Container; function is_subclass_of($object, $class, $allow_string = true) { $GLOBALS["helperCalls"] = ($GLOBALS["helperCalls"] ?? 0) + 1; return \is_subclass_of($object, $class, $allow_string); }');
-}
-if ($mode === 'compiled' && !str_starts_with($scenario, 'unset-')) {
+if ($mode === 'compiled' && $supported && !str_starts_with($scenario, 'unset-')) {
     $active = (new ReflectionMethod($c, $pureName))->invoke($c) instanceof StructuralFixture\Root;
     if ($active !== in_array($scenario, ['warm', 'irrelevant-before', 'cached-parent'], true)) { throw new RuntimeException('Unexpected candidate eligibility: '.$scenario); }
 }
@@ -133,21 +130,18 @@ if ($scenario === 'warm' || $scenario === 'irrelevant-before') {
     $port = new StructuralFixture\Leaf;
     $c->instance('StructuralFixture\Opaque', $opaque);
     $c->instance('StructuralFixture\Port', $port);
-    if ($mode === 'compiled' && ! (new ReflectionMethod($c, $cachedName))->invoke($c) instanceof StructuralFixture\CachedRoot) { throw new RuntimeException('Mixed cached/transient candidate did not activate.'); }
+    if ($mode === 'compiled' && $supported && ! (new ReflectionMethod($c, $cachedName))->invoke($c) instanceof StructuralFixture\CachedRoot) { throw new RuntimeException('Mixed cached/transient candidate did not activate.'); }
     $cached = $c->make('StructuralFixture\CachedRoot');
     $rows[] = [$cached->opaque === $opaque, $cached->branch->port === $port, $GLOBALS['opaqueConstructions']];
 }
 echo json_encode($rows, JSON_THROW_ON_ERROR);
 SOURCE);
-    $loader = getenv('ELIDE_STRUCTURAL_PROTOTYPE') ?: dirname(__DIR__).'/vendor/autoload.php';
-    foreach (['warm', 'irrelevant-before', 'binding', 'alias', 'context', 'extender', 'before', 'after', 'failure', 'override-stage', 'late-helper', 'substitution', 'override-scoped', 'late-callback-alias', 'cached-parent', 'unset-bindings', 'unset-globalResolvingCallbacks', 'unset-resolvingCallbacks', 'unset-contextual', 'unset-extenders', 'unset-checkedForSingletonOrScopedAttributes'] as $scenario) {
-        if ($explicit && $scenario === 'late-helper') {
-            continue;
-        }
+    $loader = dirname(__DIR__).'/vendor/autoload.php';
+    foreach (['warm', 'irrelevant-before', 'binding', 'alias', 'context', 'extender', 'before', 'after', 'failure', 'override-stage', 'substitution', 'override-scoped', 'late-callback-alias', 'cached-parent', 'unset-bindings', 'unset-globalResolvingCallbacks', 'unset-resolvingCallbacks', 'unset-contextual', 'unset-extenders', 'unset-checkedForSingletonOrScopedAttributes'] as $scenario) {
         $rows = [];
         foreach (['native', 'compiled'] as $mode) {
             $pipes = [];
-            $process = proc_open([PHP_BINARY, $root.'/run.php', $loader, $mode, $scenario, $explicit ? 'pure' : 'auto'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            $process = proc_open([PHP_BINARY, $root.'/run.php', $loader, $mode, $scenario, $supported ? 'supported' : 'fallback'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
             $result = stream_get_contents($pipes[1]);
             $error = stream_get_contents($pipes[2]);
             fclose($pipes[1]);
@@ -161,7 +155,7 @@ SOURCE);
             throw new RuntimeException('Structural native parity failed: '.$scenario.' '.json_encode($rows, JSON_THROW_ON_ERROR));
         }
     }
-    echo "PASS guarded structural graphs without intrinsic changes, live helpers/policies, cold definitions and native mutation parity\n";
+    echo "PASS explicit pure/mixed storage guards, cold definitions, callbacks and native failure-state parity\n";
 } finally {
     Filesystem::remove($root);
 }

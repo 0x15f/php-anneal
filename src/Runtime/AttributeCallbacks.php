@@ -15,7 +15,7 @@ final class AttributeCallbacks
             return false;
         }
         $callback = new ReflectionMethod($container, 'fireAfterResolvingAttributeCallbacks');
-        if ($callback->getDeclaringClass()->getName() !== $policy['owner'] || $callback->getFileName() !== $policy['file']) {
+        if ($callback->getDeclaringClass()->getName() !== $policy['owner'] || $callback->getFileName() !== DefinitionPlan::frameworkFile($policy['file'])) {
             return false;
         }
         foreach ($policy['guards'] as $method) {

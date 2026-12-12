@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 require dirname(__DIR__).'/vendor/autoload.php';
 
-use Elide\Compiler\ClassResolutionPolicy;
 use Elide\Compiler\Compiler;
 use Elide\Configuration;
 use Elide\Support\Filesystem;
@@ -114,9 +113,8 @@ try {
     if ($outputs[0] !== $outputs[1] || $outputs[0][0] !== [null, 2, 4, 18, 11, [1, 1, 2, true, true]]) {
         throw new RuntimeException('Real application DI or bound() call ordering changed: '.json_encode($outputs));
     }
-    $policy = (new ReflectionClass(Elide\Generated\Application::class))->getStaticPropertyValue('__elideBuildCallbacks');
-    if (($policy[ApplicationDiCompiledAudit::class] ?? null) !== ClassResolutionPolicy::boundOnlyForDefaults()) {
-        throw new RuntimeException('Application constructor specialization did not match the proven protocol.');
+    if ((new ReflectionMethod(Elide\Generated\Application::class, 'build'))->getDeclaringClass()->getName() !== Container::class) {
+        throw new RuntimeException('Ordinary Application construction must preserve native helper call sites.');
     }
     $source = file_get_contents((new ReflectionClass(Container::class))->getFileName());
     $source = preg_replace('/(\$className\s*(?:\?\?=|=)\s*Util::getParameterClassName\(\$parameter\);)/', '$1 $this->bound(\'compiler-probe\');', $source, 1, $sites);

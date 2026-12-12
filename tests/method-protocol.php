@@ -53,7 +53,7 @@ $root = sys_get_temp_dir().'/elide-method-protocol-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 mkdir($root.'/app');
 try {
-    (new Compiler)->run(new Configuration($root, classes: [MethodProtocolTarget::class], passes: ['container', 'methods']));
+    (new Compiler)->run(new Configuration($root, classes: [MethodProtocolTarget::class], passes: ['container', 'methods'], intrinsics: ['framework.stock-helpers']));
     if (MethodProtocolAttribute::$events !== []) {
         throw new RuntimeException('Method planning instantiated an attribute.');
     }

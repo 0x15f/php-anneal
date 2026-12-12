@@ -169,11 +169,15 @@ try {
     require $root.'/.elide/autoload.php';
     eval('class FactoryManualApplication extends \\Illuminate\\Foundation\\Application { use \\Elide\\Generated\\BuildsServices, \\Elide\\Generated\\GraphFactories; }');
     $compiled = array_filter($manifest['diagnostics'], static fn ($diagnostic) => $diagnostic->pass === 'graphs' && $diagnostic->status === 'compiled');
-    if ($compiled === []) {
+    $stockHelpers = in_array('--stock-helpers', $argv, true) || in_array('--stages', $argv, true);
+    if ($stockHelpers && $compiled === []) {
         throw new RuntimeException('Supported SDK graph protocol did not compile: '.json_encode($manifest['diagnostics']));
     }
-    if (GraphDefinition::POLICY['inline_stages'] !== in_array('--stages', $argv, true)) {
+    if ($stockHelpers && GraphDefinition::POLICY['inline_stages'] !== in_array('--stages', $argv, true)) {
         throw new RuntimeException('SDK graph stage lowering did not select the requested path.');
+    }
+    if (! $stockHelpers && ($compiled !== [] || (new ReflectionMethod(Elide\Generated\Container::class, 'build'))->getDeclaringClass()->getName() !== Container::class)) {
+        throw new RuntimeException('Ordinary graph factories must retain native construction.');
     }
     $rows = [];
     $nativeCalls = [];
@@ -261,7 +265,7 @@ try {
         $app->make(FactoryEntry::class);
         $contextCalls[] = $app->contextCalls;
     }
-    if ($contextCalls[0] !== $contextCalls[1] || (GraphDefinition::POLICY['legacy_contextual'] && $contextCalls[0] === [])) {
+    if ($contextCalls[0] !== $contextCalls[1] || ($stockHelpers && GraphDefinition::POLICY['legacy_contextual'] && $contextCalls[0] === [])) {
         throw new RuntimeException('Legacy contextual helper override was bypassed.');
     }
     $aliasRows = [];

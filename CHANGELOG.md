@@ -13,13 +13,18 @@ Changes are recorded here before they are tagged. Elide is experimental; an impl
 
 - Stock-helper model primitive-cast guards that read live cast policies, warm facade-root lookup from live resolved entries, and bounded middleware string-parse caching.
 - PHP 8.6 partial-application syntax preservation; the parser dependency now requires `nikic/php-parser:^5.9`.
+- Owned container callback-body compilation skips irrelevant live callback maps while retaining native dispatch for matching callbacks and unsupported receivers.
+- Source-targeted method dispatch avoids expanding untargeted inherited external methods; bounded validation rule-path metadata reduces repeated extraction work without caching data or results.
 
 ### Fixed
 
 - Collection-eliding validation paths now verify constructor, destructor, property-hook and helper protocols before skipping allocations, preserving observable lifecycle behavior through native fallback.
 - Method-injection definition guards cache immutable receiver-class acceptance while checking live method bindings on every call; pure factories reuse already-proved root identity without caching container policies.
+- Ordinary constructor and method calls retain inherited SDK execution to preserve namespace helper effects and first-call binding. Their specialization and dependent graph factories require the explicit `framework.stock-helpers` contract.
+- Model plans decline private storage shadows and uninitialized storage before generated reads, preserving magic, warnings and lazy-object behavior.
+- Validation success paths preserve MessageBag constructor and replacement lifecycle effects; FormRequest overlays reject unsupported lexical execution hooks and unrelated declaration injection.
 
-Development identity is `0.1.0-alpha.2-dev` with artifact format 79. PHP requirements remain `^8.3` pending genuine PHP 8.2 CI execution and acceptance.
+Development identity is `0.1.0-alpha.2-dev` with artifact format 81. The PHP requirement is now `^8.2`; supported combinations follow upstream maintenance: Laravel 12 on PHP 8.2–8.5 and Laravel 13 on PHP 8.3–8.6. All eight combinations passed the recorded [compatibility checkpoint](docs/experiments/compatibility-expansion.md); this development candidate still requires its own full matrix run.
 
 These unreleased changes have no new accepted HTTP throughput result. The published alpha measurements below apply to their recorded source and configuration.
 

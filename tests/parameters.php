@@ -156,7 +156,7 @@ mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
 try {
-    $manifest = (new Compiler)->run(new Configuration($root, classes: [RequiredParameters::class, ParameterEffect::class, VariadicActions::class, VariadicNumbers::class, VariadicPorts::class, VariadicIntersections::class, BothPorts::class, ReferenceParameters::class, FailureConsumer::class], passes: ['container', 'methods']));
+    $manifest = (new Compiler)->run(new Configuration($root, classes: [RequiredParameters::class, ParameterEffect::class, VariadicActions::class, VariadicNumbers::class, VariadicPorts::class, VariadicIntersections::class, BothPorts::class, ReferenceParameters::class, FailureConsumer::class], passes: ['container', 'methods'], intrinsics: ['framework.stock-helpers']));
     parameterCheck(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'compiled' && $d->symbol === RequiredParameters::class)) === 1, 'Required primitive/union/intersection constructor compiles');
     parameterCheck(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'compiled' && $d->symbol === RequiredParameters::class.'::action')) === 1, 'Required non-class method parameters compile');
     foreach (['numbers', 'ports', 'unions', 'values'] as $method) {

@@ -83,7 +83,7 @@ $root = sys_get_temp_dir().'/elide-graph-attributes-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 mkdir($root.'/app');
 try {
-    $intrinsics = [...(in_array('--stages', $argv, true) ? ['framework.stock-helpers', 'graphs.stages'] : []), ...(in_array('--noop', $argv, true) ? ['attributes.noop'] : [])];
+    $intrinsics = ['framework.stock-helpers', ...(in_array('--stages', $argv, true) ? ['graphs.stages'] : []), ...(in_array('--noop', $argv, true) ? ['attributes.noop'] : [])];
     $manifest = (new Compiler)->run(new Configuration($root, classes: [GraphAttributeEntry::class, GraphAttributeScopeEntry::class], passes: ['container', 'graphs'], intrinsics: $intrinsics));
     foreach ([GraphAttributedService::class, GraphAttributeScope::class] as $class) {
         $compiled = array_filter($manifest['diagnostics'], static fn ($d) => $d->pass === 'graphs' && $d->status === 'compiled' && $d->symbol === $class);

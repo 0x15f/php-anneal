@@ -46,7 +46,7 @@ final class ValidationSuccessRecipe
     public static function supported(): bool
     {
         $validator = new ReflectionClass('Illuminate\\Validation\\Validator');
-        if (! ValidationState::plain($validator)) {
+        if (! ValidationState::plain($validator) || $validator->hasMethod('__get') || $validator->hasMethod('__isset') || $validator->hasMethod('__set')) {
             return false;
         }
         $dependent = $validator->getDefaultProperties()['dependentRules'] ?? null;
@@ -54,6 +54,7 @@ final class ValidationSuccessRecipe
             return false;
         }
         foreach ([
+            'Illuminate\\Support\\MessageBag' => ['9a665395eb4cffa7518d2a635df1ec6c86f7b4324bbf0cd425edda4d56314a77', 'deb494881d721f0ed61e1a3115d8dadf0ad13d64f9e8bf37eade1cac4fe63b42'],
             // ParameterizedRule additions affect objects, which never enter this path.
             'Illuminate\\Validation\\ValidationRuleParser' => ['adc35ea5a1f9ac5f7738d8dd75948c715651b25d615ba8e6e0f4bcb558778ffe', 'd4d5dc49796144e57da95fe08ebe9b6e76af1964538212cc96aab928a01b2df4'],
             // Both studly implementations agree on these plain lowercase ASCII rules.
@@ -61,7 +62,9 @@ final class ValidationSuccessRecipe
             'Illuminate\\Support\\Arr' => ['9da6dc4a87f77d70a3cb5f341ff712954ef7490fb8b28a45504ac37e80e819ed', 'f7bed29371936e33832d8ee6cc0f1cc31b44c33b22480a9db07446cf179b7a03'],
         ] as $class => $digests) {
             $reflection = new ReflectionClass($class);
-            if (! in_array(hash_file('sha256', $reflection->getFileName()), $digests, true)) {
+            $file = $reflection->getFileName();
+            if ($file === false || ! is_file($file) || ! in_array(hash_file('sha256', $file), $digests, true)
+                || ($class === 'Illuminate\\Support\\MessageBag' && (! ValidationState::plain($reflection) || $reflection->hasMethod('__destruct') || $reflection->getTraitNames() !== [] || $reflection->getParentClass() !== false))) {
                 return false;
             }
             Metadata::useClass($reflection);
@@ -82,7 +85,7 @@ final class ValidationSuccessRecipe
     public static function method(string $root): ClassMethod
     {
         $warm = $proofs = [];
-        foreach (['Illuminate\\Support\\Str', 'Illuminate\\Support\\Arr', 'Illuminate\\Validation\\ValidationRuleParser'] as $class) {
+        foreach (['Illuminate\\Support\\MessageBag', 'Illuminate\\Support\\Str', 'Illuminate\\Support\\Arr', 'Illuminate\\Validation\\ValidationRuleParser'] as $class) {
             $name = var_export($class, true);
             $warm[] = '\\class_exists('.$name.', false)';
             $proofs[] = '\\Elide\\Runtime\\DefinitionPlan::accepts('.$name.', '.var_export(Definition::of(new ReflectionClass($class), $root), true).')';
@@ -93,7 +96,7 @@ final class ValidationSuccessRecipe
         return GeneratedSyntax::method(str_replace(['__SDK_CHECK__', '__DEPENDENT_DEFAULT__'], [$guard, var_export($dependent, true)], <<<'SOURCE'
 private function __elide_builtinSuccess()
 {
-    if (\get_class($this) !== self::class || $this->extensions !== [] || $this->excludeAttributes !== [] || $this->ensureExponentWithinAllowedRangeUsing !== null || $this->rules === [] || $this->defaultNumericRules !== ['Numeric', 'Integer', 'Decimal'] || $this->numericRules !== $this->defaultNumericRules || $this->dependentRules !== __DEPENDENT_DEFAULT__) {
+    if (\get_class($this) !== self::class || isset($this->messages) || $this->extensions !== [] || $this->excludeAttributes !== [] || $this->ensureExponentWithinAllowedRangeUsing !== null || $this->rules === [] || $this->defaultNumericRules !== ['Numeric', 'Integer', 'Decimal'] || $this->numericRules !== $this->defaultNumericRules || $this->dependentRules !== __DEPENDENT_DEFAULT__) {
         return false;
     }
     __SDK_CHECK__

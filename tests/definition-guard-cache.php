@@ -50,7 +50,7 @@ function countedDefinitionGuard(string $class, array $expected): bool
 
 $classes = [GuardAccepted::class, GuardRejected::class, GuardRetry::class];
 $build = (new ContainerCompiler)->compile($classes, stockHelpers: true);
-$methods = (new MethodCompiler)->compile($classes);
+$methods = (new MethodCompiler)->compile($classes, null, true);
 foreach ([$build, $methods] as $source) {
     if (substr_count($source, '??= \\Elide\\Runtime\\DefinitionPlan::accepts(') !== count($classes)) {
         throw new RuntimeException('Expected a cached identity proof for each compiled class.');

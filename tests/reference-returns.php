@@ -77,7 +77,7 @@ mkdir($root, 0700);
 mkdir($root.'/app');
 $root = realpath($root);
 try {
-    $manifest = (new Compiler)->run(new Configuration($root, classes: [ReturnAction::class, ReturnChild::class], passes: ['container', 'methods', 'controllers']));
+    $manifest = (new Compiler)->run(new Configuration($root, classes: [ReturnAction::class, ReturnChild::class], passes: ['container', 'methods', 'controllers'], intrinsics: ['framework.stock-helpers']));
     foreach (['methods', 'controllers'] as $pass) {
         foreach (['number', 'values', 'object', '__invoke', 'stream'] as $method) {
             if (! array_filter($manifest['diagnostics'], static fn ($d) => $d->pass === $pass && $d->status === 'compiled' && $d->symbol === ReturnChild::class.'::'.$method)) {

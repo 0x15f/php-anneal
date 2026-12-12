@@ -16,10 +16,10 @@ final class ModelPrimitiveCastRecipe
     private const TYPES = ['int', 'integer', 'bool', 'boolean', 'string', 'real', 'float', 'double'];
 
     /** Replace only ModelPass's getCasts/getCastType predicate, not its entry/value policies. */
-    public static function guard(ReflectionClass $class, string $key, string $cast, bool $stockHelpers, bool $helpersGuarded = false): ?string
+    public static function guard(ReflectionClass $class, string $key, string $cast, bool $stockHelpers, bool $helpersGuarded = false, bool $storageGuarded = false): ?string
     {
         if (! $stockHelpers || ! in_array($cast, self::TYPES, true) || $key === ''
-            || ! $class->isSubclassOf(self::MODEL) || ! StableClass::supports($class)
+            || ! $class->isSubclassOf(self::MODEL) || ! StableClass::supports($class) || ! self::storageSupported($class)
             || function_exists('Illuminate\\Database\\Eloquent\\Concerns\\array_merge')) {
             return null;
         }
@@ -33,6 +33,7 @@ final class ModelPrimitiveCastRecipe
             }
             $property = $class->getProperty($name);
             if ($property->isStatic() !== ($name === 'castTypeCache')
+                || ($name === 'castTypeCache' && ! $property->hasDefaultValue())
                 || (method_exists($property, 'getHooks') && $property->getHooks() !== [])) {
                 return null;
             }
@@ -59,7 +60,8 @@ final class ModelPrimitiveCastRecipe
         // the type cache is already warm. A later helper then falls back without
         // changing PHP's first-call binding. Cache only this boolean, not casts.
         // A cold entry still executes native getCastType/autoload/cache writes.
-        return ($helpersGuarded ? '' : '! \\function_exists('.$helper.') && ')
+        return ($storageGuarded ? '' : '\\Elide\\Runtime\\ModelAttributeStorage::initialized($this) && ')
+            .($helpersGuarded ? '' : '! \\function_exists('.$helper.') && ')
             .'\\is_array($this->casts) && ($this->casts['.$literalKey.'] ?? null) === '.$literalCast
             .' && (! $this->incrementing || \\is_string($this->primaryKey) || \\is_int($this->primaryKey))'
             .' && \\is_array(static::$castTypeCache)'
@@ -67,6 +69,26 @@ final class ModelPrimitiveCastRecipe
             .' && (isset(static::$castTypeCache['.$literalCast.'])'
             .' ? static::$castTypeCache['.$literalCast.'] === '.$literalCast
             .' : $this->getCastType('.$literalKey.') === '.$literalCast.')';
+    }
+
+    /** Generated child scope and native Model scope must address the same slots. */
+    public static function storageSupported(ReflectionClass $class): bool
+    {
+        $base = new ReflectionClass(self::MODEL);
+        foreach (['attributes', 'classCastCache', 'attributeCastCache', 'casts', 'incrementing', 'primaryKey', 'keyType', 'castTypeCache', 'primitiveCastTypes'] as $name) {
+            foreach ([$base, $class] as $reflection) {
+                if (! $reflection->hasProperty($name)) {
+                    return false;
+                }
+                $property = $reflection->getProperty($name);
+                if ($property->isPrivate() || $property->isStatic() !== in_array($name, ['castTypeCache', 'primitiveCastTypes'], true)
+                    || (method_exists($property, 'getHooks') && $property->getHooks() !== [])) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
     }
 
     private static function protocols(): array

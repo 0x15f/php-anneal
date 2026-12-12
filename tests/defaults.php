@@ -93,7 +93,7 @@ function expectDefault(bool $ok, string $message): void
 }
 try {
     (new Compiler)->run(new Configuration($root, classes: [Defaults::class, OptionalPort::class, Leaf::class, OtherLeaf::class,
-        ArrayExpressionDefault::class, ConditionalExpressionDefault::class, LiveDefault::class, ObjectDefault::class, PrivateDefault::class, ConditionalDefault::class], passes: ['container', 'methods', 'controllers']));
+        ArrayExpressionDefault::class, ConditionalExpressionDefault::class, LiveDefault::class, ObjectDefault::class, PrivateDefault::class, ConditionalDefault::class], passes: ['container', 'methods', 'controllers'], intrinsics: ['framework.stock-helpers']));
     expectDefault(DefaultObject::$constructed === 0, 'Compilation does not execute object default initializers');
     expectDefault(! str_contains(file_get_contents($root.'/.elide/BuildsServices.php'), 'case \\ConditionalDefault::class'), 'Observed conditional declarations do not become fixed constructor recipes');
     expectDefault(str_contains(file_get_contents($root.'/.elide/BuildsServices.php'), 'case \\ConditionalExpressionDefault::class'), 'Conditional expressions have generated constructor plans');

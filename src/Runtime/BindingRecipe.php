@@ -20,7 +20,7 @@ final class BindingRecipe
         if ($recipe === null) {
             $function = new ReflectionFunction($closure);
             $captured = $function->getStaticVariables();
-            $recipe = self::$recipes[$closure] = $function->getFileName() === $source['file']
+            $recipe = self::$recipes[$closure] = $function->getFileName() === DefinitionPlan::frameworkFile($source['file'])
                 && $function->getStartLine() >= $source['start'] && $function->getEndLine() <= $source['end']
                 && $function->getClosureScopeClass()?->getName() === 'Illuminate\\Container\\Container'
                 && array_keys($captured) === ['abstract', 'concrete']

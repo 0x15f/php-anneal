@@ -22,7 +22,7 @@ trait Nested { use Original { original as nestedAlias; } } class UsesNested { us
 trait First { public function action(int $value = 4) { return $value; } } trait Second { public function action(int $value = 7) { return $value; } } class Choice { use First, Second { Second::action insteadof First; } }
 SOURCE);
     Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if (str_starts_with($class, \'DefaultScopeFixture\\\\\')) { require_once __DIR__.\'/../app/Scoped.php\'; } });');
-    $config = new Configuration($root, passes: ['container', 'methods', 'controllers']);
+    $config = new Configuration($root, passes: ['container', 'methods', 'controllers'], intrinsics: ['framework.stock-helpers']);
     Project::load($config, false);
     $manifest = (new Compiler)->run($config);
     Filesystem::write($root.'/run.php', <<<'SOURCE'

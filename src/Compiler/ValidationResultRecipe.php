@@ -6,6 +6,7 @@ namespace Elide\Compiler;
 
 use Elide\Source\Definition;
 use Elide\Source\Metadata;
+use PhpParser\Node;
 use PhpParser\Node\Stmt\ClassMethod;
 use PhpParser\PrettyPrinter\Standard;
 use ReflectionClass;
@@ -81,28 +82,69 @@ if ($__elide_arrays) {
     }
 }
 SOURCE), $source);
-        $source = str_replace('$value = data_get($this->getData(), $key, $missingValue);', <<<'SOURCE'
-$__elide_flat = false;
-if ($__elide_arrays && \strpbrk((string) $key, '*\\{') === false) {
-    $__elide_flat = !\str_contains((string) $key, '.');
-    $value = $this->data;
-    foreach (\explode('.', (string) $key) as $__elide_segment) {
-        if (!\is_array($value)) {
-            // No accessor has run: restart native lookup once, preserving effects.
-            $value = data_get($this->getData(), $key, $missingValue);
-            $__elide_arrays = $__elide_flat = false;
-            break;
+        $method = GeneratedSyntax::method($source);
+        foreach ($method->stmts as $index => $statement) {
+            if (! $statement instanceof Node\Stmt\Foreach_ || ! $statement->expr instanceof Node\Expr\MethodCall || ! $statement->expr->name instanceof Node\Identifier || $statement->expr->name->toString() !== 'getRules') {
+                continue;
+            }
+            $replacement = GeneratedSyntax::method(<<<'SOURCE'
+public function validated()
+{
+    static $__elide_paths = [];
+    foreach ($this->getRules() as $key => $rules) {
+        $__elide_segments = null;
+        if ($__elide_arrays) {
+            $__elide_segments = $__elide_paths[$key] ?? null;
+            if ($__elide_segments === null && \strlen((string) $key) <= 256 && \strpbrk((string) $key, '*\\{') === false) {
+                $__elide_segments = \explode('.', (string) $key);
+                if (\count($__elide_paths) < 128) { $__elide_paths[$key] = $__elide_segments; }
+            }
         }
-        if (!\array_key_exists($__elide_segment, $value)) { $value = \value($missingValue); $__elide_arrays = $__elide_flat = false; break; }
-        $value = $value[$__elide_segment];
+        if ($__elide_segments !== null) {
+            $value = $this->data;
+            foreach ($__elide_segments as $__elide_segment) {
+                if (!\is_array($value)) {
+                    $value = data_get($this->getData(), $key, $missingValue);
+                    $__elide_arrays = false;
+                    $__elide_segments = null;
+                    break;
+                }
+                if (!\array_key_exists($__elide_segment, $value)) {
+                    $value = data_get($this->getData(), $key, $missingValue);
+                    $__elide_arrays = false;
+                    $__elide_segments = null;
+                    break;
+                }
+                $value = $value[$__elide_segment];
+            }
+        } else {
+            $value = data_get($this->getData(), $key, $missingValue);
+            $__elide_arrays = false;
+        }
+        if ($this->excludeUnvalidatedArrayKeys && (in_array('array', $rules) || in_array('list', $rules)) && $value !== null && isset($parentKeys[$key])) {
+            continue;
+        }
+        if ($value !== $missingValue) {
+            if ($__elide_segments !== null) {
+                $__elide_target = &$results;
+                $__elide_last = \count($__elide_segments) - 1;
+                foreach ($__elide_segments as $__elide_index => $__elide_segment) {
+                    if ($__elide_index === $__elide_last) { $__elide_target[$__elide_segment] = $value; break; }
+                    if (!isset($__elide_target[$__elide_segment]) || !\is_array($__elide_target[$__elide_segment])) { $__elide_target[$__elide_segment] = []; }
+                    $__elide_target = &$__elide_target[$__elide_segment];
+                }
+                unset($__elide_target);
+            } else {
+                \Illuminate\Support\Arr::set($results, $key, $value);
+            }
+        }
     }
-} else {
-    $value = data_get($this->getData(), $key, $missingValue);
-    $__elide_arrays = false;
 }
-SOURCE, $source);
-        $source = str_replace('\\Illuminate\\Support\\Arr::set($results, $key, $value);', 'if ($__elide_flat) { $results[$key] = $value; } else { \\Illuminate\\Support\\Arr::set($results, $key, $value); }', $source);
+SOURCE);
+            array_splice($method->stmts, $index, 1, $replacement->stmts);
 
-        return GeneratedSyntax::method($source);
+            return $method;
+        }
+        throw new \LogicException('Validated path metadata requires the supported result loop.');
     }
 }

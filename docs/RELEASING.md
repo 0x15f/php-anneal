@@ -15,11 +15,11 @@ Composer derives the package version from its VCS tag: keep `composer.json` free
 All gates apply to the **exact candidate commit**, after the version and documentation changes. A previous green commit does not validate later edits.
 
 1. **Complete checks:** `composer validate --strict`, `composer verify` (the full functional suite, PHPStan, Pint, and PHP lint), and `composer test:distribution` must pass. Keep the full suite even when individual diagnostic steps run first.
-2. **Six CI configurations:** PHP 8.3, 8.4, and 8.5, each with Laravel 12 and 13, must all pass for the candidate SHA. Pending, canceled, timed-out, and failed jobs are not passes. Keep the explicit OPcache/JIT differential and HTTP smoke checks. The native PHP 8.5 `NAN` diagnostic must remain covered and compared; do not skip that fixture to make CI green.
+2. **Eight supported CI configurations:** Laravel 12 on PHP 8.2, 8.3, 8.4 and 8.5, plus Laravel 13 on PHP 8.3, 8.4, 8.5 and 8.6, must all pass for the candidate SHA. Keep the matrix aligned with upstream active or security support; end-of-life branches and upstream-unsupported pairings are outside the target. Pending, canceled, timed-out, and failed jobs are not passes. Keep the explicit OPcache/JIT differential and HTTP smoke checks. The native PHP 8.5 `NAN` diagnostic must remain covered and compared; do not skip that fixture to make CI green.
 3. **Distribution and privacy:** inspect the Composer archive from a clean candidate checkout. It must exclude vendor dependencies, development tests/benchmarks, `.git`, `.github`, caches, generated `.elide*` directories, staging builds, `composer.lock`, `.env` files, credentials, and private application data. Keep public source, `LICENSE`, `THIRD_PARTY_NOTICES.md`, package metadata, and intended documentation. Check public SDK-derived templates against their installed dependency notices; retain applicable notices for distributed generated SDK overlays as well. Do not attach a working-directory archive or generated application artifact. The distribution test must install the archive into a synthetic consumer with `--no-dev --no-scripts --no-plugins` and exercise its installed executable and activation.
 4. **Compatibility and rename:** check the installed package name, namespace, CLI name, configuration/output paths, repository URLs, and examples. Verify installation and basic commands from the distributed package, not only from the repository checkout. Historical commits/results can retain their original names; current instructions must use Elide.
 5. **Reproducible performance statements:** every numerical claim must identify the measured commit, PHP/Laravel versions, runtime flags, host, workload, process/worker lifecycle, timing boundary, trial count/order, and raw samples. Correctness must be checked for every response. Preserve failed runs; distinguish measured kernel cycles from socket requests and from isolated DI microbenchmarks. Do not convert a kernel pass into a socket or production-app claim.
-6. **Review and publication:** review the final changelog and release body against evidence. Record the candidate SHA, all six CI links/statuses, archive review, and any performance acceptance result. Only then create an immutable tag and publish an explicitly marked prerelease when publication is authorized.
+6. **Review and publication:** review the final changelog and release body against evidence. Record the candidate SHA, all eight CI links/statuses, archive review, and any performance acceptance result. Only then create an immutable tag and publish an explicitly marked prerelease when publication is authorized.
 
 Do not edit source during a confirmation. If the source changes, identify the older measurement as historical and preregister a new confirmation before claiming the new source achieves the threshold. Acceptance must follow the recorded stopping rule and confidence calculation, without selecting favorable trials or repeatedly rerunning until a pass appears. See the [HTTP confirmation plan](experiments/http-confirmation-plan.md) and [report](experiments/http-throughput.md).
 
@@ -32,12 +32,14 @@ Version/tag:
 Candidate SHA:
 CLI/compiler/manifest version agreement:
 Composer validation / full verification / distribution:
+PHP 8.2 + Laravel 12:
 PHP 8.3 + Laravel 12:
 PHP 8.3 + Laravel 13:
 PHP 8.4 + Laravel 12:
 PHP 8.4 + Laravel 13:
 PHP 8.5 + Laravel 12:
 PHP 8.5 + Laravel 13:
+PHP 8.6 + Laravel 13:
 Archive/privacy review:
 Performance claim, exact measured SHA, raw results, and scope:
 Known failures, limits, and migration notes:
@@ -68,7 +70,7 @@ composer validate --strict
 composer verify
 php tests/distribution.php
 
-# Confirm the workflow for this exact SHA, including all six matrix jobs.
+# Confirm the workflow for this exact SHA, including all eight matrix jobs.
 gh run list --repo 0x15f/elide --workflow tests.yml --commit "$release_sha"
 # Substitute the observed run ID, then inspect all job conclusions.
 gh run view RUN_ID --repo 0x15f/elide

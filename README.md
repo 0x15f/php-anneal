@@ -12,7 +12,7 @@
 **Ahead-of-time transpilation for Laravel applications.**
 
 [![Tests](https://github.com/0x15f/elide/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/0x15f/elide/actions/workflows/tests.yml)
-[![PHP ^8.3](https://img.shields.io/badge/PHP-%5E8.3-777BB4?logo=php&logoColor=white)](composer.json)
+[![PHP 8.2–8.6](https://img.shields.io/badge/PHP-8.2--8.6-777BB4?logo=php&logoColor=white)](composer.json)
 [![Laravel 12 / 13](https://img.shields.io/badge/Laravel-12%20%2F%2013-FF2D20?logo=laravel&logoColor=white)](.github/workflows/tests.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Experimental](https://img.shields.io/badge/status-experimental-orange)](CHANGELOG.md)
@@ -26,7 +26,14 @@ Elide inspects a Laravel application and generates PHP for supported dependency 
 
 ## Install the development version
 
-Requirements: **PHP ^8.3** and a **Laravel 12 or 13** application. The compatibility workflow is configured for PHP 8.3–8.5 against both framework versions; its live status appears above.
+Requirements: **PHP ^8.2** and a **Laravel 12 or 13** application, using an officially supported combination:
+
+| Laravel | PHP versions |
+| --- | --- |
+| 12 | 8.2, 8.3, 8.4, 8.5 |
+| 13 | 8.3, 8.4, 8.5, 8.6 |
+
+Support follows upstream active or security maintenance; end-of-life releases are outside the target. All eight combinations run the full compatibility workflow. See the [support policy and recorded CI evidence](docs/experiments/compatibility-expansion.md).
 
 Install the development branch from the public VCS repository:
 
@@ -63,6 +70,11 @@ return [
     'intrinsics' => [],
 ];
 ```
+
+Constructor and method-injection specialization currently requires the explicit
+`'intrinsics' => ['framework.stock-helpers']` contract: relevant SDK namespace
+helpers must remain stock for the process lifetime. Without it, those operations
+use native Laravel execution. Bindings, services and callbacks remain live.
 
 `--boot` executes the application's bootstrap and service providers. Use a controlled build environment with the intended release configuration. Without that flag, Composer autoloading still executes PHP; analysis is not a sandbox.
 

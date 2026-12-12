@@ -10,7 +10,7 @@ Elide is a PHP CLI that inspects an application, generates constructor and metho
 
 ## Installation
 
-PHP 8.3+. Laravel integration targets Laravel 12 and 13. Local compatibility checks have run on PHP 8.4 with Laravel 12.77 and 13.46; the configured CI matrix covers PHP 8.3–8.5 with both Laravel versions.
+PHP ^8.2. Supported Laravel combinations are Laravel 12 on PHP 8.2–8.5 and Laravel 13 on PHP 8.3–8.6. Support follows upstream active or security maintenance. All eight combinations have passed full CI at the recorded checkpoint; see the [support policy and exact evidence](experiments/compatibility-expansion.md). Eligibility still depends on supported installed SDK protocols and runtime state.
 
 The source is public; there is no tagged Packagist release yet. To install the development version into an existing application:
 
@@ -202,7 +202,7 @@ Four fresh-process trials per mode rotate execution order. Each trial has 1,024 
 
 An earlier run, before the validation-success protocol, measured native warm throughput at a median 2,470 kernel cycles/s (range 1,956–3,106), guarded compilation at 2,409 (2,167–2,728), and the stock-helper contract at 2,327 (2,145–2,879). Those noisy, overlapping trials do not establish an application throughput win. Native peak PHP allocation was 12 MiB versus 16–18 MiB compiled; OPcache allocation increased from about 27.8 MiB to 31.4–31.5 MiB. Code generation currently has a material memory cost.
 
-A historical fixed 20-pair PHP 8.4.7 / Laravel 13 tracing-JIT confirmation at [commit 5b0ab670](https://github.com/0x15f/elide/tree/5b0ab670f379c312c4977052112c0b3b0cc8828b) measured **57.5% higher in-process HTTP-kernel throughput**, with a one-sided 95% lower bound of **39.7%**. Peak PHP allocation was 12 MiB native versus 16 MiB compiled, and cold start was slower. Socket confirmation measured **+8.2%**, with a **−15.7%** lower bound, and failed the 30% criterion. A 30% socket gain and the 60% stretch target remain unproven. Later safety changes and the Elide rename require fresh confirmation. See the [full report and retained raw results](experiments/http-throughput.md). These synthetic persistent-worker results do not establish a universal application speedup.
+The published alpha's fixed 20-pair PHP 8.4.7 / Laravel 13.46 tracing-JIT confirmations measured **+50.2% in-process HTTP-kernel throughput** (one-sided 95% lower bound **+49.0%**) and **+44.5% real socket throughput** (conservative lower bound **+42.8%**). Both passed the 30% criterion. The [full report and raw evidence](experiments/http-throughput.md) identify the exact candidate, locked plan, workload and retained historical failures. The 60% target remains unproven, and these results do not establish a universal application speedup. [Current exploration](experiments/elide-60-exploration.md) is separate from confirmation.
 
 Enable `'intrinsics' => ['http.middleware']` with the `container` pass to include the installed SDK's literal default global HTTP middleware in constructor compilation. Discovery reads the stock `getGlobalMiddleware()` source without booting an application or creating middleware; an unknown source layout leaves discovery disabled. Actual constructor bodies, bindings, callbacks, middleware configuration and termination remain live under the existing definition guards. This option adds constructor candidates only; it does not enable middleware or skip construction.
 

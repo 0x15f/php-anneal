@@ -6,7 +6,7 @@ This guide integrates Elide into an existing Laravel application. Elide is an ex
 
 ## 1. Install
 
-You need PHP ^8.3 and Laravel 12 or 13. Build and deploy with the same PHP version. Elide's generated loader is a runtime dependency, so install the package without `--dev`:
+You need PHP ^8.2 with a supported Laravel combination: Laravel 12 on PHP 8.2–8.5, or Laravel 13 on PHP 8.3–8.6. Only upstream active- or security-maintained releases are targets; see the [support policy](experiments/compatibility-expansion.md). Build and deploy with the same PHP version. Elide's generated loader is a runtime dependency, so install the package without `--dev`:
 
 ```sh
 composer config repositories.elide vcs https://github.com/0x15f/elide
@@ -39,6 +39,13 @@ return [
 ```
 
 `init` refuses to replace an existing configuration. Paths are project-relative; the output must be separate from source directories. Start with the generated passes, then add supported passes based on diagnostics and application tests. The [pass reference](reference.md#compiler-passes) explains dependencies and opt-in contracts.
+
+Constructor and method-injection specialization currently requires
+`'intrinsics' => ['framework.stock-helpers']`. Enable it only when the installed
+SDK namespace helper functions remain stock for the process lifetime. Without
+that contract, these operations retain native Laravel execution so custom helper
+effects and PHP's helper binding remain intact. Bindings and callback maps remain
+live in either mode.
 
 Add the private build paths to your application's `.gitignore`:
 

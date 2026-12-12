@@ -15,10 +15,24 @@ final class MethodCompiler
 {
     public array $diagnostics = [];
 
-    public function compile(array $classes, ?string $root = null): string
+    public function compile(array $classes, ?string $root = null, bool $stockHelpers = false): string
     {
+        if (! $stockHelpers) {
+            $this->diagnostics[] = new Diagnostic('methods', 'fallback', 'namespace-helper-binding', 'Native method calls preserve SDK namespace helper binding; specialization requires framework.stock-helpers.');
+
+            return "<?php\n\nnamespace Elide\\Generated;\n\ntrait CallsServices {}\n";
+        }
         $cases = [];
         $definitions = [];
+        $targets = [];
+        foreach (array_unique($classes) as $target) {
+            try {
+                $targets[(new ReflectionClass($target))->getName()] = true;
+            } catch (\ReflectionException) {
+                // Missing targets retain the ordinary per-class fallback below.
+            }
+        }
+        $projectRoot = $root === null ? null : (realpath($root) ?: rtrim($root, '/'));
         $methodPolicy = MethodPolicyProtocol::capture();
         $optionalClassDefaults = $methodPolicy['optional_class_defaults'] ?? false;
         $cleanupOnFailure = $methodPolicy['cleanup_on_failure'] ?? false;
@@ -47,6 +61,17 @@ final class MethodCompiler
                 if ($method->isConstructor() || $method->isDestructor()
                     || $method->isAbstract()
                     || (str_starts_with($method->getName(), '__') && $method->getName() !== '__invoke')) {
+                    continue;
+                }
+                $owner = $method->getDeclaringClass();
+                $ownerFile = $owner->getFileName();
+                // Expanding an untargeted SDK ancestor can inflate every hot call's temporary frame.
+                // Omitted methods still use the existing native callback normalization and resolution.
+                if ($projectRoot !== null && $owner->getName() !== $class && ! isset($targets[$owner->getName()])
+                    && ($ownerFile === false || ! str_starts_with($ownerFile, $projectRoot.'/') || str_starts_with($ownerFile, $projectRoot.'/vendor/'))) {
+                    $this->diagnostics[] = new Diagnostic('methods', 'fallback', $class.'::'.$method->getName(),
+                        'Inherited external methods retain native resolution to keep the generated dispatcher small; explicitly target the declaring class to specialize them.');
+
                     continue;
                 }
                 $instructions = [];

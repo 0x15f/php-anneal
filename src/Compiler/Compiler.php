@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-alpha.2-dev';
 
-    public const FORMAT = 79;
+    public const FORMAT = 81;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -102,7 +102,7 @@ final class Compiler
         }
         if (in_array('methods', $config->passes, true)) {
             $methods = new MethodCompiler;
-            $generated['CallsServices.php'] = $methods->compile($classes, $config->root);
+            $generated['CallsServices.php'] = $methods->compile($classes, $config->root, $stockHelpers);
             $diagnostics = [...$diagnostics, ...$methods->diagnostics];
             if (isset($generated['Container.php'])) {
                 $generated['Container.php'] = str_replace('use BuildsServices;', 'use BuildsServices, CallsServices;', $generated['Container.php']);
@@ -253,6 +253,13 @@ final class Compiler
             $frameworkOverlays['map'] += $routerFiles['map'];
             $generated += $routerFiles['files'];
             $diagnostics = [...$diagnostics, ...$routerMiddleware->diagnostics];
+        }
+        if (in_array('container', $config->passes, true)) {
+            $callbacks = new ContainerCallbackCompiler;
+            $callbackFiles = $callbacks->compile($config->root);
+            $frameworkOverlays['map'] += $callbackFiles['map'];
+            $generated += $callbackFiles['files'];
+            $diagnostics = [...$diagnostics, ...$callbacks->diagnostics];
         }
         if (in_array('events', $config->passes, true)) {
             $events = new EventCompiler;

@@ -53,9 +53,9 @@ $root = realpath($root);
 mkdir($root.'/app');
 try {
     $config = new Configuration($root, classes: [Leaf::class, OtherLeaf::class, Left::class, Right::class, Root::class,
-        OptionalService::class, PrimitiveService::class, AttributedService::class, ReferenceService::class]);
+        OptionalService::class, PrimitiveService::class, AttributedService::class, ReferenceService::class], intrinsics: ['framework.stock-helpers']);
     $manifest = (new Compiler)->run($config);
-    check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'compiled')) === 9, 'Expected constructor eligibility');
+    check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->pass === 'container' && $d->status === 'compiled')) === 9, 'Expected constructor eligibility');
     check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'fallback')) === 0, 'Supported constructor forms compile');
     require $root.'/.elide/autoload.php';
     $normal = new Container;

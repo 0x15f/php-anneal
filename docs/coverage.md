@@ -2,6 +2,13 @@
 
 The objective is application-wide compilation of Laravel's wiring and magic. This is an active compiler project, not a claim that all dynamic behavior is already statically resolved.
 
+Constructor, method-injection and dependent graph specialization currently require
+the explicit `framework.stock-helpers` contract. Without it, those operations use
+the inherited native SDK implementation, preserving namespace helper effects and
+PHP's first-call helper binding. Other passes have their own eligibility guards.
+The contract requires the relevant SDK namespace helpers to remain unmodified for
+the process lifetime; it does not freeze bindings, services or callback maps.
+
 ## Implemented
 
 - CLI: init, analyze, compile, verify, explain, profile and owned-build clean; JSON reports and conservative strict mode.
@@ -84,7 +91,7 @@ The objective is application-wide compilation of Laravel's wiring and magic. Thi
 6. Optimize live metadata checks in the experimental native-scope nested/annotated DTO backend, deepen serializer specialization, and deepen validator parsing and dispatch with live transformer/context/authorization policies.
 7. Deepen middleware pipeline compilation beyond guarded literal dispatch; deepen event listener/callable and queue-option compilation; deepen route execution and job dispatch and framework helper calls without losing ordering, hooks or request/job scope.
 8. Optimize Eloquent body specialization beyond its current guarded control without freezing mutable runtime behavior. Deepen dispatch attribution beyond container callbacks and add budgeted pass selection; source inventory and instrumented timings are not end-to-end performance evidence.
-9. Extend the configured PHP 8.3–8.5 / Laravel 12–13 CI matrix with systematic OPcache/JIT and long-running-worker compatibility coverage and adversarial mutation tests.
+9. Maintain the [supported eight-combination PHP/Laravel matrix](experiments/compatibility-expansion.md) and deepen systematic OPcache/JIT, long-running-worker and adversarial mutation coverage.
 10. Expand concurrent build testing, deployment integration, privacy/release checks and repeatable prerelease publication.
 
 ## Dynamic operations need a contract

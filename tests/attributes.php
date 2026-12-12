@@ -131,7 +131,7 @@ mkdir($root, 0700);
 $root = realpath($root);
 mkdir($root.'/app');
 try {
-    $manifest = (new Compiler)->run(new Configuration($root, classes: [AttributedService::class, AttributeAction::class, AttributeLeaf::class, MaybeService::class, ManyService::class], passes: ['container', 'methods']));
+    $manifest = (new Compiler)->run(new Configuration($root, classes: [AttributedService::class, AttributeAction::class, AttributeLeaf::class, MaybeService::class, ManyService::class], passes: ['container', 'methods'], intrinsics: ['framework.stock-helpers']));
     foreach (['container' => AttributedService::class, 'methods' => AttributeAction::class.'::handle'] as $pass => $symbol) {
         if (count(array_filter($manifest['diagnostics'], fn ($d) => $d->pass === $pass && $d->status === 'compiled' && $d->symbol === $symbol)) !== 1) {
             throw new RuntimeException('Attribute wiring was not compiled: '.$symbol);

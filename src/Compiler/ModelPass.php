@@ -42,13 +42,11 @@ final class ModelPass extends NodeVisitorAbstract
 
             return null;
         }
-        foreach (['attributes', 'classCastCache', 'attributeCastCache', 'primitiveCastTypes'] as $property) {
-            if (! $reflection->hasProperty($property)) {
-                $this->diagnostics[] = new Diagnostic('models', 'fallback', $class,
-                    'Installed model attribute layout is not supported.', $this->file, $node->getStartLine());
+        if (! ModelPrimitiveCastRecipe::storageSupported($reflection)) {
+            $this->diagnostics[] = new Diagnostic('models', 'fallback', $class,
+                'Private, hooked or incompatible SDK/model storage retains the original attribute pipeline.', $this->file, $node->getStartLine());
 
-                return null;
-            }
+            return null;
         }
         foreach (['getAttribute', 'getAttributes', 'getCasts', 'getAttributeValue', 'getAttributeFromArray',
             'transformModelValue', 'castAttribute', 'casts', 'hasGetMutator', 'hasAttributeGetMutator',
@@ -97,7 +95,7 @@ final class ModelPass extends NodeVisitorAbstract
                 'string' => '(string) $value',
                 default => '$this->castAttribute('.$literal.', $value)',
             };
-            $primitiveGuard = ModelPrimitiveCastRecipe::guard($reflection, $key, $cast, $this->stockHelpers, true);
+            $primitiveGuard = ModelPrimitiveCastRecipe::guard($reflection, $key, $cast, $this->stockHelpers, true, true);
             $primitiveGuards = $primitiveGuards || $primitiveGuard !== null;
             $castGuard = $primitiveGuard ?? '($this->getCasts()['.$literal.'] ?? null) === '.var_export($cast, true)
                 .($native ? '' : ' && $this->getCastType('.$literal.') === '.var_export($cast, true));
@@ -115,7 +113,8 @@ final class ModelPass extends NodeVisitorAbstract
         }
         $method = 'public function getAttribute($key) {'."\n".
             ($primitiveGuards ? '        static $__elidePrimitiveCastHelpersWarm;'."\n" : '').
-            '        if (static::class !== self::class || $this->classCastCache !== [] || $this->attributeCastCache !== [] || \\function_exists(\'Illuminate\\\\Database\\\\Eloquent\\\\Concerns\\\\array_merge\')) {'."\n".
+            '        if (! $key || static::class !== self::class || ! \\Elide\\Runtime\\ModelAttributeStorage::initialized($this)) { return parent::getAttribute($key); }'."\n".
+            '        if ($this->classCastCache !== [] || $this->attributeCastCache !== [] || \\function_exists(\'Illuminate\\\\Database\\\\Eloquent\\\\Concerns\\\\array_merge\')) {'."\n".
             '            return parent::getAttribute($key);'."\n        }\n".
             implode("\n", $body)."\n".
             '        return parent::getAttribute($key);'."\n    }";

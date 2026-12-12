@@ -70,7 +70,7 @@ function expectMethod(bool $ok, string $message): void
 }
 try {
     $manifest = (new Compiler)->run(new Configuration($root, classes: [Job::class, Endpoint::class, Leaf::class, OtherLeaf::class],
-        passes: ['container', 'methods', 'controllers']));
+        passes: ['container', 'methods', 'controllers'], intrinsics: ['framework.stock-helpers']));
     foreach (['optional', 'combine', 'nullable', 'union'] as $method) {
         expectMethod(count(array_filter($manifest['diagnostics'], fn ($d) => $d->pass === 'methods' && $d->status === 'compiled' && $d->symbol === Job::class.'::'.$method)) === 1, 'Common defaults and overrides compile: '.$method);
     }

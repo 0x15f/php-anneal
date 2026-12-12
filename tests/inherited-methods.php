@@ -98,7 +98,7 @@ class InheritedNative extends Container
 $root = sys_get_temp_dir().'/elide-inherited-methods-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
-    Filesystem::write($root.'/CallsServices.php', (new MethodCompiler)->compile([InheritedChild::class, InheritedOverride::class]));
+    Filesystem::write($root.'/CallsServices.php', (new MethodCompiler)->compile([InheritedChild::class, InheritedOverride::class], null, true));
     require $root.'/CallsServices.php';
     $normal = new InheritedNative;
     $compiled = new class extends InheritedNative

@@ -367,7 +367,7 @@ async function build() {
   await writeFile(
     path.join(dist, '404.html'),
     head({ route: '', title: 'Not found · Elide', description: 'Page not found.' }).replaceAll('="./', `="${base404}`) +
-      `<body class="home"><main class="notfound">${MARK}<h1>Elided.</h1><p>This page isn't part of the build.</p><a class="btn primary" href="${base404}">Back to Elide</a></main></body></html>`,
+      `<body class="home"><main class="notfound"><img class="mascot" src="${base404}brand/ellie.svg" alt="Ellie, the Elide mascot" width="180" height="207"><h1>Elided.</h1><p>This page isn't part of the build.</p><a class="btn primary" href="${base404}">Back to Elide</a></main></body></html>`,
   );
   await writeFile(path.join(dist, '.nojekyll'), '');
   console.log(`built ${PAGES.length + 1} pages -> ${path.relative(root, dist)}`);

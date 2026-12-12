@@ -26,4 +26,6 @@ The mark is an **E** with its middle arm elided down to a single dot.
 | Signal | `#FF5F1F` |
 | Type | Inter Display Bold (wordmark), Inter, JetBrains Mono |
 
+**Ellie** (`ellie.svg`) is the mascot: an original character with a black bob, a hairpin shaped like the logo's orange square, and an ellipsis speech bubble. She peeks over the terminal on the landing page and fronts the 404 page.
+
 Use `logo.svg` / `mark.svg` on light backgrounds, `logo-dark.svg` / `mark-dark.svg` on dark, and `mark-auto.svg` where the background follows the system theme.

@@ -107,7 +107,11 @@ final class PipelineCompiler
                     || ! $this->variable($node->cond->args[0]->value, 'pipe')
                     || ! $this->methodName($node->cond->args[1]->value) || ! $node->if instanceof Node\Expr\MethodCall
                     || ! $this->variable($node->if->var, 'pipe') || ! $this->methodName($node->if->name)
-                    || count($node->if->args) !== 1 || ! $node->if->args[0]->unpack || ! $this->variable($node->if->args[0]->value, 'parameters')) {
+                    || ! CallSyntax::ordinary($node->if) || count($node->if->args) !== 1 || ! $node->if->args[0]->unpack
+                    || ! $this->variable($node->if->args[0]->value, 'parameters') || ! $node->else instanceof Node\Expr\FuncCall
+                    || ! $this->variable($node->else->name, 'pipe') || ! CallSyntax::ordinary($node->else)
+                    || count($node->else->args) !== 1 || ! $node->else->args[0]->unpack
+                    || ! $this->variable($node->else->args[0]->value, 'parameters')) {
                     return null;
                 }
                 $this->count++;
@@ -126,6 +130,9 @@ final class PipelineCompiler
             $carry->stmts[] = $statement;
         }
         $strings = PipelineStrings::specialize($framework->declaration, array_keys($pipes), $pipelines, $stockHelpers);
+        $parseCache = PipelineParseCache::specialize($framework->declaration, $pipelines, $stockHelpers);
+        $this->diagnostics[] = new Diagnostic('pipelines', $parseCache ? 'compiled' : 'fallback', 'bounded-pipe-parses',
+            $parseCache ? 'Up to 64 immutable string parse results of at most 4096 bytes are reused under the explicit stock-helper contract; middleware resolution remains live.' : 'Bounded pipe parsing requires a supported SDK and the explicit stock-helper contract.');
         if ($stockHelpers) {
             PipelineArguments::specialize($framework->declaration);
         }

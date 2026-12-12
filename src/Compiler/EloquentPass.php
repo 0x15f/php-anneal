@@ -25,7 +25,7 @@ final class EloquentPass extends NodeVisitorAbstract
             || ! is_string($node->var->name) || ! $node->name instanceof Node\Identifier
             || $node->getAttribute('elideFallback', false)
             || ! array_filter($node->var->getAttribute('elideReceivers', []), static fn ($type) => is_a($type, 'Illuminate\\Database\\Eloquent\\Builder', true))
-            || $node->isFirstClassCallable()) {
+            || ! CallSyntax::ordinary($node)) {
             return null;
         }
         $method = $node->name->toString();

@@ -8,6 +8,7 @@ use Elide\Source\Metadata;
 use Elide\Source\Syntax;
 use PhpParser\Node;
 use PhpParser\NodeFinder;
+use ReflectionClass;
 use ReflectionMethod;
 use ReflectionNamedType;
 
@@ -26,6 +27,9 @@ final class CallbackPolicy
 
     public static function forContainer(array $guards): array
     {
+        if (! (new ReflectionClass('Illuminate\\Container\\Container'))->hasMethod('fireAfterResolvingAttributeCallbacks')) {
+            return [];
+        }
         $method = new ReflectionMethod('Illuminate\\Container\\Container', 'fireAfterResolvingAttributeCallbacks');
         $parameters = $method->getParameters();
         $return = $method->getReturnType();

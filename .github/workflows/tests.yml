@@ -4,6 +4,7 @@ permissions:
   contents: read
 jobs:
   test:
+    name: PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }}${{ matrix.provisional && ' (provisional)' || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
@@ -11,6 +12,13 @@ jobs:
       matrix:
         php: ['8.3', '8.4', '8.5']
         laravel: ['12', '13']
+        include:
+          - php: '8.2'
+            laravel: '12'
+            provisional: true
+          - php: '8.6'
+            laravel: '13'
+            provisional: true
     steps:
       - uses: actions/checkout@v4
       - uses: shivammathur/setup-php@v2
@@ -20,7 +28,29 @@ jobs:
           extensions: zip, curl
           coverage: none
       - run: composer validate --strict
+      - name: Prepare provisional PHP 8.2 package constraint
+        if: matrix.php == '8.2'
+        run: |
+          php <<'PHP'
+          <?php
+          $manifest = json_decode(file_get_contents('composer.json'), true, flags: JSON_THROW_ON_ERROR);
+          $manifest['require']['php'] = '^8.2';
+          file_put_contents('composer.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n");
+          PHP
       - run: composer update --with='laravel/framework:^${{ matrix.laravel }}.0' --no-interaction --prefer-dist
+      - name: Record actual runtime and resolved SDK
+        run: |
+          php -r 'echo PHP_VERSION, " ", PHP_BINARY, PHP_EOL;'
+          composer show --locked laravel/framework
+      - name: Static analysis targeting PHP 8.2
+        if: matrix.php == '8.2'
+        run: |
+          php <<'PHP'
+          <?php
+          $config = 'includes:'."\n    - ".json_encode(getcwd().'/phpstan.neon', JSON_THROW_ON_ERROR)."\nparameters:\n    phpVersion: 80200\n";
+          file_put_contents(getenv('RUNNER_TEMP').'/elide-php82.neon', $config);
+          PHP
+          vendor/bin/phpstan analyse --configuration="$RUNNER_TEMP/elide-php82.neon" --no-progress --memory-limit=1G
       - name: Validation builtin success differential (JIT)
         timeout-minutes: 5
         run: php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 -d opcache.jit=tracing -d opcache.jit_buffer_size=64M tests/validation-perf.php

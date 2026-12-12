@@ -188,6 +188,8 @@ The `serializers` pass checks the effective resolver, transformer registry and c
 
 Add `events` to `passes` to emit an owned public `Illuminate\Events\Dispatcher` declaration. Its stock queue-interface reflection expression becomes a direct native type-relation query when both the class and `ShouldQueue` interface are already loaded. Cold symbols still use the original reflection expression inside its original exception handler. This preserves autoload ordering and caught autoload failures. Non-class inputs, traits and interfaces retain their native path. No listener registration, object, metadata snapshot or queue preference is cached.
 
+Unreleased interface-list specialization caches only engine-owned interface names for already-loaded class strings. Listener registrations and prepared listeners are read live; cold symbols, object inputs and native errors keep their original paths, including the helper call site’s initial function binding.
+
 Laravel still resolves the registered listener through the current container, calls live `shouldQueue` policies, clones queued payloads, reads current queue options and handles delivery and commit callbacks. Custom dispatcher overrides remain in control. As with other SDK overlays, activate before the dispatcher is loaded; vendor files stay untouched, while SDK source/reflection locations change. Tests cover aliases, enums, anonymous classes, object/error inputs, substituted marker interfaces, valid/unknown SDK named arguments, retained exceptions, event/listener commit behavior and live binding replacements.
 
 Run `php benchmarks/events.php` for separate native/compiled processes with an injected listener constructor and a closure control. A PHP 8.4.7 tracing-JIT run measured guarded class-listener dispatch at 2.2 µs compiled versus 1.9 µs native; the closure control cost 700 ns versus 419 ns. With `--stock-helpers`, class listeners measured about 1.9 µs in both modes and closures 371 ns versus 401 ns. Adding `--container` to that explicit helper contract measured class listeners at 1.4 µs compiled versus 1.9 µs native. These isolated measurements exclude startup and I/O; the combined result includes DI compilation and does not establish an application throughput gain.
@@ -262,6 +264,8 @@ Argument variables, unpacking and the native `array_values` call remain in their
 
 `php benchmarks/routes.php` compares fresh native, unchanged-overlay and compiled processes, with plain/controller routes, direct `callAction`, and a magic-method control. With PHP 8.4.7 tracing JIT and `--stock-helpers`, direct `callAction` measured 68 ns compiled versus 100 ns native and 101 ns in the unchanged overlay. Full dispatch remained around 1.5 µs. Adding `--controllers` measured plain dispatch at 0.90 µs compiled versus 1.48 µs native, and controller dispatch at 0.87 µs versus 1.53 µs. Both the framework policy and concrete parameter plans are checked before timing; this combined gain includes dependency metadata compilation. Its magic control regressed to 389 ns versus 338 ns native. A default guarded run also regressed: plain dispatch measured 1.68 µs versus 1.42 µs and direct `callAction` 101 ns versus 92 ns. These isolated measurements exclude startup and I/O and do not establish application throughput gains.
 
+Unreleased negative filtered-signature plans can return an empty parameter list for proved action definitions. Callback normalization remains live; cold parameter types, enum autoload, unknown conditions and substituted definitions retain native reflection. Reflection/action objects are not retained.
+
 ### Validation
 
 Add `validators` to `passes` to emit an owned public `Illuminate\Validation\Validator` declaration. Its dynamic rule call becomes a `match` over installed public method names with literal calls. Those calls remain virtual, so subclass methods still run. Unknown methods retain the original dynamic call and extension lookup. Rule parsing, wildcard expansion, current input, parameters, extension registrations, translation, custom rule objects, exclusion policies and callbacks remain live. No rule object or validation result is cached.
@@ -269,6 +273,10 @@ Add `validators` to `passes` to emit an owned public `Illuminate\Validation\Vali
 The call stays in Laravel's original validator frame with its original arguments, including unpacking. Unsupported SDK dispatch layouts produce a fallback diagnostic. Activate before loading the SDK validator; generated source locations are visible to reflection. Guarded namespace helpers use the same overlay policy as other SDK passes. The explicit `framework.stock-helpers` contract removes those namespace checks by forbidding later substitutions.
 
 `php benchmarks/validators.php` compares fresh processes for native Laravel, an unchanged SDK overlay, and literal dispatch. It measures a reused validator, construction plus validation, and a custom-extension control. The unchanged overlay separates helper qualification and source/JIT effects from dispatch lowering. A PHP 8.4.7 tracing-JIT run with `--stock-helpers` measured reused validation at 39.3 µs compiled, 43.7 µs for the unchanged overlay and 44.9 µs native. Construction plus validation measured 45.1 µs, 48.5 µs and 49.9 µs respectively; custom extensions remained about 2.1 µs for both overlays versus 2.3 µs native. These are isolated measurements with startup and I/O excluded. The default guarded mode regressed in another run: reused validation measured 49.7 µs compiled versus 42.7 µs native, and construction plus validation 54.5 µs versus 47.4 µs. Both modes remain experimental.
+
+Unreleased validator specialization also reuses the current placeholder needles across recursive array-key replacement. Exact SDK-body and ordinary-storage checks gate this path; subclasses, helper substitutions, unsupported layouts and strict SDK files retain native behavior, preserving native integer-key coercion/errors. No input or validation result is cached.
+
+Unreleased FormRequest overlays compile immutable nearest-attribute locations for supported `StopOnFirstFailure`, redirect, error-bag and unknown-field policies. Definition guards and property-shadowing rules retain native lookup for unknown classes or queries. Attribute instances, configuration and validation behavior remain live; native parent/interface/trait loading is preserved.
 
 ### Job dispatch
 
@@ -286,11 +294,23 @@ Activate generated code before the SDK pipeline class loads. SDK parser and disp
 
 Run `php benchmarks/pipelines.php` for independent native and compiled processes. A PHP 8.4.7 tracing-JIT run measured three object stages at 2.2 µs compiled versus 1.4 µs native, bare class strings at 6.8 µs versus 5.3 µs, and parameterized strings at 7.4 µs versus 6.0 µs. The string cases construct middleware with an injected dependency. Guarded pipeline compilation currently costs more than native execution.
 
+Unreleased Router specialization under `pipelines` requires `framework.stock-helpers`. A supported exact Router with a flat string middleware list, no exclusions or applicable aliases/groups, ordinary mapping storage and verified warm dependencies can skip collection transformations. Sorting, priorities and middleware construction remain live. Subclasses, cold/substituted dependencies, property hooks, non-array storage and unsupported SDK bodies retain native resolution. No route, middleware instance or mapping is cached.
+
 ### SDK helper namespaces
 
 Owned framework overlays check unqualified SDK helper calls before invocation and reject namespaced substitutes. Existing substitutes reject compilation too. This avoids adding a new function-resolution cache that could silently choose a different helper. Checks also cover substitutions introduced during a container callback, rather than checking only at pipeline entry.
 
 The optional `'intrinsics' => ['framework.stock-helpers']` contract freezes the absence of namespace-specific helper functions in owned SDK classes for the entire process lifetime. Elide qualifies these calls to their global functions and omits those per-call checks. Existing namespace overrides still reject compilation; introducing them later violates this explicit contract and is unsupported. Global helpers, service bindings, metadata and transformer registries remain live. This contract applies to owned pipeline and `data.scope` declarations, and is separate from immutable-filesystem activation.
+
+The unreleased Router path additionally freezes the absence of these namespace helpers for the process lifetime; existing substitutions reject compilation:
+
+| SDK namespace | Helpers |
+| --- | --- |
+| `Illuminate\Support` | `is_null`, `is_scalar`, `array_values`, `array_keys`, `array_map`, `array_combine`, `is_array` |
+| `Illuminate\Support\Traits` | `func_num_args` |
+| `Illuminate\Routing` | `array_pad`, `explode`, `is_null` |
+
+These unreleased specializations have no new accepted HTTP throughput result. Published alpha results remain tied to their recorded source and configuration.
 
 Run `php benchmarks/pipelines.php --stock-helpers` to measure this mode. With native DI, one run measured three object stages at 1.5 µs compiled versus 1.5 µs native, bare class strings at 5.4 µs versus 5.5 µs, and parameterized strings at 6.0 µs versus 6.2 µs. These small differences should not be treated as a general speedup. Add `--container` to compare the combined container/pipeline compiler: that run measured bare class strings at 4.3 µs compiled versus 5.6 µs native and parameterized strings at 4.8 µs versus 6.3 µs. The generated constructor policy is checked before timing; existing middleware objects remain slower, about 1.6 µs versus 1.5 µs. Both baselines run in separate processes with the original container and SDK pipeline. `php benchmarks/serializers.php --scope --stock-helpers` measured scalar DTOs at 3.7 µs versus 3.5 µs and nested DTOs at 5.4 µs versus 5.2 µs. These measurements exclude startup and I/O; neither mode establishes an application throughput gain.
 
@@ -347,6 +367,36 @@ The native getter keeps array input and `getMany()` behavior. Plain array paths 
 Guarded mode checks the relevant `Illuminate\Support` array-helper namespace on each specialized lookup. With the explicit `framework.stock-helpers` contract, those namespace overrides must remain absent for the process lifetime and the checks are omitted; this extends that contract to the array helpers used by this pass. Global default helpers remain live. Unsupported installed getter/helper protocols produce an explicit fallback.
 
 `php benchmarks/config.php` compares native, guarded and stock-helper repositories in three counterbalanced fresh-process trials, with nine rounds per component. Results include callback cost and verify owned-getter activation. A PHP 8.4.7 OPcache/tracing-JIT run measured a dotted repository read at 308 ns native versus 107 ns with stock helpers, and container-plus-repository access at 425 ns versus 243 ns. `DB::raw` measured 954 ns versus 695 ns; a legacy facade/manager proxy control measured 839 ns versus 604 ns (this control is not the current facade pass). Guarded repository reads measured 333 ns and regressed slightly. These synthetic results exclude SQL/PDO and do not establish HTTP throughput gains. The pass remains experimental.
+
+## Unreleased implementation boundaries
+
+The following changes are development work after the published alpha confirmation;
+no final microbenchmark or new HTTP acceptance result is attributed to them.
+
+- Under `models` and `framework.stock-helpers`, eligible primitive casts read current
+  cast definitions, cache and key policies. The first eligible read performs native
+  `getCasts()` lookup to preserve initial namespace-helper binding; only immutable
+  decisions are cached. Existing helper substitutions can decline transformation,
+  and late substitutions retain native execution.
+- Eligible literal facade accessors read a live warm `resolvedInstance` array entry
+  inside the original facade frame. Cold entries, custom accessors/root methods,
+  non-array storage and substituted definitions retain native lookup. This adds no
+  separate service-object cache and preserves swaps and resets.
+- Under `pipelines` and `framework.stock-helpers`, proved stock parser methods cache
+  at most 64 string parses, each at most 4,096 bytes. Custom parsers, unproved class
+  definitions and other inputs retain native parsing. Cached values are parsed names
+  and string parameters, never middleware instances or request objects.
+- Method-injection guards cache immutable definition acceptance by runtime receiver
+  class, while checking receiver-specific method bindings on every call. Pure
+  factories reuse root identity already proved at entry; reflective/default helpers
+  retain their checks. Services, callbacks and mutable container policy are not cached.
+- Collection-eliding validation paths prove constructor/destructor, property-storage
+  and helper behavior before omitting allocations. Unsupported lifecycle hooks,
+  property hooks and helper protocols retain the native Collection path.
+- PHP 8.6 partial-application syntax is preserved at unsupported rewrite sites,
+  including call placeholders, rather than treated as ordinary call arguments.
+  Parsing requires `nikic/php-parser:^5.9`; syntax preservation alone does not claim
+  execution support for every PHP/runtime combination.
 
 ## Performance
 

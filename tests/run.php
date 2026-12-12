@@ -112,7 +112,7 @@ final class Location { public const FILE = __FILE__; public string $directory = 
 PHP;
     Filesystem::write($root.'/app/example.php', $source);
     $manifest = (new Compiler)->run(new Configuration($root, passes: ['facades']));
-    check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->status === 'compiled')) === 4, 'Facade rewrite count');
+    check(count(array_filter($manifest['diagnostics'], fn ($d) => $d->pass === 'facades' && $d->status === 'compiled')) === 4, 'Facade rewrite count');
     // A second artifact's proxy class names are stable and not already loaded.
     require $root.'/.elide/Facades.php';
     Artifact::activate($root.'/.elide');

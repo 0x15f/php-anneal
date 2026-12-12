@@ -17,7 +17,7 @@ final class ModelPass extends NodeVisitorAbstract
 {
     public array $diagnostics = [];
 
-    public function __construct(private readonly string $file) {}
+    public function __construct(private readonly string $file, private readonly bool $stockHelpers = false) {}
 
     public function leaveNode(Node $node): ?Node
     {
@@ -30,6 +30,12 @@ final class ModelPass extends NodeVisitorAbstract
             return null;
         }
         $reflection = new ReflectionClass($class);
+        if (function_exists('Illuminate\\Database\\Eloquent\\Concerns\\array_merge')) {
+            $this->diagnostics[] = new Diagnostic('models', 'fallback', $class,
+                'Custom cast-array helpers retain native call counts and namespace binding.', $this->file, $node->getStartLine());
+
+            return null;
+        }
         if (! StableClass::supports($reflection)) {
             $this->diagnostics[] = new Diagnostic('models', 'fallback', $class,
                 'Conditional declarations or ancestors retain the original attribute pipeline.', $this->file, $node->getStartLine());
@@ -65,6 +71,7 @@ final class ModelPass extends NodeVisitorAbstract
         }
         $casts = $reflection->getDefaultProperties()['casts'] ?? [];
         $body = $this->accessors($reflection);
+        $primitiveGuards = false;
         foreach ($casts as $key => $cast) {
             if (! is_string($key) || ! is_string($cast)) {
                 continue;
@@ -90,21 +97,25 @@ final class ModelPass extends NodeVisitorAbstract
                 'string' => '(string) $value',
                 default => '$this->castAttribute('.$literal.', $value)',
             };
+            $primitiveGuard = ModelPrimitiveCastRecipe::guard($reflection, $key, $cast, $this->stockHelpers, true);
+            $primitiveGuards = $primitiveGuards || $primitiveGuard !== null;
+            $castGuard = $primitiveGuard ?? '($this->getCasts()['.$literal.'] ?? null) === '.var_export($cast, true)
+                .($native ? '' : ' && $this->getCastType('.$literal.') === '.var_export($cast, true));
             $body[] = '        if ($key === '.$literal.' && \\array_key_exists('.$literal.', $this->attributes)'
-                .' && ($this->getCasts()['.$literal.'] ?? null) === '.var_export($cast, true)
-                .($native ? '' : ' && $this->getCastType('.$literal.') === '.var_export($cast, true)).') {'."\n".
+                .' && '.$castGuard.') {'."\n".
                 '            $value = $this->attributes['.$literal.'];'."\n".
                 ($native ? '' : '            if ($value === null && ! \\in_array('.var_export($cast, true).', static::$primitiveCastTypes, true)) { return parent::getAttribute($key); }'."\n").
                 '            return '.($native ? '' : '$value === null ? null : ').$expression.';'."\n        }";
             $this->diagnostics[] = new Diagnostic('models', 'compiled', $class.'::$'.$key,
-                $native ? 'Cast lookup compiled; Laravel retains custom/enum/encryption/null policies, caster resolution and caching.' : 'Native cast specialized with exact-class, cast-registry and cached-cast fallback.', $this->file, $node->getStartLine());
+                $primitiveGuard !== null ? 'Primitive cast lookup uses live storage and cache state after native helper binding; changed helpers, casts, key policy or cache layout retain native behavior.' : ($native ? 'Cast lookup compiled; Laravel retains custom/enum/encryption/null policies, caster resolution and caching.' : 'Native cast specialized with exact-class, cast-registry and cached-cast fallback.'), $this->file, $node->getStartLine());
         }
         $body = [...$body, ...$this->relations($reflection)];
         if ($body === []) {
             return null;
         }
         $method = 'public function getAttribute($key) {'."\n".
-            '        if (static::class !== self::class || $this->classCastCache !== [] || $this->attributeCastCache !== []) {'."\n".
+            ($primitiveGuards ? '        static $__elidePrimitiveCastHelpersWarm;'."\n" : '').
+            '        if (static::class !== self::class || $this->classCastCache !== [] || $this->attributeCastCache !== [] || \\function_exists(\'Illuminate\\\\Database\\\\Eloquent\\\\Concerns\\\\array_merge\')) {'."\n".
             '            return parent::getAttribute($key);'."\n        }\n".
             implode("\n", $body)."\n".
             '        return parent::getAttribute($key);'."\n    }";

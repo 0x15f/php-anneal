@@ -22,7 +22,7 @@ final class FacadePass extends NodeVisitorAbstract
     public function leaveNode(Node $node): ?Node
     {
         if (! $node instanceof Node\Expr\StaticCall || ! $node->class instanceof Node\Name
-            || ! $node->name instanceof Node\Identifier || $node->isFirstClassCallable()) {
+            || ! $node->name instanceof Node\Identifier || ! CallSyntax::ordinary($node)) {
             return null;
         }
         $class = $node->class->toString();

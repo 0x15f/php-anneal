@@ -94,7 +94,7 @@ SOURCE);
     if (PipelineStrings::specialize($sdk->declaration, ['PipelineFixture\\Stage'], ['PipelineFixture\\HookedPipeline' => []], $stock)) {
         throw new RuntimeException('Overridden SDK parser policy was bypassed.');
     }
-    $compiled = array_filter($manifest['diagnostics'], static fn ($entry) => $entry->pass === 'pipelines' && $entry->status === 'compiled' && $entry->symbol !== 'literal-pipe-strings');
+    $compiled = array_filter($manifest['diagnostics'], static fn ($entry) => $entry->pass === 'pipelines' && $entry->status === 'compiled' && str_ends_with($entry->symbol, '::handle'));
     if (count($compiled) !== 9) {
         throw new RuntimeException('Middleware plans missing: '.json_encode($manifest['diagnostics']));
     }

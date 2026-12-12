@@ -19,6 +19,10 @@ final class ControllerCompiler
     {
         $cases = [];
         $definitions = [];
+        if (! (new ReflectionClass('Illuminate\\Container\\Container'))->hasMethod('fireAfterResolvingAttributeCallbacks')) {
+            $classes = [];
+            $this->diagnostics[] = new Diagnostic('controllers', 'fallback', 'attribute callbacks', 'Installed container has no attribute callback API; route dependency resolution remains native.');
+        }
         foreach (array_unique($classes) as $class) {
             try {
                 $reflection = new ReflectionClass($class);

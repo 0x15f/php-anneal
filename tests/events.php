@@ -78,7 +78,7 @@ SOURCE);
     $config = new Configuration($root, passes: ['events'], intrinsics: $stock ? ['framework.stock-helpers'] : []);
     Project::load($config, false);
     $manifest = (new Compiler)->run($config);
-    $compiled = array_filter($manifest['diagnostics'], static fn ($entry) => $entry->pass === 'events' && $entry->status === 'compiled');
+    $compiled = array_filter($manifest['diagnostics'], static fn ($entry) => $entry->pass === 'events' && $entry->status === 'compiled' && $entry->symbol === 'handlerShouldBeQueued');
     if (count($compiled) !== 1 || isset($GLOBALS['log'])) {
         throw new RuntimeException('Event metadata plans were not compiled without constructors: '.json_encode($manifest['diagnostics']));
     }

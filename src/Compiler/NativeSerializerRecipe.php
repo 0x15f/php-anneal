@@ -30,7 +30,8 @@ final class NativeSerializerRecipe
         if (count($all->stmts) !== 1 || ! $all->stmts[0] instanceof Node\Stmt\Return_ || ! $items($all->stmts[0]->expr)
             || count($iterator->stmts) !== 1 || ! $iterator->stmts[0] instanceof Node\Stmt\Return_
             || ! $iterator->stmts[0]->expr instanceof Node\Expr\New_ || ! $iterator->stmts[0]->expr->class instanceof Node\Name
-            || $iterator->stmts[0]->expr->class->toString() !== 'ArrayIterator' || count($iterator->stmts[0]->expr->args) !== 1
+            || $iterator->stmts[0]->expr->class->toString() !== 'ArrayIterator' || ! CallSyntax::ordinary($iterator->stmts[0]->expr)
+            || count($iterator->stmts[0]->expr->args) !== 1
             || ! $items($iterator->stmts[0]->expr->args[0]->value)) {
             throw new LogicException('Collection iteration requires stock direct-items accessors.');
         }
@@ -115,7 +116,7 @@ final class NativeSerializerRecipe
         }
         $calls = $finder->find($execute['node']->stmts, static fn (Node $node) => $node instanceof Node\Expr\MethodCall
             && $node->var instanceof Node\Expr\Variable && $node->var->name === 'this' && $node->name instanceof Node\Identifier && $node->name->toString() === 'transform');
-        if (count($calls) !== 1 || ! $calls[0] instanceof Node\Expr\MethodCall) {
+        if (count($calls) !== 1 || ! $calls[0] instanceof Node\Expr\MethodCall || ! CallSyntax::ordinary($calls[0])) {
             throw new LogicException('Native execute field call is unsupported.');
         }
         $target = $calls[0];
@@ -133,7 +134,8 @@ final class NativeSerializerRecipe
         }))->traverse([$execute['node']]);
         $returns = $finder->find($root['node']->stmts, static fn (Node $node) => $node instanceof Node\Stmt\Return_
             && $node->expr instanceof Node\Expr\MethodCall && $node->expr->name instanceof Node\Identifier && $node->expr->name->toString() === 'execute');
-        if (count($returns) !== 1 || ! $returns[0] instanceof Node\Stmt\Return_ || ! $returns[0]->expr instanceof Node\Expr\MethodCall) {
+        if (count($returns) !== 1 || ! $returns[0] instanceof Node\Stmt\Return_ || ! $returns[0]->expr instanceof Node\Expr\MethodCall
+            || ! CallSyntax::ordinary($returns[0]->expr)) {
             throw new LogicException('Native transform resolver call is unsupported.');
         }
         $call = $returns[0]->expr;

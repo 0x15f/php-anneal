@@ -27,7 +27,19 @@ final class ValidationSetupRecipe
                 return false;
             }
         }
+
+        return self::collectionSupported();
+    }
+
+    /** Eliding temporary objects requires their construction and destruction to be inert. */
+    public static function collectionSupported(): bool
+    {
+        $collection = new ReflectionClass('Illuminate\\Support\\Collection');
+        if ($collection->hasMethod('__destruct') || ! ValidationState::plain($collection)) {
+            return false;
+        }
         foreach ([
+            'Illuminate\\Support\\Arr' => ['9da6dc4a87f77d70a3cb5f341ff712954ef7490fb8b28a45504ac37e80e819ed', 'f7bed29371936e33832d8ee6cc0f1cc31b44c33b22480a9db07446cf179b7a03'],
             'Illuminate\\Support\\Collection' => ['0ec2569624f63c1693bb50a46a50a48263a2b8b92740d09355fd4e45090a840b', '5ee783ce423ed9f249878231d438049efec33f23ce99fb97b1695a1ee510108b'],
             'Illuminate\\Support\\Traits\\EnumeratesValues' => ['591e3ad2dc361d086d38ce362707919bbb0565a784f5234fe89bfc7855716e0b', '594ad51a08959a8a5fa8276ed0daed2acc3e24fc8ba7365fc0a53a1c7e4e6c31'],
         ] as $class => $digests) {
@@ -57,7 +69,7 @@ public function setRules(array $rules)
     static $__elide_sdk;
     if (\get_class($this) === self::class && __SDK_CHECK__) {
         $__elide_plain = true;
-        foreach (['Illuminate\\Support\\is_array', 'Illuminate\\Support\\array_keys', 'Illuminate\\Support\\array_map', 'Illuminate\\Support\\array_combine', 'Illuminate\\Support\\Traits\\is_null', 'Illuminate\\Support\\Traits\\is_scalar', 'Illuminate\\Validation\\str_replace'] as $__elide_helper) {
+        foreach (['Illuminate\\Support\\is_array', 'Illuminate\\Support\\array_keys', 'Illuminate\\Support\\array_map', 'Illuminate\\Support\\array_combine', 'Illuminate\\Support\\Traits\\is_null', 'Illuminate\\Support\\Traits\\is_scalar', 'Illuminate\\Support\\Traits\\is_array', 'Illuminate\\Validation\\str_replace'] as $__elide_helper) {
             if (\function_exists($__elide_helper)) { $__elide_plain = false; break; }
         }
         if ($__elide_plain) {

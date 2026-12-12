@@ -19,13 +19,14 @@ final class MethodCompiler
     {
         $cases = [];
         $definitions = [];
-        $policy = new \ReflectionMethod('Illuminate\\Container\\BoundMethod', 'addDependencyForCallParameter');
-        $policySource = implode('', array_slice(file($policy->getFileName()), $policy->getStartLine() - 1, $policy->getEndLine() - $policy->getStartLine() + 1));
-        $optionalClassDefaults = preg_match('/isDefaultValueAvailable\\(\\)\\s*&&\\s*!\\s*\\$container->bound\\(/', $policySource) === 1;
-        $callPolicy = new \ReflectionMethod('Illuminate\\Container\\Container', 'call');
-        $callSource = implode('', array_slice(file($callPolicy->getFileName()), $callPolicy->getStartLine() - 1, $callPolicy->getEndLine() - $callPolicy->getStartLine() + 1));
-        $cleanupOnFailure = str_contains($callSource, 'finally');
+        $methodPolicy = MethodPolicyProtocol::capture();
+        $optionalClassDefaults = $methodPolicy['optional_class_defaults'] ?? false;
+        $cleanupOnFailure = $methodPolicy['cleanup_on_failure'] ?? false;
         $callbackPolicy = CallbackPolicy::forContainer(['getClassForCallable', 'hasMethodBinding', 'callMethodBinding']);
+        if ($methodPolicy === []) {
+            $callbackPolicy = [];
+            $this->diagnostics[] = new Diagnostic('methods', 'fallback', 'method-protocol', 'Installed method dependency or call cleanup protocol is unsupported.');
+        }
         if ($callbackPolicy === []) {
             $this->diagnostics[] = new Diagnostic('methods', 'fallback', 'attribute-callback-policy', 'Empty callback behavior is not proven; method calls retain native resolution.');
         }
@@ -103,7 +104,7 @@ final class MethodCompiler
                 }
                 $cases[$key] = '            case '.var_export($key, true).':'."\n".
                     ($method->isStatic() ? '' : '                if (! is_object($callback[0])) { return $this->__elideCallFallback($elideOriginalCallback, $callback, $parameters, $defaultMethod, $elideMode === 1); }'."\n").
-                    '                if (! \\Elide\\Runtime\\DefinitionPlan::accepts($elideClass, \\Elide\\Generated\\MethodDefinitions::TYPES[$elideClass])) { return $this->__elideCallFallback($elideOriginalCallback, $callback, $parameters, $defaultMethod, $elideMode === 1); }'."\n".
+                    '                if (! (self::$__elideCallDefinitions[$elideClass] ??= \\Elide\\Runtime\\DefinitionPlan::accepts($elideClass, \\Elide\\Generated\\MethodDefinitions::TYPES[$elideClass]))) { return $this->__elideCallFallback($elideOriginalCallback, $callback, $parameters, $defaultMethod, $elideMode === 1); }'."\n".
                     '                $class = \\'.$method->getDeclaringClass()->getName().'::class;'."\n".
                     '                $pushed = $elideMode !== 1 && ! in_array($class, $this->buildStack, true);'."\n".
                     '                if ($pushed) { $this->buildStack[] = $class; }'."\n".
@@ -128,6 +129,7 @@ final class MethodCompiler
             '    public const TYPES = '.var_export($definitions, true).";\n".
             '    public const CALLBACKS = '.var_export($callbackPolicy, true).";\n}\n\ntrait CallsServices\n{\n".
             '    private static array $__elideCallCallbacks = [];'."\n".
+            '    private static array $__elideCallDefinitions = [];'."\n".
             '    public function call($callback, array $parameters = [], $defaultMethod = null)'."\n    {\n".
             '        if (! (self::$__elideCallCallbacks[$this::class] ??= \\Elide\\Runtime\\AttributeCallbacks::stock($this, MethodDefinitions::CALLBACKS))) { return parent::call($callback, $parameters, $defaultMethod); }'."\n".
             '        $elideOriginalCallback = $callback; $elideMode = 0;'."\n".

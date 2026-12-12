@@ -20,7 +20,7 @@ final class RawExpressionPass extends NodeVisitorAbstract
         if (! $node instanceof Node\Expr\StaticCall || ! $node->class instanceof Node\Name
             || $node->class->toString() !== 'Illuminate\\Support\\Facades\\DB'
             || ! $node->name instanceof Node\Identifier || strtolower($node->name->toString()) !== 'raw'
-            || $node->isFirstClassCallable()) {
+            || ! CallSyntax::ordinary($node)) {
             return null;
         }
         if (! $this->enabled || count($node->args) !== 1 || $node->args[0]->unpack || $node->args[0]->name !== null) {

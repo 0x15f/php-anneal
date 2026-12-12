@@ -14,6 +14,9 @@ final class RouteParameters
 
     public static function stock(object $dispatcher, array $expected): bool
     {
+        if (! (new ReflectionClass('Illuminate\\Container\\Container'))->hasMethod('fireAfterResolvingAttributeCallbacks')) {
+            return false;
+        }
         if (! DefinitionPlan::accepts('Illuminate\\Routing\\ControllerDispatcher', $expected)) {
             return false;
         }

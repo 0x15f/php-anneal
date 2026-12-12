@@ -21,6 +21,13 @@ final class EventCompiler
     public function compile(string $root, bool $stockHelpers = false): array
     {
         $framework = new FrameworkClass('Illuminate\\Events\\Dispatcher', $root, 'framework/Dispatcher.php', $stockHelpers);
+        $interfaces = $framework->declaration->getMethod('addInterfaceListeners');
+        $interfaceMetadata = $interfaces !== null && EventInterfacesRecipe::apply($interfaces, $stockHelpers);
+        if ($interfaceMetadata && ! $stockHelpers) {
+            $interfaces->stmts = [...GeneratedSyntax::method('protected function helpers() { if (\\function_exists(\'Illuminate\\\\Events\\\\class_implements\')) { throw new \\LogicException(\'Framework overlays require stock helper namespaces.\'); } }')->stmts, ...$interfaces->stmts];
+        }
+        $this->diagnostics[] = new Diagnostic('events', $interfaceMetadata ? 'compiled' : 'fallback', 'addInterfaceListeners',
+            $interfaceMetadata ? 'Loaded class interface metadata is memoized; listener arrays, ordering, preparation hooks and native helper binding remain live.' : 'Installed interface listener protocol is unsupported; native interface lookup retained.');
         $method = $framework->declaration->getMethod('handlerShouldBeQueued');
         if ($method === null || $method->stmts === null || count($method->params) !== 1
             || ! $method->params[0]->var instanceof Node\Expr\Variable || $method->params[0]->var->name !== 'class') {

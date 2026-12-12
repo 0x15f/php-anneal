@@ -33,8 +33,8 @@ final class HelperPass extends NodeVisitorAbstract
             if ($node->getAttribute('elideReferenceSensitive', false)) {
                 throw new \LogicException('Reference-sensitive helper use retains its original call syntax.');
             }
-            if ($node->isFirstClassCallable()) {
-                throw new \LogicException('First-class helper callable retains its original function identity.');
+            if (! CallSyntax::ordinary($node)) {
+                throw new \LogicException('Partial and first-class helper callables retain their original function identity.');
             }
             $abstract = new Node\Expr\ConstFetch(new Node\Name('null'));
             $parameters = new Node\Expr\Array_;

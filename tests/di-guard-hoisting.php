@@ -5,13 +5,19 @@ declare(strict_types=1);
 require dirname(__DIR__).'/vendor/autoload.php';
 
 use Elide\Compiler\Compiler;
+use Elide\Compiler\PureGraphCompiler;
 use Elide\Configuration;
+use Elide\Generated\HoistedDefinitionProbe;
 use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 
 interface HoistedPort {}
 class HoistedService implements HoistedPort {}
 class HoistedLeaf {}
+class HoistedUnprovenRoot
+{
+    public function __construct(public HoistedPort $port) {}
+}
 class HoistedTwig
 {
     public function __construct(public HoistedLeaf $leaf) {}
@@ -113,6 +119,24 @@ try {
     }
     if ($rows[0] !== $rows[1]) {
         throw new RuntimeException('Hoisted preflight changed native construction behavior.');
+    }
+    // A direct private-helper invocation must still prove root identity.
+    $planner = new PureGraphCompiler;
+    $unproven = $planner->cached(HoistedUnprovenRoot::class, $root);
+    $unproven['definition'] = [];
+    $helper = $planner->cachedMethod('unproven', $unproven);
+    eval('namespace Elide\\Generated; class HoistedDefinitionProbe extends Container { private static array $__elideGraphPolicies = []; '.$helper.' public function probe() { return $this->unproven(); } }');
+    $probe = new HoistedDefinitionProbe;
+    $probe->instance(HoistedPort::class, $port);
+    if ($probe->probe() !== null) {
+        throw new RuntimeException('A default helper invocation skipped root definition identity.');
+    }
+    $buildSource = file_get_contents($root.'/.elide/BuildsServices.php');
+    $rootCase = substr($buildSource, strpos($buildSource, 'case \\HoistedRoot::class:'));
+    $identity = strpos($rootCase, 'DefinitionPlan::accepts');
+    $provenEntry = strpos($rootCase, '__elideMixed_');
+    if ($identity === false || $provenEntry === false || $identity >= $provenEntry || ! str_starts_with(substr($rootCase, $provenEntry + strlen('__elideMixed_') + 20), '(true)')) {
+        throw new RuntimeException('A generated root fast entry preceded identity proof.');
     }
     echo "PASS invocation-local recursive preflight, callback changes, cached-parent boundaries and native parity\n";
 } finally {

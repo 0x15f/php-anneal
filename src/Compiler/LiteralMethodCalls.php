@@ -54,7 +54,7 @@ final class LiteralMethodCalls
             public function leaveNode(Node $node): ?Node
             {
                 if (! $node instanceof Node\Expr\MethodCall || ! $node->var instanceof Node\Expr\Variable || $node->var->name !== $this->receiver
-                    || ! $node->name instanceof Node\Expr\Variable || $node->name->name !== 'method' || $node->isFirstClassCallable() || ! $this->arguments($node->args)) {
+                    || ! $node->name instanceof Node\Expr\Variable || $node->name->name !== 'method' || ! CallSyntax::ordinary($node) || ! $this->arguments($node->args)) {
                     return null;
                 }
                 $arms = [];

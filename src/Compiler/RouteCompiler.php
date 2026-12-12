@@ -7,6 +7,7 @@ namespace Elide\Compiler;
 use Elide\Diagnostic;
 use Elide\Source\Metadata;
 use Elide\Source\StableClass;
+use PhpParser\Node\Stmt\ClassMethod;
 use ReflectionClass;
 use ReflectionMethod;
 
@@ -52,6 +53,25 @@ final class RouteCompiler
             $result['files'] += $generated['files'];
             $result['map'] += $generated['map'];
             $this->diagnostics[] = new Diagnostic('routes', 'compiled', $class.'::'.$name, count($names).' literal virtual action names retain current parameters, callAction overrides, reference packing, method resolution and native exception frames.');
+        }
+
+        $signature = 'Illuminate\\Routing\\RouteSignatureParameters';
+        if (RouteSignatureRecipe::supported()) {
+            $framework = new FrameworkClass($signature, $root, 'framework/RouteSignatureParameters.php', $stockHelpers);
+            [$method, $helper] = RouteSignatureRecipe::methods($classes, $root);
+            foreach ($framework->declaration->stmts as $index => $statement) {
+                if ($statement instanceof ClassMethod && $statement->name->toString() === 'fromAction') {
+                    $framework->declaration->stmts[$index] = $method;
+                    break;
+                }
+            }
+            $framework->declaration->stmts[] = $helper;
+            $generated = $framework->generate();
+            $result['files'] += $generated['files'];
+            $result['map'] += $generated['map'];
+            $this->diagnostics[] = new Diagnostic('routes', 'compiled', $signature.'::fromAction', 'Negative filtered signature plans retain live callback normalization, loaded definition guards and native cold-type/enum-autoload paths.');
+        } else {
+            $this->diagnostics[] = new Diagnostic('routes', 'fallback', $signature.'::fromAction', 'Installed signature/filter protocols are unsupported; native metadata retained.');
         }
 
         return $result;

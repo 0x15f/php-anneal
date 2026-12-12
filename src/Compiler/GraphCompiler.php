@@ -232,7 +232,7 @@ final class GraphCompiler
                         if ($statement instanceof Node\Stmt\Expression && $statement->expr instanceof Node\Expr\Assign
                             && $statement->expr->var instanceof Node\Expr\ArrayDimFetch && $statement->expr->var->var instanceof Node\Expr\PropertyFetch
                             && $statement->expr->var->var->name instanceof Node\Identifier && $statement->expr->var->var->name->toString() === 'buildStack') {
-                            array_splice($target->stmts, $position, 0, GeneratedSyntax::method('private function entry() { if (($elidePure = $this->'.$name.'()) !== null) { return $elidePure; } }')->stmts);
+                            array_splice($target->stmts, $position, 0, GeneratedSyntax::method('private function entry() { if (($elidePure = $this->'.$name.'(true)) !== null) { return $elidePure; } }')->stmts);
                             $emitted = true;
                             break;
                         }
@@ -251,13 +251,14 @@ final class GraphCompiler
             'factories' => '<?php namespace Elide\\Generated; final class GraphDefinition { public const POLICY = '.var_export($policy, true)." + ['build_file' => __DIR__.'/BuildsServices.php']; } trait GraphFactories { private static array \$__elideGraphPolicies = [];\n".(new Standard)->prettyPrint([...$factoryMethods, ...array_values($constructors)])."\n}\n"];
     }
 
+    /** Entries follow the cloned case's immutable root-definition proof. */
     private static function entry(Node\Stmt\Case_|Node\Stmt\ClassMethod $target, string $name, string $variable): void
     {
         foreach ($target->stmts as $position => $statement) {
             if ($statement instanceof Node\Stmt\Expression && $statement->expr instanceof Node\Expr\Assign
                 && $statement->expr->var instanceof Node\Expr\ArrayDimFetch && $statement->expr->var->var instanceof Node\Expr\PropertyFetch
                 && $statement->expr->var->var->name instanceof Node\Identifier && $statement->expr->var->var->name->toString() === 'buildStack') {
-                array_splice($target->stmts, $position, 0, GeneratedSyntax::method('private function entry() { if (($'.$variable.' = $this->'.$name.'()) !== null) { return $'.$variable.'; } }')->stmts);
+                array_splice($target->stmts, $position, 0, GeneratedSyntax::method('private function entry() { if (($'.$variable.' = $this->'.$name.'(true)) !== null) { return $'.$variable.'; } }')->stmts);
 
                 return;
             }

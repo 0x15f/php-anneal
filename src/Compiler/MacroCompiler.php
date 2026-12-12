@@ -25,7 +25,7 @@ final class MacroCompiler
         foreach ($files as $file => $nodes) {
             foreach ($finder->findInstanceOf($nodes, Node\Expr\StaticCall::class) as $call) {
                 if (! $call->class instanceof Node\Name || ! $call->name instanceof Node\Identifier
-                    || $call->name->toString() !== 'macro' || count($call->args) !== 2
+                    || $call->name->toString() !== 'macro' || ! CallSyntax::ordinary($call) || count($call->args) !== 2
                     || $call->args[0]->name !== null || $call->args[1]->name !== null || $call->args[0]->unpack || $call->args[1]->unpack
                     || ! $call->args[0]->value instanceof Node\Scalar\String_
                     || ! $call->args[1]->value instanceof Node\Expr\Closure) {

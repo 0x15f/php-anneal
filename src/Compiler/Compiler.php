@@ -20,9 +20,9 @@ use RuntimeException;
 
 final class Compiler
 {
-    public const VERSION = '0.1.0-alpha.1';
+    public const VERSION = '0.1.0-alpha.2-dev';
 
-    public const FORMAT = 78;
+    public const FORMAT = 79;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -198,7 +198,7 @@ final class Compiler
                 $eloquentMethods += $eloquent->methods;
             }
             if (in_array('models', $config->passes, true)) {
-                $models = new ModelPass($path);
+                $models = new ModelPass($path, $stockHelpers);
                 $nodes = (new NodeTraverser($models))->traverse($nodes);
                 $diagnostics = [...$diagnostics, ...$models->diagnostics];
             }
@@ -248,6 +248,11 @@ final class Compiler
             $frameworkOverlays['map'] += $pipelineFiles['map'];
             $generated += $pipelineFiles['files'];
             $diagnostics = [...$diagnostics, ...$pipeline->diagnostics];
+            $routerMiddleware = new RouterMiddlewareCompiler;
+            $routerFiles = $routerMiddleware->compile($config->root, $stockHelpers);
+            $frameworkOverlays['map'] += $routerFiles['map'];
+            $generated += $routerFiles['files'];
+            $diagnostics = [...$diagnostics, ...$routerMiddleware->diagnostics];
         }
         if (in_array('events', $config->passes, true)) {
             $events = new EventCompiler;
@@ -269,6 +274,11 @@ final class Compiler
             $frameworkOverlays['map'] += $validatorFiles['map'];
             $generated += $validatorFiles['files'];
             $diagnostics = [...$diagnostics, ...$validators->diagnostics];
+            $formRequests = new FormRequestCompiler;
+            $formRequestFiles = $formRequests->compile($classes, $config->root);
+            $frameworkOverlays['map'] += $formRequestFiles['map'];
+            $generated += $formRequestFiles['files'];
+            $diagnostics = [...$diagnostics, ...$formRequests->diagnostics];
             $parser = new ValidationRuleParserCompiler;
             $parserFiles = $parser->compile($config->root, $stockHelpers);
             $frameworkOverlays['map'] += $parserFiles['map'];

@@ -37,6 +37,9 @@ final class ScopedSerializer
                     || $node->var->name !== 'this' || ! $node->name instanceof Node\Identifier || $node->name->toString() !== 'transform') {
                     return null;
                 }
+                if (! CallSyntax::ordinary($node) || ! isset($node->args[0])) {
+                    throw new LogicException('Scoped serializer requires an ordinary field transform call.');
+                }
                 $this->calls++;
                 $arms = [];
                 foreach ($this->plans as $key => $recipe) {

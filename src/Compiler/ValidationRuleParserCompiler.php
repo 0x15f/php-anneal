@@ -17,7 +17,7 @@ final class ValidationRuleParserCompiler
 
     public function compile(string $root, bool $stockHelpers = false): array
     {
-        if (! $stockHelpers) {
+        if (! $stockHelpers || ! ValidationSetupRecipe::collectionSupported()) {
             return ['files' => [], 'map' => []];
         }
         $class = new ReflectionClass('Illuminate\\Validation\\ValidationRuleParser');
@@ -55,13 +55,16 @@ SOURCE);
             return ['files' => [], 'map' => []];
         }
         $collection = new ReflectionClass('Illuminate\\Support\\Collection');
+        $arr = new ReflectionClass('Illuminate\\Support\\Arr');
         Metadata::useClass($class);
         Metadata::useClass($collection);
-        $expected = var_export(Definition::of($collection, $root), true);
+        Metadata::useClass($arr);
+        $expected = var_export(Definition::of($collection, $root) + Definition::of($arr, $root), true);
         $prefix = GeneratedSyntax::method('public static function filterConditionalRules($rules, array $data = []) {
             static $elideCollection;
             if (static::class === self::class && is_array($rules)
-                && ($elideCollection ??= \\Elide\\Runtime\\DefinitionPlan::accepts(\\Illuminate\\Support\\Collection::class, '.$expected.'))) {
+                && ($elideCollection ??= (\\Elide\\Runtime\\DefinitionPlan::accepts(\\Illuminate\\Support\\Collection::class, '.$expected.')
+                    && \\Elide\\Runtime\\DefinitionPlan::accepts(\\Illuminate\\Support\\Arr::class, '.$expected.')))) {
                 $elideSimple = true;
                 $elideRules = [];
                 foreach ($rules as $elideAttribute => $elideRule) {

@@ -41,7 +41,7 @@ final class MacroPass extends NodeVisitorAbstract
 
             return $node;
         }
-        if ($node instanceof Node\Expr\StaticCall && ($recipe = $node->getAttribute('elideMacro')) !== null) {
+        if ($node instanceof Node\Expr\StaticCall && CallSyntax::ordinary($node) && ($recipe = $node->getAttribute('elideMacro')) !== null) {
             if ($node->getAttribute('elideReferenceSensitive', false)) {
                 $this->diagnostics[] = new Diagnostic('macros', 'fallback', $recipe['class'].'::macro',
                     'Reference-sensitive registration retains its original static call syntax.', $this->file, $node->getStartLine());
@@ -59,7 +59,7 @@ final class MacroPass extends NodeVisitorAbstract
             );
         }
         if (! $node instanceof Node\Expr\MethodCall || ! $node->var instanceof Node\Expr\Variable
-            || ! is_string($node->var->name) || ! $node->name instanceof Node\Identifier || $node->isFirstClassCallable()
+            || ! is_string($node->var->name) || ! $node->name instanceof Node\Identifier || ! CallSyntax::ordinary($node)
             || $node->getAttribute('elideFallback', false)) {
             return null;
         }

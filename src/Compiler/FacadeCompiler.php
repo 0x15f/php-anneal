@@ -71,6 +71,12 @@ final class FacadeCompiler
             }
             $return = GeneratedSyntax::method('public function dispatch() { return match ($method) { '.implode(', ', $arms).', default => $instance->$method(...$args) }; }')->stmts[0];
             $call->stmts[2] = $return;
+            $rootStatements = FacadeRootRecipe::statements(array_column($proxies, 'class'), $root);
+            if ($rootStatements !== []) {
+                array_splice($call->stmts, 0, 1, $rootStatements);
+                $this->diagnostics[] = new Diagnostic('facade-roots', 'compiled', $facade.'::getFacadeRoot',
+                    'Source-proven literal accessors read live warm array entries in the original facade frame; cold, custom and substituted roots retain native lookup.');
+            }
             Metadata::useClass(new ReflectionClass($facade));
             $result = $framework->generate();
             // Existing deployments may have loaded the facade base before activation.

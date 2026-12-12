@@ -41,6 +41,22 @@ final class ValidatorCompiler
                 $framework->declaration->getMethod('setRules')->stmts = [...$setup, ...$framework->declaration->getMethod('setRules')->stmts];
             }
         }
+        $wildcards = ValidationWildcardRecipe::supported();
+        if ($wildcards) {
+            $addRules = $framework->declaration->getMethod('addRules');
+            $addRules->stmts = [...ValidationWildcardRecipe::prefix($root)->stmts, ...$addRules->stmts];
+            $framework->declaration->stmts = [...$framework->declaration->stmts, ...ValidationWildcardRecipe::helpers()];
+        }
+        $this->diagnostics[] = new Diagnostic('validation-wildcards', $wildcards ? 'compiled' : 'fallback', 'addRules',
+            $wildcards ? 'Verified bounded complete plain-array wildcard paths preserve live rule ordering, implicit attributes and native effectful fallback.' : 'Installed wildcard setup protocol is unsupported; native expansion remains live.');
+        $placeholders = ValidationPlaceholderRecipe::supported();
+        if ($placeholders) {
+            $replacement = $framework->declaration->getMethod('replacePlaceholders');
+            $replacement->stmts = [...ValidationPlaceholderRecipe::prefix()->stmts, ...$replacement->stmts];
+            $framework->declaration->stmts[] = ValidationPlaceholderRecipe::helper();
+        }
+        $this->diagnostics[] = new Diagnostic('validation-placeholders', $placeholders ? 'compiled' : 'fallback', 'replacePlaceholders',
+            $placeholders ? 'Verified recursive copies build placeholder needles once from live native state; helper effects and subclasses remain native.' : 'Installed placeholder protocol is unsupported; native replacement remains live.');
         $results = ValidationResultRecipe::supported();
         if ($results) {
             $framework->declaration->getMethod('validated')->stmts = ValidationResultRecipe::method($root)->stmts;

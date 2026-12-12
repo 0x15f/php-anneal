@@ -61,7 +61,7 @@ SOURCE);
     $config = new Configuration($root, passes: ['routes', 'container', 'methods', 'controllers'], intrinsics: $stock ? ['framework.stock-helpers'] : []);
     Project::load($config, false);
     $manifest = (new Compiler)->run($config);
-    $compiled = array_filter($manifest['diagnostics'], static fn ($entry) => $entry->pass === 'routes' && $entry->status === 'compiled');
+    $compiled = array_filter($manifest['diagnostics'], static fn ($entry) => $entry->pass === 'routes' && ! str_ends_with($entry->symbol, 'RouteSignatureParameters::fromAction') && $entry->status === 'compiled');
     if (count($compiled) !== 2 || isset($GLOBALS['log'])) {
         throw new RuntimeException('Route calls were not compiled without application callbacks.');
     }
@@ -177,7 +177,7 @@ if ($argv[1] === 'compile') {
     $config = new \Elide\Configuration(__DIR__, output: '.sdk-'.$variant, passes: ['routes'], intrinsics: $stock ? ['framework.stock-helpers'] : []);
     \Elide\Project::load($config, false); $manifest = (new \Elide\Compiler\Compiler)->run($config);
     $status = $supported ? 'compiled' : 'fallback';
-    $diagnostics = array_filter($manifest['diagnostics'], static fn ($entry) => $entry->pass === 'routes' && $entry->status === $status);
+    $diagnostics = array_filter($manifest['diagnostics'], static fn ($entry) => $entry->pass === 'routes' && ! str_ends_with($entry->symbol, 'RouteSignatureParameters::fromAction') && $entry->status === $status);
     if (count($diagnostics) !== 2 || is_file(__DIR__.'/.sdk-'.$variant.'/framework/Controller.php') !== $supported || is_file(__DIR__.'/.sdk-'.$variant.'/framework/ControllerDispatcher.php') !== $supported) { throw new RuntimeException('SDK call layout did not compile or fall back explicitly.'); }
     echo 'compile'; exit;
 }

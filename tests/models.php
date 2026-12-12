@@ -118,7 +118,7 @@ class DerivedMetric extends Metric
 }
 PHP);
     Filesystem::write($root.'/vendor/autoload.php', '<?php require_once '.var_export($package.'/vendor/autoload.php', true).'; spl_autoload_register(static function ($class) { if (str_starts_with($class, '.var_export('ModelFixture\\', true).')) { require_once __DIR__.\'/../app/Metric.php\'; } });');
-    $config = new Configuration($root, passes: ['models']);
+    $config = new Configuration($root, passes: ['models'], intrinsics: in_array('--stock-helpers', $argv, true) ? ['framework.stock-helpers'] : []);
     Project::load($config, false);
     $manifest = (new Compiler)->run($config);
     $compiled = array_filter($manifest['diagnostics'], fn ($d) => $d->pass === 'models' && $d->status === 'compiled');

@@ -4,7 +4,24 @@ Changes are recorded here before they are tagged. Elide is experimental; an impl
 
 ## Unreleased
 
-No changes recorded yet.
+### Added
+
+- Event interface-list metadata caching with live listener preparation and registration.
+- Stock-helper-only Router specialization for eligible flat, unaliased middleware lists, preserving live sorting and native fallback.
+- Definition-guarded FormRequest attribute-location plans, recursive validation placeholder replacement, and negative filtered route-signature metadata plans.
+- Cached immutable DI guard decisions while retaining live container policies.
+
+- Stock-helper model primitive-cast guards that read live cast policies, warm facade-root lookup from live resolved entries, and bounded middleware string-parse caching.
+- PHP 8.6 partial-application syntax preservation; the parser dependency now requires `nikic/php-parser:^5.9`.
+
+### Fixed
+
+- Collection-eliding validation paths now verify constructor, destructor, property-hook and helper protocols before skipping allocations, preserving observable lifecycle behavior through native fallback.
+- Method-injection definition guards cache immutable receiver-class acceptance while checking live method bindings on every call; pure factories reuse already-proved root identity without caching container policies.
+
+Development identity is `0.1.0-alpha.2-dev` with artifact format 79. PHP requirements remain `^8.3` pending genuine PHP 8.2 CI execution and acceptance.
+
+These unreleased changes have no new accepted HTTP throughput result. The published alpha measurements below apply to their recorded source and configuration.
 
 ## 0.1.0-alpha.1 — 2026-12-12
 

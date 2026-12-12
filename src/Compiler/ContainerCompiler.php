@@ -145,7 +145,7 @@ final class ContainerCompiler
                     ($attributed ? '        return $this->resolveDependencies($elideParameters);' : '        $arguments = [];'."\n".implode("\n", $instructions)."\n        return \$arguments;")."\n    }\n";
                 }
                 $cases[$class] = '            case \\'.$class.'::class:'."\n".
-                    '                if (! \\Elide\\Runtime\\DefinitionPlan::accepts($concrete, '.var_export(Definition::of($reflection, $root), true).')) { return parent::build($concrete); }'."\n".
+                    '                if (! (self::$__elideBuildDefinitions[$concrete] ??= \\Elide\\Runtime\\DefinitionPlan::accepts($concrete, '.var_export(Definition::of($reflection, $root), true).'))) { return parent::build($concrete); }'."\n".
                     ($stockHelpers ? '' : '                if (! \\Elide\\Runtime\\BuildHelperPlan::$warmed || \\function_exists(\'Illuminate\\\\Container\\\\is_a\')) { $instance = \\Illuminate\\Container\\Container::build($concrete); \\Elide\\Runtime\\BuildHelperPlan::completed($concrete, '.($noopAttributes ? 'true' : 'false').'); return $instance; }'."\n").
 
                     (is_a($class, 'Illuminate\\Contracts\\Container\\SelfBuilding', true)
@@ -167,6 +167,7 @@ final class ContainerCompiler
             'final class BuildCallbackPolicy { public const POLICY = '.var_export($callbackPolicy, true).'; public const BUILD = '.var_export($helperPolicy, true)."; }\n\n".
             "trait BuildsServices\n{\n".
             '    private static array $__elideBuildCallbacks = [];'."\n".
+            '    private static array $__elideBuildDefinitions = [];'."\n".
             ($noopAttributes ? '    private static array $__elideClassAttributePolicies = [];'."\n" : '').
             '    public function build($concrete)'."\n    {\n".
             '        if (! is_string($concrete)) { return parent::build($concrete); }'."\n".

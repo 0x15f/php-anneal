@@ -14,8 +14,10 @@ try {
     foreach (['resolveDependencies', 'getParameterClassName', 'getContextualAttributeFromDependency', 'file-hooks'] as $method) {
         $directory = $root.'/'.$method;
         mkdir($directory, 0700);
-        $owner = $method === 'resolveDependencies' ? Container::class : Util::class;
-        $reflection = new ReflectionMethod($owner, $method === 'file-hooks' ? 'getParameterClassName' : $method);
+        // Container has standalone helper calls that remain tickable across PHP
+        // versions; Util's assignment/return-only path has no ticks on PHP 8.6.
+        $owner = in_array($method, ['resolveDependencies', 'file-hooks'], true) ? Container::class : Util::class;
+        $reflection = new ReflectionMethod($owner, $method === 'file-hooks' ? 'build' : $method);
         $source = file_get_contents($reflection->getFileName());
         $signature = $method === 'resolveDependencies' ? 'protected function resolveDependencies(array $dependencies)' : 'public static function '.$method.'('.($method === 'getParameterClassName' ? '$parameter' : '$dependency').')';
         $count = 0;
@@ -40,14 +42,17 @@ require __DIR__.'/.elide/autoload.php';
 if ((new ReflectionMethod(Elide\Generated\Container::class, 'build'))->getDeclaringClass()->getName() !== Illuminate\Container\Container::class) {
     throw new RuntimeException('Changed SDK dependency protocol still specialized constructors.');
 }
-if ($argv[2] === 'file-hooks') { register_tick_function(static function () { $GLOBALS['protocolCalls'] = ($GLOBALS['protocolCalls'] ?? 0) + 1; }); }
+if ($argv[2] === 'file-hooks') {
+    if ((new ReflectionClass(Illuminate\Container\Container::class))->getFileName() !== __DIR__.'/Sdk.php') { throw new RuntimeException('File-hook SDK fixture was not loaded.'); }
+    register_tick_function(static function () { $GLOBALS['protocolCalls'] = ($GLOBALS['protocolCalls'] ?? 0) + 1; });
+}
 $rows = [];
 foreach ([Illuminate\Container\Container::class, Elide\Generated\Container::class] as $type) {
     $before = $GLOBALS['protocolCalls'] ?? 0;
     $object = (new $type)->make(ProtocolRoot::class);
     $rows[] = [$object->leaf::class, ($GLOBALS['protocolCalls'] ?? 0) - $before];
 }
-if ($rows[0] !== $rows[1] || $rows[0][1] < 1) { throw new RuntimeException('Changed SDK protocol effects were not preserved.'); }
+if ($rows[0] !== $rows[1] || $rows[0][1] < 1) { throw new RuntimeException('Changed SDK protocol effects were not preserved: '.json_encode($rows, JSON_THROW_ON_ERROR)); }
 $protocolFallback = array_filter($manifest['diagnostics'], static fn ($diagnostic) => $diagnostic->pass === 'container' && $diagnostic->status === 'fallback' && str_contains($diagnostic->reason, 'protocol'));
 if ($protocolFallback === []) { throw new RuntimeException('Missing dependency protocol fallback diagnostic.'); }
 echo "PASS changed SDK dependency protocol retains native construction\n";

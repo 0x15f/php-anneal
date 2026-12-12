@@ -105,12 +105,12 @@ echo json_encode($out, JSON_THROW_ON_ERROR | JSON_PARTIAL_OUTPUT_ON_ERROR);
 SOURCE);
     $outputs = [];
     foreach (['native', 'compiled'] as $mode) {
-        $process = proc_open([PHP_BINARY, $root.'/run.php', $mode], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open([PHP_BINARY, $root.'/run.php', $mode], [1 => ['pipe', 'w'], 2 => ['file', $root.'/child-stderr.log', 'w']], $pipes);
         $outputs[$mode] = stream_get_contents($pipes[1]);
-        $error = stream_get_contents($pipes[2]);
         fclose($pipes[1]);
-        fclose($pipes[2]);
-        if (proc_close($process) !== 0) {
+        $exit = proc_close($process);
+        $error = file_get_contents($root.'/child-stderr.log');
+        if ($exit !== 0 || $error !== '') {
             throw new RuntimeException($mode.': '.$error);
         }
     }

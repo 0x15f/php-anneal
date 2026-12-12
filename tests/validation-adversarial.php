@@ -91,23 +91,23 @@ echo base64_encode(serialize($output));
 SOURCE);
     $outputs = [];
     foreach (['native', 'compiled'] as $mode) {
-        $process = proc_open([PHP_BINARY, $root.'/run.php', $mode], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open([PHP_BINARY, $root.'/run.php', $mode], [1 => ['pipe', 'w'], 2 => ['file', $root.'/child-stderr.log', 'w']], $pipes);
         $outputs[$mode] = stream_get_contents($pipes[1]);
-        $error = stream_get_contents($pipes[2]);
         fclose($pipes[1]);
-        fclose($pipes[2]);
-        if (proc_close($process) !== 0 || $error !== '') {
+        $exit = proc_close($process);
+        $error = file_get_contents($root.'/child-stderr.log');
+        if ($exit !== 0 || $error !== '') {
             throw new RuntimeException($mode.' adversarial probe failed: '.$error.$outputs[$mode]);
         }
     }
     $helperOutputs = [];
     foreach (['native', 'compiled'] as $mode) {
-        $process = proc_open([PHP_BINARY, $root.'/run.php', $mode, 'support-helper'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $process = proc_open([PHP_BINARY, $root.'/run.php', $mode, 'support-helper'], [1 => ['pipe', 'w'], 2 => ['file', $root.'/child-stderr.log', 'w']], $pipes);
         $helperOutputs[$mode] = stream_get_contents($pipes[1]);
-        $error = stream_get_contents($pipes[2]);
         fclose($pipes[1]);
-        fclose($pipes[2]);
-        if (proc_close($process) !== 0 || $error !== '') {
+        $exit = proc_close($process);
+        $error = file_get_contents($root.'/child-stderr.log');
+        if ($exit !== 0 || $error !== '') {
             throw new RuntimeException($mode.' helper probe failed: '.$error);
         }
     }

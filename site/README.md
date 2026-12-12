@@ -13,7 +13,7 @@ npm run build   # write site/dist
 - `theme/`: landing page, styles and client script (theme toggle, copy buttons, `/` or ⌘K search).
 - `public/brand/`: logo, mark, favicon and social card.
 
-Deployed by `.github/workflows/pages.yml` on pushes to `main`. In repository settings, set **Pages → Source** to **GitHub Actions** and add the custom domain there. Optionally set the repository variable `SITE_URL` (e.g. `https://elide.dev`) for canonical and Open Graph URLs.
+Deployed by `.github/workflows/pages.yml` on pushes to `main`. In repository settings, set **Pages → Source** to **GitHub Actions** and add the custom domain there. The site lives at **https://elidephp.com**; `SITE_URL` defaults to that and can be overridden with a repository variable.
 
 ## Brand
 

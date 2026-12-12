@@ -21,7 +21,7 @@ Elide inspects a Laravel application and generates PHP for supported dependency 
 
 **This is an experimental development preview.** There is no tagged package release yet. Supported transformations have explicit eligibility checks and native fallbacks; arbitrary dynamic PHP and every Laravel extension are not covered. Read the generated diagnostics and test your application before deployment.
 
-[Getting started](docs/getting-started.md) · [Documentation](docs/README.md) · [Technical reference](docs/reference.md) · [Coverage](docs/coverage.md)
+**[elidephp.com](https://elidephp.com)** · [Getting started](docs/getting-started.md) · [Documentation](docs/README.md) · [Technical reference](docs/reference.md) · [Coverage](docs/coverage.md)
 
 ## Install the development version
 

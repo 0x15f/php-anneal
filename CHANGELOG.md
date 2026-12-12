@@ -36,4 +36,4 @@ Changes are recorded here before they are tagged. Elide is experimental; an impl
 - These are historical source/runtime-specific measurements, not a benchmark certification of every subsequent change or release. The [HTTP report and raw results](docs/experiments/http-throughput.md) identify the measured source and workload. Reconfirm claims on the exact release candidate before attributing them to that release.
 - Activation must follow the documented loading order and use the deployment PHP version and final build location. Unsupported SDK revisions and dynamic behavior retain fallback; explicit intrinsics carry additional contracts. Some isolated experimental passes are slower than native Laravel.
 
-No version has been tagged or released yet. The current development version is `0.1.0-dev`; the proposed first prerelease is `v0.1.0-alpha.1`, subject to the release gates below.
+The current code is prepared as candidate `v0.1.0-alpha.1`, subject to the release gates below. Published tags and assets are listed on [GitHub Releases](https://github.com/0x15f/elide/releases).

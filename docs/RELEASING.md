@@ -6,7 +6,7 @@ Elide is experimental. Release tags identify a tested source snapshot; they do n
 
 Use Semantic Versioning with experimental prereleases. The proposed first tag is **`v0.1.0-alpha.1`**; subsequent alpha/beta/RC versions advance only after their own checks. A `0.x` release may change interfaces or intrinsic contracts; document breaking changes and migrations explicitly. Do not call a prerelease stable, and do not reuse, move, or overwrite a published tag.
 
-The compiler currently reports `0.1.0-dev`. For a release candidate, update `Elide\Compiler\Compiler::VERSION` to the tag version without its leading `v` (for example, `0.1.0-alpha.1`). Confirm the installed CLI reports `Elide 0.1.0-alpha.1` and generated manifests record the same compiler version. Change the artifact `FORMAT` only when its compatibility contract requires it; do not treat the version bump as a format migration.
+The compiler currently reports the candidate version `0.1.0-alpha.1`; this does not itself publish a tag or release. For a release candidate, update `Elide\Compiler\Compiler::VERSION` to the tag version without its leading `v` (for example, `0.1.0-alpha.1`). Confirm the installed CLI reports `Elide 0.1.0-alpha.1` and generated manifests record the same compiler version. Change the artifact `FORMAT` only when its compatibility contract requires it; do not treat the version bump as a format migration.
 
 Composer derives the package version from its VCS tag: keep `composer.json` free of a manually maintained `version` field. Package name `0x15f/elide`, `Elide\` autoloading, `bin/elide`, repository links, install instructions, changelog heading, CLI output, and release notes must agree. Freeze the relevant Unreleased entries into a dated release section, leaving a new Unreleased section for later changes.
 
@@ -53,3 +53,60 @@ Create the version commit and allow CI to validate that exact commit. Check that
 After the gates pass and publication is authorized, create and push the annotated `v0.1.0-alpha.1` tag at the reviewed commit, then publish a GitHub release marked **prerelease** with that exact tag and reviewed notes. If a distribution archive is attached, create it from that tagged checkout and record its checksum. Confirm the resulting source archive and Composer package resolve to the same tag; verify Packagist availability separately before claiming a Packagist installation command works.
 
 If a gate is not green, leave the release unpublished and state the blocker. Do not mark an alpha as a stable/latest release merely to make it visible.
+
+## Executable release checklist
+
+Run these commands from the repository root. The coordinator first sets `src/Compiler/Compiler.php`'s `VERSION` to `0.1.0-alpha.1`, finalizes the changelog and release notes, and commits those changes. `FORMAT` is currently `78`; a version change alone does not change it. Do not run publication commands until the preceding checks pass.
+
+```sh
+# Establish the immutable candidate after all release edits are committed.
+git status --short
+release_tag=v0.1.0-alpha.1
+release_sha=$(git rev-parse HEAD)
+php bin/elide version
+composer validate --strict
+composer verify
+php tests/distribution.php
+
+# Confirm the workflow for this exact SHA, including all six matrix jobs.
+gh run list --repo 0x15f/elide --workflow tests.yml --commit "$release_sha"
+# Substitute the observed run ID, then inspect all job conclusions.
+gh run view RUN_ID --repo 0x15f/elide
+gh run view RUN_ID --repo 0x15f/elide --json headSha,conclusion,jobs
+
+# Both checks must show that the proposed tag is absent.
+git tag --list "$release_tag"
+git ls-remote --tags origin "refs/tags/$release_tag" "refs/tags/$release_tag^{}"
+
+# Build the reviewable distribution from committed source, outside the checkout.
+release_assets=$(mktemp -d /private/tmp/elide-release.XXXXXX)
+git archive --format=zip --output="$release_assets/elide-$release_tag.zip" "$release_sha"
+unzip -l "$release_assets/elide-$release_tag.zip"
+(cd "$release_assets" && shasum -a 256 "elide-$release_tag.zip" > SHA256SUMS)
+```
+
+A clean `git status --short` is required before freezing the SHA. The coordinator audits the candidate ZIP's contents and count-only privacy/secret scan, verifies required files and exclusions, and records its checksum. The distribution test checks Composer's archive and a production-only synthetic consumer; the attached Git archive gets its own inventory/privacy review. Compare the compiler version, CLI output, and a newly generated manifest. Record the run URL as `https://github.com/0x15f/elide/actions/runs/RUN_ID` and confirm `headSha` equals `release_sha`.
+
+After recording every gate and final publication authorization, execute:
+
+```sh
+# Prepare final notes outside the checkout; replace draft/pending fields with evidence.
+cp docs/releases/v0.1.0-alpha.1-draft.md "$release_assets/release-notes.md"
+# Edit and review $release_assets/release-notes.md before continuing.
+git tag -a "$release_tag" "$release_sha" -m 'Elide 0.1.0-alpha.1 experimental prerelease'
+git push origin "refs/tags/$release_tag"
+gh release create "$release_tag" \
+  "$release_assets/elide-$release_tag.zip" "$release_assets/SHA256SUMS" \
+  --repo 0x15f/elide --verify-tag --prerelease --latest=false \
+  --title 'Elide 0.1.0-alpha.1' \
+  --notes-file "$release_assets/release-notes.md"
+gh release view "$release_tag" --repo 0x15f/elide --json url,isPrerelease,tagName,assets
+```
+
+The resulting release URL is `https://github.com/0x15f/elide/releases/tag/v0.1.0-alpha.1`. The external release notes file must contain final evidence, with its draft banner and pending placeholders removed before publication. Keep the ZIP checksum in the separately attached `SHA256SUMS`, avoiding a self-referential checksum inside archived release notes. Exact candidate SHA and CI evidence may be supplied in the final release body prepared outside the checkout after validation; do not amend the candidate merely to record its own SHA.
+
+### Assets and proof
+
+Attach the audited ZIP and `SHA256SUMS`. Both Git archive and GitHub's automatic tag source archives honor `.gitattributes` export exclusions; tests, benchmarks, and `.github` are intentionally absent. Composer's distribution uses its archive exclusions as well. Do not attach `vendor`, application output, or a working-directory ZIP. GitHub automatically supplies its source ZIP/tarball; these are separate downloads from the explicitly named audited asset, so verify checksums against the attached ZIP only.
+
+Keep performance evidence in the repository and link to full-commit URLs in release notes. The development checkout, rather than the distribution ZIP, contains the excluded benchmark harness. Link the historical measured commit and retained initial kernel, final kernel, and failed socket JSON separately; do not label them candidate-specific measurements. A new candidate claim requires its own preregistered run and committed proof.

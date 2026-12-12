@@ -45,7 +45,11 @@ final class ValidationSuccessRecipe
 
     public static function supported(): bool
     {
-        $dependent = (new ReflectionClass('Illuminate\\Validation\\Validator'))->getDefaultProperties()['dependentRules'] ?? null;
+        $validator = new ReflectionClass('Illuminate\\Validation\\Validator');
+        if (! ValidationState::plain($validator)) {
+            return false;
+        }
+        $dependent = $validator->getDefaultProperties()['dependentRules'] ?? null;
         if (! is_array($dependent) || array_intersect(['Required', 'String', 'Array', 'Integer', 'Min', 'Max'], $dependent) !== []) {
             return false;
         }

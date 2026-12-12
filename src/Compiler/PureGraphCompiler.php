@@ -288,7 +288,9 @@ final class PureGraphCompiler
         $expression = $cached;
         $writes = '';
         if ($node['plan'] !== null) {
-            $guard = $this->guards($node['plan'], $policy);
+            $guard = $this->guards($node['plan'], $policy, false);
+            // Evaluate shared preflight only for a branch that needs construction.
+            array_unshift($guard, '($elideCommonBad ??= ('.implode(' || ', $this->invariantGuards()).'))');
             $arguments = [];
             $childWrites = '';
             foreach ($node['children'] as $child) {
@@ -336,7 +338,8 @@ final class PureGraphCompiler
         return 'private function '.$name.'() { if ('.implode(' || ', $guard).') { return null; } $elideTransient = false; $object = new \\'.$plan['root'].'('.implode(', ', $arguments).'); '.$writes.' \\reset($this->buildStack); if ($elideTransient) { \\reset($this->with); } return $object; }';
     }
 
-    private function guards(array $plan, array $policy): array
+    /** State that cannot change during storage-only graph construction. */
+    private function invariantGuards(): array
     {
         $guard = ['! (self::$__elideGraphPolicies[$this::class] ??= \\Elide\\Runtime\\GraphPolicy::accepts($this, GraphDefinition::POLICY))'];
         foreach (['bindings', 'instances', 'aliases', 'extenders', 'with', 'buildStack', 'resolved', 'checkedForAttributeBindings', 'checkedForSingletonOrScopedAttributes'] as $property) {
@@ -346,6 +349,13 @@ final class PureGraphCompiler
             $guard[] = '$this->'.$property.' !== []';
         }
         $guard[] = '($this->with === [] ? [] : $this->with[\\array_key_last($this->with)]) !== []';
+
+        return $guard;
+    }
+
+    private function guards(array $plan, array $policy, bool $includeInvariants = true): array
+    {
+        $guard = $includeInvariants ? $this->invariantGuards() : [];
         foreach ($plan['definitions'] as $class => $definition) {
             $key = var_export($class, true);
             $guard[] = '! \\class_exists('.$key.', false) || ! \\Elide\\Runtime\\DefinitionPlan::accepts('.$key.', '.var_export($definition, true).')';

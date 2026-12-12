@@ -20,9 +20,9 @@ use RuntimeException;
 
 final class Compiler
 {
-    public const VERSION = '0.1.0-dev';
+    public const VERSION = '0.1.0-alpha.1';
 
-    public const FORMAT = 77;
+    public const FORMAT = 78;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -332,7 +332,7 @@ final class Compiler
         $release = in_array('release.immutable', $config->intrinsics, true) ? [
             'compiler' => self::VERSION, 'format' => self::FORMAT, 'php' => PHP_VERSION, 'int_size' => PHP_INT_SIZE,
             'location' => hash('sha256', $config->root),
-            'project_depth' => count(array_filter(explode('/', trim($config->output, '/')))),
+            'project_depth' => $this->projectDepth($config),
             'intrinsics' => ['release.immutable'],
         ] : null;
         $controllerDefinition = in_array('controllers', $config->passes, true)
@@ -360,7 +360,7 @@ final class Compiler
             'framework_sources' => $framework['sources'],
             'framework_overlays' => $frameworkOverlays['map'],
             'provenance' => $provenance,
-            'project_depth' => count(array_filter(explode('/', trim($config->output, '/')))),
+            'project_depth' => $this->projectDepth($config),
             'composer' => is_file($config->root.'/composer.json') ? hash_file('sha256', $config->root.'/composer.json') : null,
             'lock' => is_file($config->root.'/composer.lock') ? hash_file('sha256', $config->root.'/composer.lock') : null,
             'passes' => $config->passes,
@@ -379,6 +379,30 @@ final class Compiler
         }
 
         return $manifest;
+    }
+
+    private function projectDepth(Configuration $config): int
+    {
+        $ancestor = Filesystem::within($config->root, $config->output);
+        $tail = [];
+        while (! file_exists($ancestor) && ! is_link($ancestor)) {
+            $component = basename($ancestor);
+            if ($component !== '' && $component !== '.') {
+                array_unshift($tail, $component);
+            }
+            $ancestor = dirname($ancestor);
+        }
+        $resolved = realpath($ancestor);
+        if ($resolved === false) {
+            throw new RuntimeException('Cannot resolve output directory.');
+        }
+        $target = $resolved.($tail === [] ? '' : '/'.implode('/', $tail));
+        $prefix = rtrim($config->root, '/').'/';
+        if ($target === $config->root || ! str_starts_with($target, $prefix)) {
+            throw new RuntimeException('Output must be a directory inside the project root.');
+        }
+
+        return count(explode('/', substr($target, strlen($prefix))));
     }
 
     private function framework(string $root): array

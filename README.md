@@ -6,11 +6,12 @@
 [![PHP ^8.3](https://img.shields.io/badge/PHP-%5E8.3-777BB4?logo=php&logoColor=white)](composer.json)
 [![Laravel 12 / 13](https://img.shields.io/badge/Laravel-12%20%2F%2013-FF2D20?logo=laravel&logoColor=white)](.github/workflows/tests.yml)
 [![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
-[![Experimental / unreleased](https://img.shields.io/badge/status-experimental%20%2F%20unreleased-orange)](CHANGELOG.md)
+[![Experimental](https://img.shields.io/badge/status-experimental-orange)](CHANGELOG.md)
+[![Release](https://img.shields.io/github/v/release/0x15f/elide?include_prereleases)](https://github.com/0x15f/elide/releases)
 
 Elide inspects a Laravel application and generates PHP for supported dependency injection, dispatch, validation and framework paths. The result runs on PHP and OPcache. Application and vendor source stay untouched; generated code lives in a separate build directory.
 
-**This is an experimental development preview.** There is no tagged package release yet. Supported transformations have explicit eligibility checks and native fallbacks; arbitrary dynamic PHP and every Laravel extension are not covered. Read the generated diagnostics and test your application before deployment.
+**This is an experimental development preview.** Supported transformations have explicit eligibility checks and native fallbacks; arbitrary dynamic PHP and every Laravel extension are not covered. Read the generated diagnostics and test your application before deployment.
 
 [Getting started](docs/getting-started.md) · [Documentation](docs/README.md) · [Technical reference](docs/reference.md) · [Coverage](docs/coverage.md)
 
@@ -18,7 +19,7 @@ Elide inspects a Laravel application and generates PHP for supported dependency 
 
 Requirements: **PHP ^8.3** and a **Laravel 12 or 13** application. The compatibility workflow is configured for PHP 8.3–8.5 against both framework versions; its live status appears above.
 
-Install from the public VCS repository while the project is unreleased:
+Install the development branch from the public VCS repository:
 
 ```sh
 composer config repositories.elide vcs https://github.com/0x15f/elide
@@ -127,7 +128,7 @@ Read the [full methodology and results](docs/experiments/http-throughput.md), [k
 
 ## Project status and documentation
 
-Elide is **experimental and unreleased**. The public source, synthetic fixtures, diagnostics and retained benchmark evidence are available now. Full PHP/Laravel behavior coverage, universal speedups and production-web-server performance have not been established.
+Elide is **experimental**. Tagged previews and assets are listed on [Releases](https://github.com/0x15f/elide/releases). The public source, synthetic fixtures, diagnostics and retained benchmark evidence are available now. Full PHP/Laravel behavior coverage, universal speedups and production-web-server performance have not been established.
 
 - [Getting started](docs/getting-started.md): installation, configuration, activation and rebuilds.
 - [Documentation index](docs/README.md): guides, internals and experiment notes.

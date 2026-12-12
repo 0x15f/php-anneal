@@ -67,7 +67,8 @@ restore_exception_handler();
 $listener = stream_socket_server('tcp://127.0.0.1:0', $errno, $error);
 if ($listener === false) { throw new RuntimeException('Loopback bind failed: '.$error); }
 stream_set_blocking($listener, false);
-echo json_encode(['address' => stream_socket_get_name($listener, false), 'php' => PHP_VERSION, 'jit' => opcache_get_status(false)['jit']['on'] ?? false])."\n";
+$status = opcache_get_status(false);
+echo json_encode(['address' => stream_socket_get_name($listener, false), 'php' => PHP_VERSION, 'laravel' => \Composer\InstalledVersions::getPrettyVersion('laravel/framework'), 'runtime_flags' => array_combine(['opcache.enable_cli', 'opcache.file_update_protection', 'opcache.jit', 'opcache.jit_buffer_size'], array_map(ini_get(...), ['opcache.enable_cli', 'opcache.file_update_protection', 'opcache.jit', 'opcache.jit_buffer_size'])), 'opcache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false, 'validation_success_ready' => $validationReady, 'validation_results_ready' => $validationResultsReady, 'cached_graph_ready' => $cachedReady, 'pure_graph_ready' => $pureReady, 'internal_warmup_requests' => $smoke ? 8 : 1024])."\n";
 flush();
 $clients = []; $buffers = [];
 while (true) {
@@ -105,9 +106,12 @@ while (true) {
 SERVER;
     Filesystem::write($root.'/socket.php', $server);
     $raw = [];
+    $executionOrder = [];
     for ($pair = 0; $pair < $options['pairs']; $pair++) {
         $modes = $pair % 2 === 0 ? ['native', $options['mode']] : [$options['mode'], 'native'];
-        foreach ($modes as $mode) {
+        foreach ($modes as $position => $mode) {
+            $startedAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.u\Z');
+            $executionOrder[] = ['pair' => $pair, 'mode' => $mode, 'order' => $position, 'started_at_utc' => $startedAt];
             $worker = proc_open([...$command, $root.'/socket.php', $mode, 'measure', 'constructors', 'graphs', 'cached'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', $root.'/server.log', 'a']], $pipes);
             if (! is_resource($worker)) {
                 throw new RuntimeException('Could not launch persistent HTTP worker.');
@@ -131,11 +135,13 @@ SERVER;
             $url = 'http://'.$state['address'].'/bench';
             loadHttp($url, $options['warmup'], $options['concurrency'], $diagnostics);
             $row = loadHttp($url, $options['requests'], $options['concurrency'], $diagnostics);
-            $raw[$mode][] = ['pair' => $pair, ...$state, ...$row];
             proc_terminate($worker);
             fclose($pipes[1]);
             proc_close($worker);
             $worker = null;
+            $endedAt = (new DateTimeImmutable('now', new DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.u\Z');
+            $executionOrder[array_key_last($executionOrder)]['ended_at_utc'] = $endedAt;
+            $raw[$mode][] = ['pair' => $pair, 'mode' => $mode, 'order' => $position, 'started_at_utc' => $startedAt, 'ended_at_utc' => $endedAt, ...$state, ...$row];
         }
     }
     $ratios = [];
@@ -150,7 +156,7 @@ SERVER;
     $variance = count($logs) > 1 ? array_sum(array_map(static fn ($value) => ($value - $mean) ** 2, $logs)) / (count($logs) - 1) : 0;
     // 1.96 is conservative relative to one-sided 95% t with >= 10 pairs.
     $lower = count($logs) >= 10 ? exp($mean - 1.96 * sqrt($variance / count($logs))) : null;
-    echo json_encode(['server' => 'custom single persistent PHP worker; real loopback HTTP/1.1; not FPM/Octane', 'timing' => 'client wall clock includes TCP, HTTP transfer and complete kernel handle/terminate/scoped reset; client response verification excluded', 'options' => $options, 'php' => PHP_VERSION, 'smoke' => $smoke, 'diagnostics' => $diagnostics, 'confidence' => ['level' => 0.95, 'sidedness' => 'one-sided', 'critical_value' => 1.96, 'minimum_pairs' => 10, 'required_throughput_ratio' => 1.30], 'paired_throughput_ratios' => $ratios, 'geometric_mean_ratio' => exp($mean), 'conservative_lower_bound' => $lower, 'accepted_30_percent' => ! $smoke && ! $diagnostics && $lower !== null && $lower >= 1.30, 'raw' => $raw], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n";
+    echo json_encode(['server' => 'custom single persistent PHP worker; real loopback HTTP/1.1; not FPM/Octane', 'timing' => 'client wall clock includes TCP, HTTP transfer and complete kernel handle/terminate/scoped reset; client response verification excluded', 'options' => $options, 'php' => PHP_VERSION, 'smoke' => $smoke, 'diagnostics' => $diagnostics, 'confidence' => ['level' => 0.95, 'sidedness' => 'one-sided', 'critical_value' => 1.96, 'minimum_pairs' => 10, 'required_throughput_ratio' => 1.30], 'paired_throughput_ratios' => $ratios, 'geometric_mean_ratio' => exp($mean), 'conservative_lower_bound' => $lower, 'accepted_30_percent' => ! $smoke && ! $diagnostics && $lower !== null && $lower >= 1.30, 'execution_order' => $executionOrder, 'raw' => $raw], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n";
 } finally {
     if (is_resource($worker)) {
         proc_terminate($worker);

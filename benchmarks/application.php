@@ -5,6 +5,7 @@ declare(strict_types=1);
 require dirname(__DIR__).'/vendor/autoload.php';
 
 use Elide\Compiler\Compiler;
+use Elide\Compiler\ValidationResultRecipe;
 use Elide\Compiler\ValidationSuccessRecipe;
 use Elide\Configuration;
 use Elide\Project;
@@ -114,7 +115,7 @@ SOURCE;
         // The immutable mode must satisfy deployment verification before its small runtime header.
         Artifact::verify($root.'/.elide-'.$mode);
     }
-    Filesystem::write($root.'/run.php', '<?php const ELIDE_BENCHMARK_VALIDATION_EXPECTED = '.var_export(ValidationSuccessRecipe::supported(), true).";\n".<<<'SOURCE'
+    Filesystem::write($root.'/run.php', '<?php const ELIDE_BENCHMARK_VALIDATION_EXPECTED = '.var_export(ValidationSuccessRecipe::supported(), true).";\nconst ELIDE_BENCHMARK_VALIDATION_RESULTS_EXPECTED = ".var_export(ValidationResultRecipe::supported(), true).";\n".<<<'SOURCE'
 $start = hrtime(true);
 require __DIR__.'/vendor/autoload.php';
 $mode = $argv[1];
@@ -155,6 +156,7 @@ $cycle = static function () use ($app, $kernel, $hash, &$expected) {
 $pureReady = null;
 $cachedReady = null;
 $validationReady = null;
+$validationResultsReady = null;
 $pureCallbacks = [];
 $cold = $cycle();
 for ($i = 0; $i < ($smoke ? 8 : 1024); $i++) { $cycle(); }
@@ -164,6 +166,10 @@ if ($mode !== 'native') {
         if ($mode === 'di-only') {
             if (str_contains($owner, '/.elide-')) { throw new RuntimeException('DI-only control unexpectedly activated an SDK overlay: '.$class); }
         } elseif ($owner !== __DIR__.'/.elide-'.$mode.'/framework/'.$file) { throw new RuntimeException('Combined SDK pass did not activate: '.$class); }
+    }
+    if ($mode !== 'di-only' && ELIDE_BENCHMARK_VALIDATION_RESULTS_EXPECTED) {
+        $validationResultsReady = ((new ReflectionMethod(\Illuminate\Validation\Validator::class, 'validated'))->getStaticVariables()['__elide_sdk'] ?? null) === true;
+        if (!$validationResultsReady) { throw new RuntimeException('Validated result recipe did not activate during HTTP warmup.'); }
     }
     if ($mode !== 'di-only' && ELIDE_BENCHMARK_VALIDATION_EXPECTED) {
         $validator = $app->make('validator')->make(['name' => 'Example', 'items' => [1, 2, 3]], ['name' => 'required|string|min:2|max:30', 'items' => 'required|array']);
@@ -245,7 +251,7 @@ sort($samples); $count = count($samples);
 $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
 $usage = function_exists('getrusage') ? getrusage() : [];
 $rss = isset($usage['ru_maxrss']) ? $usage['ru_maxrss'] / (PHP_OS_FAMILY === 'Darwin' ? 1048576 : 1024) : null;
-echo json_encode(['mode' => $mode, 'validation_success_ready' => $validationReady, 'cached_graph_ready' => $cachedReady, 'pure_graph_ready' => $pureReady, 'pure_callback_boundaries' => $pureCallbacks, 'di_transient_ns' => $di['transient'][intdiv(count($di['transient']), 2)], 'di_nested_ns' => $di['nested'][intdiv(count($di['nested']), 2)], 'di_root_build_ns' => $di['root-build'][intdiv(count($di['root-build']), 2)], 'root_build_callbacks' => $rootBuildCallbacks, 'di_singleton_ns' => $di['singleton'][intdiv(count($di['singleton']), 2)], 'php' => PHP_VERSION, 'opcache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false, 'requests' => $count, 'throughput' => $count * 1e9 / array_sum($samples), 'p50_us' => $samples[(int) floor(($count - 1) * 0.50)] / 1000, 'p95_us' => $samples[(int) floor(($count - 1) * 0.95)] / 1000, 'p99_us' => $samples[(int) floor(($count - 1) * 0.99)] / 1000, 'setup_ms' => $setup / 1e6, 'activation_ms' => $activation / 1e6, 'cold_request_ms' => $cold / 1e6, 'cold_start_ms' => ($setup + $cold) / 1e6, 'php_peak_mib' => memory_get_peak_usage(true) / 1048576, 'rss_peak_mib' => $rss, 'opcache_mib' => ($status['memory_usage']['used_memory'] ?? 0) / 1048576, 'response_hash' => hash_final($hash)], JSON_THROW_ON_ERROR);
+echo json_encode(['mode' => $mode, 'validation_success_ready' => $validationReady, 'validation_results_ready' => $validationResultsReady, 'cached_graph_ready' => $cachedReady, 'pure_graph_ready' => $pureReady, 'pure_callback_boundaries' => $pureCallbacks, 'di_transient_ns' => $di['transient'][intdiv(count($di['transient']), 2)], 'di_nested_ns' => $di['nested'][intdiv(count($di['nested']), 2)], 'di_root_build_ns' => $di['root-build'][intdiv(count($di['root-build']), 2)], 'root_build_callbacks' => $rootBuildCallbacks, 'di_singleton_ns' => $di['singleton'][intdiv(count($di['singleton']), 2)], 'php' => PHP_VERSION, 'laravel' => \Composer\InstalledVersions::getPrettyVersion('laravel/framework'), 'runtime_flags' => array_combine(['opcache.enable_cli', 'opcache.file_update_protection', 'opcache.jit', 'opcache.jit_buffer_size'], array_map(ini_get(...), ['opcache.enable_cli', 'opcache.file_update_protection', 'opcache.jit', 'opcache.jit_buffer_size'])), 'opcache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false, 'requests' => $count, 'throughput' => $count * 1e9 / array_sum($samples), 'p50_us' => $samples[(int) floor(($count - 1) * 0.50)] / 1000, 'p95_us' => $samples[(int) floor(($count - 1) * 0.95)] / 1000, 'p99_us' => $samples[(int) floor(($count - 1) * 0.99)] / 1000, 'setup_ms' => $setup / 1e6, 'activation_ms' => $activation / 1e6, 'cold_request_ms' => $cold / 1e6, 'cold_start_ms' => ($setup + $cold) / 1e6, 'php_peak_mib' => memory_get_peak_usage(true) / 1048576, 'rss_peak_mib' => $rss, 'opcache_mib' => ($status['memory_usage']['used_memory'] ?? 0) / 1048576, 'response_hash' => hash_final($hash)], JSON_THROW_ON_ERROR);
 SOURCE);
     if ($exportFixture) {
         $retainFixture = true;

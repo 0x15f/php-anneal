@@ -1,6 +1,6 @@
 # Getting started
 
-This guide integrates Elide into an existing Laravel application. Elide is experimental and unreleased; use the development branch deliberately and keep the application's Composer lock file under version control.
+This guide integrates Elide into an existing Laravel application. Elide is an experimental development preview; use the development branch deliberately and keep the application's Composer lock file under version control.
 
 [Documentation index](README.md) · [Full reference](reference.md) · [Project overview](../README.md)
 

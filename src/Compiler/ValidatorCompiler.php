@@ -41,6 +41,12 @@ final class ValidatorCompiler
                 $framework->declaration->getMethod('setRules')->stmts = [...$setup, ...$framework->declaration->getMethod('setRules')->stmts];
             }
         }
+        $results = ValidationResultRecipe::supported();
+        if ($results) {
+            $framework->declaration->getMethod('validated')->stmts = ValidationResultRecipe::method($root)->stmts;
+        }
+        $this->diagnostics[] = new Diagnostic('validation-results', $results ? 'compiled' : 'fallback', 'validated',
+            $results ? 'Verified plain-array extraction keeps live exclusions, native dotted writes, placeholder replacement and effectful lookup fallback.' : 'Installed result-extraction protocol is unsupported; native extraction remains live.');
         if (LiteralMethodCalls::specialize($method, 'this', $names) !== 1) {
             $this->diagnostics[] = new Diagnostic('validators', 'fallback', 'validateAttribute', 'Installed validator requires one recognized dynamic rule call with variable arguments.');
 

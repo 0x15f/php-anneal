@@ -26,7 +26,7 @@ final class GraphCompiler
 
     public array $plans = [];
 
-    public function compile(string $builds, array $graph, string $root, bool $stockHelpers = false, bool $stages = false, bool $pure = false): array
+    public function compile(string $builds, array $graph, string $root, bool $stockHelpers = false, bool $stages = false, bool $pure = false, bool $instances = false): array
     {
         $this->plans = [];
         try {
@@ -48,7 +48,7 @@ final class GraphCompiler
             } elseif ($stages) {
                 $this->diagnostics[] = new Diagnostic('graphs', 'fallback', 'helper stages', 'Unproven SDK binding/extender/sharing helpers retain their native methods.');
             }
-            $helpers = ['is_null', 'array_pop', $policy['binding_marker'], ...($policy['legacy_contextual'] ? ['end'] : []), ...($inlineStages ? ['is_string', 'class_exists', 'in_array'] : []), ...($inlinePure ? ['array_key_exists', 'count', 'array_last', 'is_a'] : [])];
+            $helpers = ['is_null', 'array_pop', $policy['binding_marker'], ...($policy['legacy_contextual'] ? ['end'] : []), ...($inlineStages ? ['is_string', 'class_exists', 'in_array'] : []), ...($inlinePure ? ['array_key_exists', 'count', 'array_last', 'is_a', 'is_subclass_of'] : [])];
             if ($stockHelpers) {
                 foreach ($helpers as $helper) {
                     if (function_exists('Illuminate\\Container\\'.$helper)) {
@@ -184,11 +184,23 @@ final class GraphCompiler
                     continue;
                 }
                 $class = $case->cond->class->toString();
+                $cached = $instances ? $pureCompiler->cached($class, $root) : null;
+                $targets = [$case];
+                if (isset($constructors[$class])) {
+                    $targets[] = $constructors[$class];
+                }
+                if ($cached !== null) {
+                    $cachedName = '__annealCached_'.substr(hash('sha256', $class), 0, 20);
+                    foreach ($targets as $target) {
+                        self::entry($target, $cachedName, 'annealCached');
+                    }
+                    $factoryMethods[] = GeneratedSyntax::method($pureCompiler->cachedMethod($cachedName, $cached));
+                }
                 $node = $graph['nodes'][$class] ?? null;
                 if ($node === null || $node['concrete'] !== $class) {
                     $reason = 'No unambiguous constructor graph targets this class.';
-                    $this->plans[$class] = ['status' => 'fallback', 'reason' => $reason];
-                    $this->diagnostics[] = new Diagnostic('graphs.pure', 'fallback', $class, $reason);
+                    $this->plans[$class] = $cached === null ? ['status' => 'fallback', 'reason' => $reason] : ['status' => 'compiled', 'cached_dependencies' => $cached['dependencies'], 'transient_fallback' => $reason];
+                    $this->diagnostics[] = new Diagnostic('graphs.pure', $cached === null ? 'fallback' : 'compiled', $class, $cached === null ? $reason : 'Cached dependency construction compiled; transient boundary: '.$reason);
 
                     continue;
                 }
@@ -200,10 +212,10 @@ final class GraphCompiler
                     continue;
                 }
                 if (($plan = $pureCompiler->plan($class, $graph)) === null) {
-                    $status = $pureCompiler->singleAllocation ? 'skipped' : 'fallback';
+                    $status = $cached !== null ? 'compiled' : ($pureCompiler->singleAllocation ? 'skipped' : 'fallback');
                     $reason = $pureCompiler->fallback ?? 'The constructor graph is not eligible for flattening.';
-                    $this->plans[$class] = ['status' => $status, 'reason' => $reason];
-                    $this->diagnostics[] = new Diagnostic('graphs.pure', $status, $class, $reason);
+                    $this->plans[$class] = $cached === null ? ['status' => $status, 'reason' => $reason] : ['status' => 'compiled', 'cached_dependencies' => $cached['dependencies'], 'transient_fallback' => $reason];
+                    $this->diagnostics[] = new Diagnostic('graphs.pure', $status, $class, $cached === null ? $reason : 'Cached dependency construction compiled; transient boundary: '.$reason);
 
                     continue;
                 }
@@ -226,7 +238,7 @@ final class GraphCompiler
                 }
                 if ($emitted) {
                     $factoryMethods[] = GeneratedSyntax::method($pureCompiler->method($name, $plan, $policy));
-                    $this->plans[$class] = ['status' => 'compiled', 'allocations' => $plan['count'], 'classes' => array_keys($plan['definitions'])];
+                    $this->plans[$class] = ['status' => 'compiled', 'allocations' => $plan['count'], 'classes' => array_keys($plan['definitions']), ...($cached === null ? [] : ['cached_dependencies' => $cached['dependencies']])];
                     $this->diagnostics[] = new Diagnostic('graphs.pure', 'compiled', $class, 'Warm pure constructor graph flattened into '.$plan['count'].' direct allocations with live fallback guards.');
                 }
             }
@@ -235,6 +247,19 @@ final class GraphCompiler
 
         return ['builds' => (new Standard)->prettyPrintFile($nodes)."\n",
             'factories' => '<?php namespace Anneal\\Generated; final class GraphDefinition { public const POLICY = '.var_export($policy, true)." + ['build_file' => __DIR__.'/BuildsServices.php']; } trait GraphFactories { private static array \$__annealGraphPolicies = [];\n".(new Standard)->prettyPrint([...$factoryMethods, ...array_values($constructors)])."\n}\n"];
+    }
+
+    private static function entry(Node\Stmt\Case_|Node\Stmt\ClassMethod $target, string $name, string $variable): void
+    {
+        foreach ($target->stmts as $position => $statement) {
+            if ($statement instanceof Node\Stmt\Expression && $statement->expr instanceof Node\Expr\Assign
+                && $statement->expr->var instanceof Node\Expr\ArrayDimFetch && $statement->expr->var->var instanceof Node\Expr\PropertyFetch
+                && $statement->expr->var->var->name instanceof Node\Identifier && $statement->expr->var->var->name->toString() === 'buildStack') {
+                array_splice($target->stmts, $position, 0, GeneratedSyntax::method('private function entry() { if (($'.$variable.' = $this->'.$name.'()) !== null) { return $'.$variable.'; } }')->stmts);
+
+                return;
+            }
+        }
     }
 
     private function policy(string $root): array

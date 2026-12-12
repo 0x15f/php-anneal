@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 68;
+    public const FORMAT = 69;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -87,7 +87,7 @@ final class Compiler
                 throw new RuntimeException('The graphs pass requires the container pass.');
             }
             $graphs = new GraphCompiler;
-            $factories = $graphs->compile($generated['BuildsServices.php'], $dependencyGraph, $config->root, $stockHelpers, in_array('graphs.stages', $config->intrinsics, true), in_array('graphs.pure', $config->intrinsics, true));
+            $factories = $graphs->compile($generated['BuildsServices.php'], $dependencyGraph, $config->root, $stockHelpers, in_array('graphs.stages', $config->intrinsics, true), in_array('graphs.pure', $config->intrinsics, true), in_array('graphs.instances', $config->intrinsics, true));
             $pureGraphs = $graphs->plans;
             $generated['BuildsServices.php'] = $factories['builds'];
             $generated['GraphFactories.php'] = $factories['factories'];

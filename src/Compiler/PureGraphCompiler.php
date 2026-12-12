@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Anneal\Compiler;
 
+use Anneal\Source\Definition;
 use Anneal\Source\Metadata;
 use Anneal\Source\Syntax;
 use PhpParser\Node;
@@ -69,28 +70,7 @@ final class PureGraphCompiler
             throw new \LogicException($abstract.': graph boundary '.implode(', ', $node['boundaries']).'.');
         }
         $class = new ReflectionClass($node['concrete']);
-        $boundaries = [
-            'Inherited construction is not flattened.' => $class->getParentClass() !== false,
-            'Trait construction is not flattened.' => $class->getTraits() !== [],
-            'Class attributes retain live handling.' => $class->getAttributes() !== [],
-            'A destructor can observe construction lifetime.' => $class->hasMethod('__destruct'),
-            'Class constants retain native initialization.' => $class->getReflectionConstants() !== [],
-        ];
-        foreach ($boundaries as $reason => $present) {
-            if ($present) {
-                throw new \LogicException($class->getName().': '.$reason);
-            }
-        }
-        foreach ((new NodeFinder)->findInstanceOf(Syntax::file($class->getFileName()), Node\Stmt\Declare_::class) as $declaration) {
-            foreach ($declaration->declares as $entry) {
-                if ($entry->key->toString() !== 'strict_types' || ! $entry->value instanceof Node\Scalar\Int_ || ! in_array($entry->value->value, [0, 1], true)) {
-                    throw new \LogicException($class->getName().': lexical execution hooks retain native construction.');
-                }
-            }
-        }
-        if (($reason = PureConstructor::reason($class)) !== null) {
-            throw new \LogicException($class->getName().': '.$reason);
-        }
+        $this->constructor($class);
         if ($abstract !== $class->getName()) {
             $contract = new ReflectionClass($abstract);
             if ($contract->getName() !== $abstract || ! $contract->isInterface() || ! $class->implementsInterface($abstract)) {
@@ -123,6 +103,87 @@ final class PureGraphCompiler
         }
 
         return 'new \\'.$class->getName().'('.implode(', ', $arguments).')';
+    }
+
+    private function constructor(ReflectionClass $class): void
+    {
+        $boundaries = [
+            'Inherited construction is not flattened.' => $class->getParentClass() !== false,
+            'Trait construction is not flattened.' => $class->getTraits() !== [],
+            'Class attributes retain live handling.' => $class->getAttributes() !== [],
+            'A destructor can observe construction lifetime.' => $class->hasMethod('__destruct'),
+            'Class constants retain native initialization.' => $class->getReflectionConstants() !== [],
+        ];
+        foreach ($boundaries as $reason => $present) {
+            if ($present) {
+                throw new \LogicException($class->getName().': '.$reason);
+            }
+        }
+        foreach ((new NodeFinder)->findInstanceOf(Syntax::file($class->getFileName()), Node\Stmt\Declare_::class) as $declaration) {
+            foreach ($declaration->declares as $entry) {
+                if ($entry->key->toString() !== 'strict_types' || ! $entry->value instanceof Node\Scalar\Int_ || ! in_array($entry->value->value, [0, 1], true)) {
+                    throw new \LogicException($class->getName().': lexical execution hooks retain native construction.');
+                }
+            }
+        }
+        if (($reason = PureConstructor::reason($class)) !== null) {
+            throw new \LogicException($class->getName().': '.$reason);
+        }
+    }
+
+    /** A root can reuse arbitrary services without proving their constructors. */
+    public function cached(string $class, ?string $root): ?array
+    {
+        $this->fallback = null;
+        try {
+            $reflection = new ReflectionClass($class);
+            $this->constructor($reflection);
+            if (is_a($class, 'Illuminate\\Contracts\\Container\\SelfBuilding', true)) {
+                throw new \LogicException('Self-building roots retain their factory protocol.');
+            }
+            $dependencies = [];
+            foreach ($reflection->getConstructor()?->getParameters() ?? [] as $parameter) {
+                $type = $parameter->getType();
+                if (! $type instanceof ReflectionNamedType || $type->isBuiltin() || $type->allowsNull() || $parameter->isDefaultValueAvailable()
+                    || $parameter->isVariadic() || $parameter->isPassedByReference() || $parameter->getAttributes() !== []) {
+                    throw new \LogicException('Cached constructor arguments require non-null class types without overrides or parameter attributes.');
+                }
+                $dependencies[] = $type->getName() === 'self' ? $parameter->getDeclaringClass()->getName() : $type->getName();
+            }
+            if ($dependencies === []) {
+                return null;
+            }
+            Metadata::useClass($reflection);
+
+            return ['root' => $reflection->getName(), 'definition' => Definition::of($reflection, $root), 'dependencies' => $dependencies];
+        } catch (\LogicException|\ReflectionException $error) {
+            $this->fallback = $error->getMessage();
+
+            return null;
+        }
+    }
+
+    public function cachedMethod(string $name, array $plan): string
+    {
+        $keys = array_values(array_unique($plan['dependencies']));
+        $guard = ['! (self::$__annealGraphPolicies[$this::class] ??= \\Anneal\\Runtime\\GraphPolicy::accepts($this, GraphDefinition::POLICY))'];
+        foreach (['instances', 'aliases', 'with', 'buildStack', 'contextual', 'globalBeforeResolvingCallbacks', 'beforeResolvingCallbacks'] as $property) {
+            $guard[] = '! isset($this->'.$property.') || ! \\is_array($this->'.$property.')';
+        }
+        $guard[] = '$this->contextual !== [] || $this->globalBeforeResolvingCallbacks !== []';
+        $guard[] = '($this->with === [] ? [] : $this->with[\\array_key_last($this->with)]) !== []';
+        $guard[] = '($this instanceof \\Illuminate\\Foundation\\Application && (! isset($this->deferredServices) || ! \\is_array($this->deferredServices)))';
+        foreach ($keys as $dependency) {
+            $key = var_export($dependency, true);
+            $guard[] = '! isset($this->instances['.$key.']) || isset($this->aliases['.$key.'])';
+            $guard[] = '(! \\class_exists('.$key.', false) && ! \\interface_exists('.$key.', false)) || ! ($this->instances['.$key.'] instanceof \\'.$dependency.')';
+        }
+        $guard[] = '$this->beforeResolvingCallbacks !== [] && ! \\Anneal\\Runtime\\PureCallbacks::irrelevant($this->beforeResolvingCallbacks, '.var_export($keys, true).', '.var_export(hash('sha256', implode("\0", $keys)), true).')';
+        $guard[] = '! \\class_exists('.var_export($plan['root'], true).', false) || ! \\Anneal\\Runtime\\DefinitionPlan::accepts('.var_export($plan['root'], true).', '.var_export($plan['definition'], true).')';
+        $arguments = array_map(static fn ($dependency) => '$this->instances['.var_export($dependency, true).']', $plan['dependencies']);
+
+        // Cache hits do not push/pop override frames or mark dependencies resolved.
+        return 'private function '.$name.'() { if ('.implode(' || ', $guard).') { return null; } $object = new \\'.$plan['root'].'('.implode(', ', $arguments).'); \\reset($this->buildStack); return $object; }';
     }
 
     public function method(string $name, array $plan, array $policy): string

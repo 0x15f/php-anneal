@@ -42,7 +42,7 @@ final readonly class Configuration
             }
         }
         foreach ($intrinsics as $intrinsic) {
-            if (! in_array($intrinsic, ['db.raw', 'data.plain', 'data.native', 'data.scope', 'macros.static', 'release.immutable', 'framework.stock-helpers', 'graphs.stages', 'graphs.pure', 'attributes.noop'], true)) {
+            if (! in_array($intrinsic, ['db.raw', 'data.plain', 'data.native', 'data.scope', 'macros.static', 'release.immutable', 'framework.stock-helpers', 'graphs.stages', 'graphs.pure', 'graphs.instances', 'attributes.noop'], true)) {
                 throw new InvalidArgumentException('Unknown intrinsic: '.$intrinsic);
             }
         }
@@ -51,6 +51,9 @@ final readonly class Configuration
         }
         if (in_array('graphs.pure', $intrinsics, true) && ! in_array('graphs.stages', $intrinsics, true)) {
             throw new InvalidArgumentException('graphs.pure requires graphs.stages and framework.stock-helpers.');
+        }
+        if (in_array('graphs.instances', $intrinsics, true) && ! in_array('graphs.pure', $intrinsics, true)) {
+            throw new InvalidArgumentException('graphs.instances requires graphs.pure.');
         }
         if (count(array_intersect(['data.plain', 'data.native', 'data.scope'], $intrinsics)) > 1) {
             throw new InvalidArgumentException('Choose one Data serialization contract: data.plain, data.native or data.scope.');

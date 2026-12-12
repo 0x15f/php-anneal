@@ -145,6 +145,12 @@ The alpha confirmation used PHP 8.4.7, Laravel 13.46, OPcache and tracing JIT on
 
 Results apply to the exact source and configuration recorded in the [full report](docs/experiments/http-throughput.md). Earlier confirmations, including the failed socket run, remain historical evidence for their original source revisions.
 
+The unreleased FORMAT 81 [fixed confirmation](docs/experiments/elide-60-attempt1.md)
+measured **+61.42% socket throughput**, with a conservative lower bound of
+**+59.80%**. It **failed the new 60% lower-bound criterion**. All 800,000 socket
+responses passed verification; this result has an independent audit and retained
+raw samples. It does not replace the published alpha's source-specific results.
+
 Read the [methodology and results](docs/experiments/http-throughput.md), [alpha kernel raw samples](docs/experiments/results/elide-alpha-kernel-php84-laravel13.json), and [alpha socket raw samples](docs/experiments/results/elide-alpha-socket-php84-laravel13.json). The [socket harness guide](benchmarks/http.md) describes its lifecycle. Measure your own workload before choosing passes or deployment contracts.
 
 ## Project status and documentation

@@ -1,0 +1,36 @@
+--- HEAD/benchmarks/application.php
++++ frozen/benchmarks/application.php
+@@ -236,6 +236,24 @@
+         if (($accepted[$class] ?? null) !== true) { throw new RuntimeException('Application definition guard rejected a timed target: '.$class); }
+     }
+ }
++$formalProof = ['callback_ready' => null, 'validation_paths5_ready' => null, 'method_case_count' => null, 'frozen_elide_owners' => []];
++foreach (get_declared_classes() as $formalClass) {
++    if (str_starts_with($formalClass, 'Elide\\') && !str_starts_with($formalClass, 'Elide\\Generated\\')) {
++        $formalFile = (new ReflectionClass($formalClass))->getFileName();
++        if (!is_string($formalFile) || !str_starts_with(realpath($formalFile), '/private/tmp/elide-formal-d936ad0-attempt1/frozen'.'/src/')) { throw new RuntimeException('Unfrozen Elide source: '.$formalClass); }
++        $formalProof['frozen_elide_owners'][$formalClass] = hash_file('sha256', $formalFile);
++    }
++}
++$formalFlags = array_combine(['opcache.enable_cli', 'opcache.file_update_protection', 'opcache.jit', 'opcache.jit_buffer_size'], array_map(ini_get(...), ['opcache.enable_cli', 'opcache.file_update_protection', 'opcache.jit', 'opcache.jit_buffer_size']));
++$formalStatus = opcache_get_status(false);
++if ($formalFlags !== ['opcache.enable_cli'=>'1','opcache.file_update_protection'=>'0','opcache.jit'=>'tracing','opcache.jit_buffer_size'=>'64M'] || !($formalStatus['opcache_enabled'] ?? false) || !($formalStatus['jit']['on'] ?? false)) { throw new RuntimeException('Runtime flags/OPcache/JIT mismatch.'); }
++if ($mode !== 'native') {
++    $formalProof['callback_ready'] = ((new ReflectionMethod(\Illuminate\Container\Container::class, 'fireResolvingCallbacks'))->getStaticVariables()['__elideCallbackPolicies'][$app::class] ?? null) === true;
++    $formalProof['validation_paths5_ready'] = count((new ReflectionMethod(\Illuminate\Validation\Validator::class, 'validated'))->getStaticVariables()['__elide_paths'] ?? []) === 5;
++    $formalProof['method_case_count'] = substr_count(file_get_contents(__DIR__.'/.elide-'.$mode.'/CallsServices.php'), "case '");
++    if (!$constructorReady || !$methodReady || !$graphReady || !$formalProof['callback_ready'] || !$formalProof['validation_paths5_ready'] || $formalProof['method_case_count'] !== 8) { throw new RuntimeException('Formal startup readiness failed.'); }
++    if ((new ReflectionClass(\Illuminate\Container\Container::class))->getFileName() !== __DIR__.'/.elide-'.$mode.'/framework/Container.php') { throw new RuntimeException('Container owned SDK inactive.'); }
++}
+ $samples = [];
+ for ($i = 0; $i < $requests; $i++) { $samples[] = $cycle(); }
+ $di = [];
+@@ -271,7 +289,7 @@
+ $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
+ $usage = function_exists('getrusage') ? getrusage() : [];
+ $rss = isset($usage['ru_maxrss']) ? $usage['ru_maxrss'] / (PHP_OS_FAMILY === 'Darwin' ? 1048576 : 1024) : null;
+-echo json_encode(['mode' => $mode, 'constructor_ready' => $constructorReady, 'method_ready' => $methodReady, 'graph_ready' => $graphReady, 'validation_success_ready' => $validationReady, 'validation_results_ready' => $validationResultsReady, 'cached_graph_ready' => $cachedReady, 'pure_graph_ready' => $pureReady, 'pure_callback_boundaries' => $pureCallbacks, 'di_transient_ns' => $di['transient'][intdiv(count($di['transient']), 2)], 'di_nested_ns' => $di['nested'][intdiv(count($di['nested']), 2)], 'di_root_build_ns' => $di['root-build'][intdiv(count($di['root-build']), 2)], 'root_build_callbacks' => $rootBuildCallbacks, 'di_singleton_ns' => $di['singleton'][intdiv(count($di['singleton']), 2)], 'php' => PHP_VERSION, 'laravel' => \Composer\InstalledVersions::getPrettyVersion('laravel/framework'), 'runtime_flags' => array_combine(['opcache.enable_cli', 'opcache.file_update_protection', 'opcache.jit', 'opcache.jit_buffer_size'], array_map(ini_get(...), ['opcache.enable_cli', 'opcache.file_update_protection', 'opcache.jit', 'opcache.jit_buffer_size'])), 'opcache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false, 'requests' => $count, 'throughput' => $count * 1e9 / array_sum($samples), 'p50_us' => $samples[(int) floor(($count - 1) * 0.50)] / 1000, 'p95_us' => $samples[(int) floor(($count - 1) * 0.95)] / 1000, 'p99_us' => $samples[(int) floor(($count - 1) * 0.99)] / 1000, 'setup_ms' => $setup / 1e6, 'activation_ms' => $activation / 1e6, 'cold_request_ms' => $cold / 1e6, 'cold_start_ms' => ($setup + $cold) / 1e6, 'php_peak_mib' => memory_get_peak_usage(true) / 1048576, 'rss_peak_mib' => $rss, 'opcache_mib' => ($status['memory_usage']['used_memory'] ?? 0) / 1048576, 'response_hash' => hash_final($hash)], JSON_THROW_ON_ERROR);
++echo json_encode(['formal_startup' => $formalProof, 'mode' => $mode, 'constructor_ready' => $constructorReady, 'method_ready' => $methodReady, 'graph_ready' => $graphReady, 'validation_success_ready' => $validationReady, 'validation_results_ready' => $validationResultsReady, 'cached_graph_ready' => $cachedReady, 'pure_graph_ready' => $pureReady, 'pure_callback_boundaries' => $pureCallbacks, 'di_transient_ns' => $di['transient'][intdiv(count($di['transient']), 2)], 'di_nested_ns' => $di['nested'][intdiv(count($di['nested']), 2)], 'di_root_build_ns' => $di['root-build'][intdiv(count($di['root-build']), 2)], 'root_build_callbacks' => $rootBuildCallbacks, 'di_singleton_ns' => $di['singleton'][intdiv(count($di['singleton']), 2)], 'php' => PHP_VERSION, 'laravel' => \Composer\InstalledVersions::getPrettyVersion('laravel/framework'), 'runtime_flags' => array_combine(['opcache.enable_cli', 'opcache.file_update_protection', 'opcache.jit', 'opcache.jit_buffer_size'], array_map(ini_get(...), ['opcache.enable_cli', 'opcache.file_update_protection', 'opcache.jit', 'opcache.jit_buffer_size'])), 'opcache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false, 'requests' => $count, 'throughput' => $count * 1e9 / array_sum($samples), 'p50_us' => $samples[(int) floor(($count - 1) * 0.50)] / 1000, 'p95_us' => $samples[(int) floor(($count - 1) * 0.95)] / 1000, 'p99_us' => $samples[(int) floor(($count - 1) * 0.99)] / 1000, 'setup_ms' => $setup / 1e6, 'activation_ms' => $activation / 1e6, 'cold_request_ms' => $cold / 1e6, 'cold_start_ms' => ($setup + $cold) / 1e6, 'php_peak_mib' => memory_get_peak_usage(true) / 1048576, 'rss_peak_mib' => $rss, 'opcache_mib' => ($status['memory_usage']['used_memory'] ?? 0) / 1048576, 'response_hash' => hash_final($hash)], JSON_THROW_ON_ERROR);
+ SOURCE);
+     if ($exportFixture) {
+         $retainFixture = true;

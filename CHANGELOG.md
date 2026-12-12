@@ -26,7 +26,12 @@ Changes are recorded here before they are tagged. Elide is experimental; an impl
 
 Development identity is `0.1.0-alpha.2-dev` with artifact format 81. The PHP requirement is now `^8.2`; supported combinations follow upstream maintenance: Laravel 12 on PHP 8.2–8.5 and Laravel 13 on PHP 8.3–8.6. All eight combinations passed the recorded [compatibility checkpoint](docs/experiments/compatibility-expansion.md); this development candidate still requires its own full matrix run.
 
-These unreleased changes have no new accepted HTTP throughput result. The published alpha measurements below apply to their recorded source and configuration.
+The FORMAT 81 [fixed confirmation](docs/experiments/elide-60-attempt1.md) measured
++61.42% socket throughput with conservative lower bound +59.80%, failing the new
+60% criterion. Kernel throughput was +65.29%, with lower bound +64.23%. All
+1,520,000 measured responses/cycles passed; independent audit and raw evidence
+are retained. Later source changes require their own confirmation. Published
+alpha measurements below remain tied to their original source and configuration.
 
 ## 0.1.0-alpha.1 — 2026-12-12
 

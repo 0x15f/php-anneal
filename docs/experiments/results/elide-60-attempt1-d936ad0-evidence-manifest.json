@@ -1,0 +1,78 @@
+{
+  "redaction": "Only the local project absolute path is replaced by <PROJECT_ROOT>; original SHA-256 values identify the retained local evidence. Raw kernel and socket JSON are byte-for-byte originals. Loader bridge body is deliberately not published.",
+  "files": [
+    {
+      "file": "elide-60-attempt1-d936ad0-ready.json",
+      "original_sha256": "7947ef788742c76628d4f09211bfb7a19e54e7db45cd82e0fd5738a5397214c2",
+      "published_sha256": "7947ef788742c76628d4f09211bfb7a19e54e7db45cd82e0fd5738a5397214c2",
+      "path_only_redaction": false
+    },
+    {
+      "file": "elide-60-attempt1-d936ad0-head-source-proof.json",
+      "original_sha256": "fd4219e551a5103ebaddbecc93f7393af70f809f262b4dea2b6386bf3eb5c619",
+      "published_sha256": "fd4219e551a5103ebaddbecc93f7393af70f809f262b4dea2b6386bf3eb5c619",
+      "path_only_redaction": false
+    },
+    {
+      "file": "elide-60-attempt1-d936ad0-startup-readiness.json",
+      "original_sha256": "96c41b327ae78641aff2a365b4c02f5b6c7732afba47ab9cc3fe33b590d8c03d",
+      "published_sha256": "96c41b327ae78641aff2a365b4c02f5b6c7732afba47ab9cc3fe33b590d8c03d",
+      "path_only_redaction": false
+    },
+    {
+      "file": "elide-60-attempt1-d936ad0-execution.json",
+      "original_sha256": "fa10b7d880418eb6c1be927515146cb462e5a3bef53dd86eabf2517ce2fabb41",
+      "published_sha256": "fa10b7d880418eb6c1be927515146cb462e5a3bef53dd86eabf2517ce2fabb41",
+      "path_only_redaction": false
+    },
+    {
+      "file": "elide-60-attempt1-d936ad0-summary.json",
+      "original_sha256": "4267578f032dd70578663b5431f2e4b155cc0e50cd272916ede6f8b30161f089",
+      "published_sha256": "4267578f032dd70578663b5431f2e4b155cc0e50cd272916ede6f8b30161f089",
+      "path_only_redaction": false
+    },
+    {
+      "file": "elide-60-attempt1-d936ad0-run.py",
+      "original_sha256": "4f555b1573f0c574219b6c729e2a0155699c6e5f5abb97cfd41fdd3ac92fb462",
+      "published_sha256": "4f555b1573f0c574219b6c729e2a0155699c6e5f5abb97cfd41fdd3ac92fb462",
+      "path_only_redaction": false
+    },
+    {
+      "file": "elide-60-attempt1-d936ad0-application.php.startup.patch",
+      "original_sha256": "75d019ebdeb9587b7ce8ae1d642fbd2defbcccf63ab3861ffffcff2af04da704",
+      "published_sha256": "75d019ebdeb9587b7ce8ae1d642fbd2defbcccf63ab3861ffffcff2af04da704",
+      "path_only_redaction": false
+    },
+    {
+      "file": "elide-60-attempt1-d936ad0-http.php.startup.patch",
+      "original_sha256": "f60e95ed411168e2566796d6f0f2cf6ef872c49e77299f2cd5b6d0ccb16b7c7b",
+      "published_sha256": "f60e95ed411168e2566796d6f0f2cf6ef872c49e77299f2cd5b6d0ccb16b7c7b",
+      "path_only_redaction": false
+    },
+    {
+      "file": "elide-60-attempt1-d936ad0-dependencies.composer.lock",
+      "original_sha256": "df62f37036ec4afccb5bcda205e4a4b56f53241489aaf7c4998061a2ac80d506",
+      "published_sha256": "df62f37036ec4afccb5bcda205e4a4b56f53241489aaf7c4998061a2ac80d506",
+      "path_only_redaction": false,
+      "role": "Verbatim historical measurement dependency lock; stale content-hash after PHP constraint edit; not the current project install lock."
+    },
+    {
+      "file": "elide-60-attempt1-d936ad0-independent-audit.json",
+      "original_sha256": "302a3e40cd4c71f9d8435497146b3f74c51b497901fe54bd39fa993744af6aca",
+      "published_sha256": "302a3e40cd4c71f9d8435497146b3f74c51b497901fe54bd39fa993744af6aca",
+      "path_only_redaction": false
+    },
+    {
+      "file": "elide-60-attempt1-d936ad0-independent-source-postproof.json",
+      "original_sha256": "12123bd4dd8308c44e2456afea8428ccdc7ec1662fd1aed7676304e14c63cb71",
+      "published_sha256": "12123bd4dd8308c44e2456afea8428ccdc7ec1662fd1aed7676304e14c63cb71",
+      "path_only_redaction": false
+    },
+    {
+      "file": "elide-60-attempt1-d936ad0-independent-audit.py",
+      "original_sha256": "23087ee23353b38a249dee4044b500eff4a8ba58866ed1efc3e88146cb10c65d",
+      "published_sha256": "23087ee23353b38a249dee4044b500eff4a8ba58866ed1efc3e88146cb10c65d",
+      "path_only_redaction": false
+    }
+  ]
+}

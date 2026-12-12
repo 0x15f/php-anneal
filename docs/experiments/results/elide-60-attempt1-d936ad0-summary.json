@@ -1,0 +1,130 @@
+{
+  "attempt": 1,
+  "commit": "d936ad04c4e7ace596630cd8e139c8b498ea43b9",
+  "version": "0.1.0-alpha.2-dev",
+  "format": 81,
+  "no_reruns_or_exclusions": true,
+  "ready_sha256": "7947ef788742c76628d4f09211bfb7a19e54e7db45cd82e0fd5738a5397214c2",
+  "runner_sha256": "4f555b1573f0c574219b6c729e2a0155699c6e5f5abb97cfd41fdd3ac92fb462",
+  "execution": [
+    {
+      "stage": "kernel",
+      "started": "2026-12-12T09:39:52.531144+00:00",
+      "ended": "2026-12-12T09:43:04.479809+00:00",
+      "exit": 0,
+      "correctness_valid": true,
+      "raw_sha256": "63d82507a5d23915f6c09e912284a5f98bae53a1ec8d49b725f59fac10465656"
+    },
+    {
+      "stage": "socket",
+      "started": "2026-12-12T09:43:04.481526+00:00",
+      "ended": "2026-12-12T09:46:40.324097+00:00",
+      "exit": 0,
+      "correctness_valid": true,
+      "raw_sha256": "868ed8204f8cacd089abecc29ff03eb1f9521b729b9f3f8e0e123df17067fc1e"
+    }
+  ],
+  "stages": {
+    "kernel": {
+      "paired_geometric_mean_ratio": 1.6528919496440755,
+      "conservative_lower_bound": 1.6422709526666774,
+      "required_lower_bound": 1.6,
+      "accepted_60_percent": true,
+      "critical_value": 1.7291328,
+      "paired_ratios": [
+        1.5924963425638523,
+        1.6426295131892439,
+        1.6504156094964604,
+        1.714004093691156,
+        1.641954588551436,
+        1.6818039249457055,
+        1.6385199014131764,
+        1.656368419356797,
+        1.6655590497448418,
+        1.625198117443404,
+        1.6869816746858488,
+        1.6437314897819435,
+        1.658762799419366,
+        1.682408660341018,
+        1.6106013524713956,
+        1.6714828577197347,
+        1.6363979986831583,
+        1.6443704965790509,
+        1.6517859117089542,
+        1.6667296209000486
+      ],
+      "pair_count": 20,
+      "requests_per_worker": 18000,
+      "verified_timed_responses": 720000,
+      "response_hash": "014a5c47bedcdf74f0633475b98108c845fbd2899ea75a88547ab2b4874d3a53",
+      "median": {
+        "native": {
+          "throughput": 4035.4827955397677,
+          "p50_us": 244.6455,
+          "p95_us": 259.95849999999996,
+          "p99_us": 303.354
+        },
+        "stock": {
+          "throughput": 6675.002923070102,
+          "p50_us": 147.89600000000002,
+          "p95_us": 158.3955,
+          "p99_us": 181.375
+        }
+      },
+      "all_flags_readiness_validated_by_runner": true,
+      "raw_sha256": "63d82507a5d23915f6c09e912284a5f98bae53a1ec8d49b725f59fac10465656",
+      "stderr_empty": true
+    },
+    "socket": {
+      "paired_geometric_mean_ratio": 1.6142288075188316,
+      "conservative_lower_bound": 1.597958459708026,
+      "required_lower_bound": 1.6,
+      "accepted_60_percent": false,
+      "critical_value": 1.96,
+      "paired_ratios": [
+        1.5741292778018448,
+        1.5830067597958286,
+        1.612281453957696,
+        1.6328873494450318,
+        1.5982850753380877,
+        1.5939750606205438,
+        1.603180279607179,
+        1.595232597062827,
+        1.5966428904892513,
+        1.5903067221977099,
+        1.6350463208570893,
+        1.6084751015657248,
+        1.6108450433654433,
+        1.74787733284673,
+        1.5997833289318908,
+        1.6313237349650134,
+        1.614990555124065,
+        1.6298090693048841,
+        1.6604591180948292,
+        1.5743650701176308
+      ],
+      "pair_count": 20,
+      "requests_per_worker": 20000,
+      "verified_timed_responses": 800000,
+      "response_hash": "3429f8f40f34b82362d21c53ab7f904e7c4c6a0a04ea6e9a29e8005401a783e9",
+      "median": {
+        "native": {
+          "throughput": 3521.8537744229952,
+          "p50_us": 1851.5,
+          "p95_us": 3830.5,
+          "p99_us": 4044.0000000000005
+        },
+        "stock": {
+          "throughput": 5671.7534079538,
+          "p50_us": 1067.5,
+          "p95_us": 2173.0,
+          "p99_us": 2372.0
+        }
+      },
+      "all_flags_readiness_validated_by_runner": true,
+      "raw_sha256": "868ed8204f8cacd089abecc29ff03eb1f9521b729b9f3f8e0e123df17067fc1e",
+      "stderr_empty": true
+    }
+  },
+  "accepted_both_60_percent": false
+}

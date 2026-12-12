@@ -45,6 +45,12 @@ uses the unchanged manifest for every supported combination, with no provisional
 labels or requirement rewrite. The updated candidate must pass its own full run;
 a prior green checkpoint does not validate later source changes.
 
+Subsequent FORMAT 81 checkpoint
+[`d936ad04c4e7ace596630cd8e139c8b498ea43b9`](https://github.com/0x15f/elide/tree/d936ad04c4e7ace596630cd8e139c8b498ea43b9)
+also passed [all eight complete jobs](https://github.com/0x15f/elide/actions/runs/48955975466),
+using the declared `php:^8.2` manifest without a temporary rewrite. That is the
+exact compiler candidate used by the first locked 60% performance confirmation.
+
 ## Verification boundaries
 
 - Check default guarded behavior and opt-in contracts separately. Assert that

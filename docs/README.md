@@ -33,6 +33,7 @@ These documents report synthetic workloads and specific source/runtime configura
 | --- | --- |
 | [HTTP throughput report](experiments/http-throughput.md) | Alpha kernel/socket confirmations, historical failures, methodology and raw evidence |
 | [HTTP confirmation plan](experiments/elide-confirmation-plan.md) | Preselected candidate, pair counts, ordering and acceptance rules |
+| [60% confirmation, attempt 1](experiments/elide-60-attempt1.md) | Independently audited FORMAT 81 result: socket lower bound +59.80%, below target |
 | [Socket harness](../benchmarks/http.md) | Actual loopback HTTP/1.1 around a custom persistent PHP worker |
 | [Validation success and setup](experiments/validation-success.md) | Eligibility, live SDK/configuration guards and differential checks |
 | [Cached application graphs](experiments/cached-application.md) | Cached service graph experiment and baseline measurements |
@@ -42,6 +43,10 @@ These documents report synthetic workloads and specific source/runtime configura
 The published alpha measured **+50.2% in-process kernel throughput** (one-sided 95% lower bound **+49.0%**) and **+44.5% socket throughput** (conservative lower bound **+42.8%**). Both fixed confirmations passed the 30% criterion on the synthetic persistent-worker workload. The new 60% target remains unproven; later development changes require their own confirmation.
 
 Raw alpha evidence: [kernel samples](experiments/results/elide-alpha-kernel-php84-laravel13.json) and [socket samples](experiments/results/elide-alpha-socket-php84-laravel13.json). The [full report](experiments/http-throughput.md) retains earlier failed outcomes. See the [new exploration record](experiments/elide-60-exploration.md) and [draft 60% plan](experiments/elide-60-plan.md) for ongoing development.
+
+The [first locked 60% attempt](experiments/elide-60-attempt1.md) completed both
+20-pair stages on FORMAT 81. Its socket mean was +61.42%, with lower bound
++59.80%; the 60% criterion failed. Its kernel lower bound was +64.23%.
 
 ## Development and releases
 

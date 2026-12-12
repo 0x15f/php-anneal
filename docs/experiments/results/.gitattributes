@@ -1,0 +1,2 @@
+# Preserve retained evidence bytes and hashes, including original whitespace.
+* -text -whitespace

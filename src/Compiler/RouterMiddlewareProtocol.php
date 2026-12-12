@@ -96,6 +96,9 @@ public static function resolve($name, $map, $middlewareGroups) {
 PHP],
         ];
         foreach ($recipes as [$class, $method, $source]) {
+            if (! method_exists($class, $method)) {
+                throw new LogicException('Unsupported flat middleware dependency: '.$class.'::'.$method.' is unavailable.');
+            }
             if (! NativeMethod::matches(NativeMethod::read($class, $method), $source)) {
                 throw new LogicException('Unsupported flat middleware dependency: '.$class.'::'.$method);
             }

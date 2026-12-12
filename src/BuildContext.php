@@ -23,7 +23,7 @@ final class BuildContext
 
     public static function mode(): ?string
     {
-        return self::$modes[array_key_last(self::$modes)] ?? null;
+        return self::$modes === [] ? null : self::$modes[array_key_last(self::$modes)];
     }
 
     public static function run(callable $callback, ?string $mode = null): mixed

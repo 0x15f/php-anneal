@@ -6,13 +6,21 @@ require dirname(__DIR__).'/vendor/autoload.php';
 
 use Elide\Compiler\RouterMiddlewareCompiler;
 use Elide\Support\Filesystem;
+use Illuminate\Foundation\Application;
+use Illuminate\Support\Collection;
 
 $root = sys_get_temp_dir().'/elide-router-middleware-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
     $compiler = new RouterMiddlewareCompiler;
     $overlay = $compiler->compile($root, true);
-    if (! isset($overlay['files']['framework/Router.php'])) {
+    $legacy = str_starts_with(Application::VERSION, '12.')
+        && ! method_exists(Collection::class, 'newInstance');
+    $specialized = isset($overlay['files']['framework/Router.php']);
+    if ($legacy && ($specialized || ! str_contains($compiler->diagnostics[0]->reason, 'newInstance is unavailable'))) {
+        throw new RuntimeException('Legacy Collection protocol must explicitly retain native Router middleware.');
+    }
+    if (! $legacy && ! $specialized) {
         throw new RuntimeException('Router middleware shortcut did not compile: '.json_encode($compiler->diagnostics));
     }
     if ((new RouterMiddlewareCompiler)->compile($root, false) !== ['files' => [], 'map' => []]) {
@@ -22,7 +30,7 @@ try {
         Filesystem::write($root.'/'.$file, $contents);
     }
     Filesystem::write($root.'/map.php', '<?php return '.var_export($overlay['map'], true).';');
-    Filesystem::write($root.'/child.php', '<?php require '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).';'.<<<'PHP'
+    Filesystem::write($root.'/child.php', '<?php require '.var_export(dirname(__DIR__).'/vendor/autoload.php', true).'; $specialized = '.var_export($specialized, true).';'.<<<'PHP'
 
 $compiled = str_starts_with($argv[1], 'compiled');
 $substitute = str_ends_with($argv[1], '-substitute');
@@ -93,7 +101,7 @@ class RouterCustom extends \Illuminate\Routing\Router {
 $custom = new RouterCustom(new \Illuminate\Events\Dispatcher(new \Illuminate\Container\Container));
 $results[] = $custom->resolveMiddleware([RouterFirst::class]);
 $results[] = $custom->calls;
-if ($compiled) {
+if ($compiled && $specialized) {
     $accepted = new ReflectionProperty(\Illuminate\Routing\Router::class, '__elideMiddlewareDependencies');
     if ($accepted->getValue() !== ! $substitute) { throw new RuntimeException('Warm shortcut dependency guard never accepted.'); }
     if ((new ReflectionClass(\Illuminate\Routing\Router::class))->getFileName() !== __DIR__.'/framework/Router.php') { throw new RuntimeException('Router overlay was not active.'); }

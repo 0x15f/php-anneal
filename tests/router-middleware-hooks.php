@@ -9,7 +9,9 @@ use Elide\Runtime\FrameworkOverlay;
 use Elide\Support\Filesystem;
 use Illuminate\Container\Container;
 use Illuminate\Events\Dispatcher;
+use Illuminate\Foundation\Application;
 use Illuminate\Routing\Router;
+use Illuminate\Support\Collection;
 
 if (PHP_VERSION_ID < 80400) {
     echo "SKIP: router property hooks require PHP 8.4.\n";
@@ -74,6 +76,8 @@ $child = static function (string $mode) use ($directory): string {
 };
 try {
     $native = file_get_contents((new ReflectionClass(Router::class))->getFileName());
+    $legacy = str_starts_with(Application::VERSION, '12.')
+        && ! method_exists(Collection::class, 'newInstance');
     foreach (['middleware', 'middlewareGroups', 'middlewarePriority'] as $property) {
         $visibility = $property === 'middlewarePriority' ? 'public' : 'protected';
         $declaration = $visibility.' $'.$property.' = [];';
@@ -89,7 +93,8 @@ try {
         if ($expected !== $actual) {
             throw new RuntimeException('Router property-hook differential mismatch for '.$property.': '.json_encode([$expected, $actual]));
         }
-        if ($build['compiled']) {
+        $reason = $legacy ? 'newInstance is unavailable' : 'ordinary mapping and priority properties';
+        if ($build['compiled'] || ! str_contains($build['diagnostics'][0]['reason'], $reason)) {
             throw new RuntimeException('Hooked Router storage was incorrectly specialized: '.$property);
         }
     }
@@ -101,7 +106,8 @@ try {
         ]);
         Filesystem::write($directory.'/Router.php', implode("\n", $lines));
         $build = json_decode($child('build'), true, flags: JSON_THROW_ON_ERROR);
-        if ($build['compiled'] || $child('native') !== $child('compiled')) {
+        $reason = $legacy ? 'newInstance is unavailable' : 'storage without magic accessors';
+        if ($build['compiled'] || ! str_contains($build['diagnostics'][0]['reason'], $reason) || $child('native') !== $child('compiled')) {
             throw new RuntimeException('Magic Router storage was incorrectly specialized: '.$accessor);
         }
     }

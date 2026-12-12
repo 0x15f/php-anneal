@@ -151,7 +151,7 @@ final class ReceiverHints extends NodeVisitorAbstract
                     }
                 }
             }
-            $class = $this->classes[array_key_last($this->classes)] ?? null;
+            $class = $this->classes === [] ? null : $this->classes[array_key_last($this->classes)];
             if ($node instanceof Node\Stmt\ClassMethod && ! $node->isStatic() && $class !== null) {
                 $types['this'] = $this->scopeTypes($class);
             } elseif (($node instanceof Node\Expr\Closure || $node instanceof Node\Expr\ArrowFunction) && ! $node->static && isset($outer['this'])) {
@@ -176,7 +176,7 @@ final class ReceiverHints extends NodeVisitorAbstract
             $node->setAttribute('elideReceivers', array_values(array_unique($types)));
         }
         if ($node instanceof Node\Expr\MethodCall || $node instanceof Node\Expr\StaticCall || $node instanceof Node\Expr\FuncCall) {
-            $parent = $this->parents[array_key_last($this->parents)] ?? null;
+            $parent = $this->parents === [] ? null : $this->parents[array_key_last($this->parents)];
             $sensitive = $parent instanceof Node\Arg || $parent instanceof Node\Expr\AssignRef
                 || ($parent instanceof Node\ArrayItem && $parent->byRef)
                 || ($parent instanceof Node\Stmt\Foreach_ && $parent->byRef)

@@ -33,8 +33,8 @@ jobs:
         run: |
           php <<'PHP'
           <?php
-          $manifest = json_decode(file_get_contents('composer.json'), true, flags: JSON_THROW_ON_ERROR);
-          $manifest['require']['php'] = '^8.2';
+          $manifest = json_decode(file_get_contents('composer.json'), flags: JSON_THROW_ON_ERROR);
+          $manifest->require->php = '^8.2';
           file_put_contents('composer.json', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR)."\n");
           PHP
       - run: composer update --with='laravel/framework:^${{ matrix.laravel }}.0' --no-interaction --prefer-dist

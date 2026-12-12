@@ -2,8 +2,8 @@
 
 This plan is committed before either confirmation starts. The candidate revision identifies the compiler and harness source; the plan-only commit does not change that source. No result is claimed by this plan.
 
-- `candidateRevision`: `5bece77bd4472395035d18ae3095b4e274bbb246`
-- `lockedAtUtc`: `2026-12-12 04:47:39 UTC`
+- `candidateRevision`: `8a4f158d7c12e8c73f0b9443550bfacf09bd8c4b`
+- `lockedAtUtc`: `2026-12-12 04:53:08 UTC`
 - Compiler version: `0.1.0-alpha.1`.
 - Candidate: `stock`, compiler FORMAT 78, including validation-result specialization, DI guard hoisting, and rejection of unsupported property hooks.
 - Comparison: native Laravel using the same fixture and installed dependency versions.
@@ -66,3 +66,7 @@ The real socket HTTP target passes only if this lower bound is **at least 1.30**
 Complete the fixed counts without interim acceptance decisions, optional stopping, sample removal, or rerunning to obtain a favorable outcome. Preserve raw outputs and report every planned outcome, including failures. If an external interruption prevents completion, retain the partial output and document the cause; any replacement requires a separately recorded plan and must not silently replace the interrupted run.
 
 Retain every prior confirmation, including failed kernel and socket results, under their existing filenames. Store these new confirmations in separate files tied to `candidateRevision`. Report source and harness differences, including the increase from 5,000 to 20,000 timed socket requests per worker, alongside the historical outcomes. Do not claim a current throughput improvement until the corresponding fixed confirmation finishes and its correctness and acceptance calculations have been checked.
+
+## Pre-measurement integration note
+
+Before any confirmation ran, concurrent documentation-site and branding commits were merged. The compiler and harness source is byte-identical to `5bece77bd4472395035d18ae3095b4e274bbb246`; the candidate revision above includes the integrated package metadata and site exclusions. Pair counts, workload, flags, acceptance rules and stopping conditions are unchanged.

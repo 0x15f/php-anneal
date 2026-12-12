@@ -31,13 +31,19 @@ final class ValidatorCompiler
 
             return ['files' => [], 'map' => []];
         }
+        $success = ValidationSuccessRecipe::supported();
+        if ($success) {
+            $passes = $framework->declaration->getMethod('passes');
+            array_unshift($passes->stmts, GeneratedSyntax::method('public function guard() { if ($this->__anneal_builtinSuccess()) { foreach ($this->after as $after) { $after(); } return $this->messages->isEmpty(); } }')->stmts[0]);
+            $framework->declaration->stmts[] = ValidationSuccessRecipe::method();
+        }
         if (LiteralMethodCalls::specialize($method, 'this', $names) !== 1) {
             $this->diagnostics[] = new Diagnostic('validators', 'fallback', 'validateAttribute', 'Installed validator requires one recognized dynamic rule call with variable arguments.');
 
             return ['files' => [], 'map' => []];
         }
         Metadata::useClass($class);
-        $this->diagnostics[] = new Diagnostic('validators', 'compiled', 'validateAttribute', count($names).' literal public rule targets preserve live data, virtual overrides, custom extensions and native argument evaluation in the validator frame.');
+        $this->diagnostics[] = new Diagnostic('validators', 'compiled', 'validateAttribute', count($names).' literal public rule targets preserve live data, virtual overrides, custom extensions and native argument evaluation in the validator frame.'.($success ? ' Verified native plain builtin success protocol bypasses repeated per-rule bookkeeping.' : ''));
 
         return $framework->generate();
     }

@@ -191,7 +191,7 @@ final class GraphCompiler
                 }
                 if ($cached !== null) {
                     $branches = $pureCompiler->mixed($cached, $graph);
-                    $cached['mixed_transient_dependencies'] = array_keys($branches);
+                    $cached['mixed_transient_dependencies'] = array_keys(array_filter($branches, static fn ($node) => $node['plan'] !== null));
                     $cachedName = ($branches === [] ? '__annealCached_' : '__annealMixed_').substr(hash('sha256', $class), 0, 20);
                     foreach ($targets as $target) {
                         self::entry($target, $cachedName, 'annealCached');

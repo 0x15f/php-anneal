@@ -24,11 +24,13 @@ The label `constructors` identifies its DI backend; it does not mean that every 
 
 ## Activation and remaining boundary
 
-`cached_graph_ready` reports separate branch and root probes. For this workload the cached branch currently activates, while the outer root retains its ordinary construction path: its otherwise transient branch contains another hit on the shared cached dependency. The existing mixed backend flattens complete pure transient subtrees, so it cannot yet flatten this recursive mix.
+`cached_graph_ready` reports separate branch and root probes. The recursive backend now activates both for this workload after warmup, and the benchmark requires both probes to succeed before timing. It reads the shared cached service at each depth and directly constructs the transient branch and root. Cached parent subtrees skip descendant checks and resolution writes. Unsupported uncached constructors, cold definitions and applicable callbacks retain ordinary resolution.
+
+The initial measurement below predates recursive cached-node support: only its branch activated and its outer root retained ordinary construction. Its nested regression is historical evidence of that boundary, not a measurement of the new backend.
 
 `pure_graph_ready: false` in the `pure` control is expected for the cached workload. It is a measured fallback, not a successful root-flattening claim. `--smoke` checks behavior and activation with a short workload; its timings are not performance evidence.
 
-A reordered guard experiment did not establish a reliable improvement and was not retained. Metadata checks in failed fast-path attempts remain a performance concern; recursive cached-node support is the larger missing optimization.
+A reordered guard experiment did not establish a reliable improvement and was not retained. Metadata checks in failed fast-path attempts remain a performance concern. The recursive backend addresses the cache boundary exposed by the initial run.
 
 ## Initial measurement
 
@@ -47,4 +49,4 @@ Later guard-order experiments and a nine-mode run varied substantially on this h
 
 ## Interpretation
 
-Use paired per-trial comparisons and the reported memory, activation and cold-start costs. A faster isolated DI loop does not establish improved request throughput. The next graph optimization must handle cached nodes throughout a transient subtree while preserving callbacks, resolved flags, scope lifetimes and stack/override state.
+Use paired per-trial comparisons and the reported memory, activation and cold-start costs. A faster isolated DI loop does not establish improved request throughput. Recursive cached-node support must be measured separately from the initial baseline, while preserving callbacks, resolved flags, scope lifetimes and stack/override state. Alias normalization and cached concrete targets hidden behind interface bindings remain ordinary-resolution boundaries.

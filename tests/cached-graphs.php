@@ -58,6 +58,20 @@ class CachedParentRoot extends CachedEmptyParent
 
 class CachedInheritedParentRoot extends CachedParentRoot {}
 
+class CachedRecursiveTwig
+{
+    public function __construct(public CachedPort $port) {}
+}
+class CachedRecursiveRoot
+{
+    public function __construct(public CachedPort $port, public CachedRecursiveTwig $twig) {}
+}
+
+class CachedDeepRoot
+{
+    public function __construct(public CachedRecursiveTwig $twig) {}
+}
+
 $root = sys_get_temp_dir().'/anneal-cached-graphs-'.bin2hex(random_bytes(6));
 mkdir($root, 0700);
 try {
@@ -67,7 +81,7 @@ try {
     $c->bind(CachedPort::class, static function () use ($secret) {
         throw new RuntimeException($secret);
     });
-    $configuration = new Configuration($root, classes: [CachedRoot::class, CachedMixedRoot::class, CachedInheritedRoot::class, CachedParentRoot::class, CachedInheritedParentRoot::class], passes: ['container', 'graphs'], intrinsics: ['framework.stock-helpers', 'graphs.stages', 'graphs.pure', 'graphs.instances']);
+    $configuration = new Configuration($root, classes: [CachedRoot::class, CachedMixedRoot::class, CachedInheritedRoot::class, CachedParentRoot::class, CachedInheritedParentRoot::class, CachedRecursiveRoot::class, CachedDeepRoot::class], passes: ['container', 'graphs'], intrinsics: ['framework.stock-helpers', 'graphs.stages', 'graphs.pure', 'graphs.instances']);
     $manifest = (new Compiler)->run($configuration, application: $c);
     if (isset($GLOBALS['serviceConstructions']) || str_contains(json_encode($manifest, JSON_THROW_ON_ERROR), $secret) || str_contains(json_encode($manifest, JSON_THROW_ON_ERROR), 'synthetic-unreported-option')) {
         throw new RuntimeException('Planning executed services or captured factory data.');
@@ -287,6 +301,89 @@ try {
                 throw new RuntimeException('Declaring-scope parent dependency changed cache or transient identity.');
             }
         }
+    }
+    foreach ([CachedRecursiveRoot::class, CachedDeepRoot::class] as $recursiveRoot) {
+        foreach (['warm', 'cold', 'before-port', 'after-port', 'after-twig', 'cached-parent', 'replace'] as $scenario) {
+            $rows = [];
+            foreach ([Container::class, Anneal\Generated\Container::class] as $type) {
+                $c = new $type;
+                $oldPort = $port = new CachedOpaque;
+                $c->instance(CachedPort::class, $port);
+                if ($scenario !== 'cold') {
+                    $c->make(CachedRecursiveTwig::class);
+                }
+                if ($scenario === 'cached-parent') {
+                    $c->instance(CachedRecursiveTwig::class, new CachedRecursiveTwig($oldPort));
+                }
+                if (in_array($scenario, ['replace', 'cached-parent'], true)) {
+                    $port = new CachedOpaque;
+                    $c->instance(CachedPort::class, $port);
+                }
+                $calls = 0;
+                $callback = static function () use (&$calls) {
+                    $calls++;
+                };
+                if ($scenario === 'before-port') {
+                    $c->beforeResolving(CachedPort::class, $callback);
+                } elseif ($scenario === 'after-port') {
+                    $c->afterResolving(CachedPort::class, $callback);
+                } elseif ($scenario === 'after-twig') {
+                    $c->afterResolving(CachedRecursiveTwig::class, $callback);
+                }
+                (new ReflectionProperty(Container::class, 'resolved'))->setValue($c, []);
+                foreach (['with' => [[], []], 'buildStack' => ['outer-a', 'outer-b']] as $property => $value) {
+                    end($value);
+                    (new ReflectionProperty(Container::class, $property))->setValue($c, $value);
+                }
+                if ($type !== Container::class) {
+                    $method = '__annealMixed_'.substr(hash('sha256', $recursiveRoot), 0, 20);
+                    $eligible = (new ReflectionMethod($c, $method))->invoke($c) instanceof $recursiveRoot;
+                    if ($eligible !== in_array($scenario, ['warm', 'replace', 'after-port', 'cached-parent'], true)) {
+                        throw new RuntimeException('Recursive cached path eligibility differs: '.$scenario);
+                    }
+                }
+                $before = $GLOBALS['serviceConstructions'];
+                $first = $c->build($recursiveRoot);
+                $second = $c->build($recursiveRoot);
+                $state = [];
+                foreach (['resolved', 'with', 'buildStack'] as $property) {
+                    $value = (new ReflectionProperty(Container::class, $property))->getValue($c);
+                    $state[$property] = [$value, key($value)];
+                }
+                $rows[] = [$first !== $second, (! property_exists($first, 'port') || $first->port === $port), $first->twig->port === ($scenario === 'cached-parent' ? $oldPort : $port),
+                    $first->twig !== $second->twig, $GLOBALS['serviceConstructions'] === $before, $calls, $state];
+            }
+            if ($rows[0] !== $rows[1]) {
+                throw new RuntimeException('Recursive cached graph differs from native: '.$scenario.' '.json_encode($rows));
+            }
+        }
+    }
+    $failures = [];
+    foreach ([Container::class, Anneal\Generated\Container::class] as $type) {
+        $c = new $type;
+        $c->instance(CachedPort::class, new CachedOpaque);
+        $c->make(CachedRecursiveTwig::class);
+        $c->instance(CachedPort::class, new stdClass);
+        (new ReflectionProperty(Container::class, 'resolved'))->setValue($c, []);
+        if ($type !== Container::class) {
+            $method = '__annealMixed_'.substr(hash('sha256', CachedDeepRoot::class), 0, 20);
+            if ((new ReflectionMethod($c, $method))->invoke($c) !== null) {
+                throw new RuntimeException('An incompatible deep cache entry passed preflight.');
+            }
+        }
+        try {
+            $c->build(CachedDeepRoot::class);
+            throw new RuntimeException('An incompatible deep cache entry did not fail.');
+        } catch (TypeError $error) {
+            $state = [];
+            foreach (['resolved', 'with', 'buildStack'] as $property) {
+                $state[$property] = (new ReflectionProperty(Container::class, $property))->getValue($c);
+            }
+            $failures[] = [explode(', called in ', $error->getMessage(), 2)[0], $state];
+        }
+    }
+    if ($failures[0] !== $failures[1]) {
+        throw new RuntimeException('Deep cache failure changed native cleanup or resolution state.');
     }
     echo "PASS cached/mixed opaque dependencies, callbacks, fallback, identity, construction counts, resolution state and ambient pointers\n";
 } finally {

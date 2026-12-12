@@ -87,7 +87,7 @@ final class ControllerCompiler
                     $definitions[$class] = $definition;
                 }
                 $cases[$key] = '            case '.var_export($key, true).':'."\n".
-                    '                if (! \\Anneal\\Runtime\\DefinitionPlan::accepts($instance::class, \\Anneal\\Generated\\ControllerDefinitions::TYPES[$instance::class])) { return parent::resolveClassMethodDependencies($parameters, $instance, $method); }'."\n".
+                    '                if (! (self::$__annealDefinitions[$instance::class] ??= \\Anneal\\Runtime\\DefinitionPlan::accepts($instance::class, \\Anneal\\Generated\\ControllerDefinitions::TYPES[$instance::class]))) { return parent::resolveClassMethodDependencies($parameters, $instance, $method); }'."\n".
                     '                $values = array_values($parameters); $injected = 0; $skippableValue = new \\stdClass;'."\n".
                     ($attributed ? '                $annealParameters = (new \\ReflectionMethod($instance, $method))->getParameters();'."\n" : '').
                     implode("\n", $body)."\n".
@@ -107,6 +107,7 @@ final class ControllerCompiler
             '    public const DISPATCHER = '.var_export(Definition::of($dispatcher, $root), true).";\n}\n\n".
             "class ControllerDispatcher extends \\Illuminate\\Routing\\ControllerDispatcher\n{\n".
             '    private static array $__annealRoutePolicies = [];'."\n".
+            '    private static array $__annealDefinitions = [];'."\n".
             '    protected function resolveClassMethodDependencies(array $parameters, $instance, $method)'."\n    {\n".
             '        if (! (self::$__annealRoutePolicies[static::class] ??= \\Anneal\\Runtime\\RouteParameters::stock($this, ControllerDefinitions::DISPATCHER))) { return parent::resolveClassMethodDependencies($parameters, $instance, $method); }'."\n".
             '        switch ($instance::class.\'::\'.$method) {'."\n".implode("\n", $cases)."\n        }\n".

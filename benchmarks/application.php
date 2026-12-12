@@ -5,6 +5,7 @@ declare(strict_types=1);
 require dirname(__DIR__).'/vendor/autoload.php';
 
 use Anneal\Compiler\Compiler;
+use Anneal\Compiler\ValidationSuccessRecipe;
 use Anneal\Configuration;
 use Anneal\Project;
 use Anneal\Runtime\Artifact;
@@ -12,6 +13,28 @@ use Anneal\Support\Filesystem;
 use Illuminate\Container\Container;
 
 $smoke = in_array('--smoke', $argv, true);
+$exportFixture = in_array('--export-fixture', $argv, true);
+$retainFixture = false;
+$confirm = null;
+$requests = null;
+foreach ($argv as $argument) {
+    if (str_starts_with($argument, '--requests=')) {
+        if ($requests !== null) {
+            throw new InvalidArgumentException('Select one timed request count.');
+        }
+        $requests = filter_var(substr($argument, strlen('--requests=')), FILTER_VALIDATE_INT);
+        if ($requests === false || $requests < 1) {
+            throw new InvalidArgumentException('Timed requests must be a positive integer.');
+        }
+    }
+    if (str_starts_with($argument, '--confirm=')) {
+        if ($confirm !== null) {
+            throw new InvalidArgumentException('Select one confirmation mode.');
+        }
+        $confirm = substr($argument, strlen('--confirm='));
+    }
+}
+$requests ??= $smoke ? 3 : 1800;
 $resolution = in_array('--resolution', $argv, true);
 $cached = in_array('--cached-graphs', $argv, true);
 $assignments = in_array('--assignment-graphs', $argv, true);
@@ -78,6 +101,7 @@ SOURCE;
         $compiledModes['di-only'] = $compiledModes['instances'];
     }
     foreach ($compiledModes as $mode => $intrinsics) {
+        $intrinsics[] = 'http.middleware';
         $modePasses = $mode === 'di-only' ? ['container', 'graphs'] : ($mode === 'constructors' ? array_values(array_diff($passes, ['graphs'])) : $passes);
         $config = new Configuration($root, output: '.anneal-'.$mode, passes: $modePasses, intrinsics: $intrinsics);
         Project::load($config, false);
@@ -90,12 +114,12 @@ SOURCE;
         // The immutable mode must satisfy deployment verification before its small runtime header.
         Artifact::verify($root.'/.anneal-'.$mode);
     }
-    Filesystem::write($root.'/run.php', <<<'SOURCE'
-<?php
+    Filesystem::write($root.'/run.php', '<?php const ANNEAL_BENCHMARK_VALIDATION_EXPECTED = '.var_export(ValidationSuccessRecipe::supported(), true).";\n".<<<'SOURCE'
 $start = hrtime(true);
 require __DIR__.'/vendor/autoload.php';
 $mode = $argv[1];
 $smoke = $argv[2] === 'smoke';
+$requests = (int) ($argv[6] ?? ($smoke ? 3 : 1800));
 $resolution = $argv[3] === 'resolution';
 $graphs = $argv[4] === 'graphs' && $mode !== 'constructors';
 $cached = $argv[5] === 'cached';
@@ -130,6 +154,7 @@ $cycle = static function () use ($app, $kernel, $hash, &$expected) {
 };
 $pureReady = null;
 $cachedReady = null;
+$validationReady = null;
 $pureCallbacks = [];
 $cold = $cycle();
 for ($i = 0; $i < ($smoke ? 8 : 1024); $i++) { $cycle(); }
@@ -139,6 +164,11 @@ if ($mode !== 'native') {
         if ($mode === 'di-only') {
             if (str_contains($owner, '/.anneal-')) { throw new RuntimeException('DI-only control unexpectedly activated an SDK overlay: '.$class); }
         } elseif ($owner !== __DIR__.'/.anneal-'.$mode.'/framework/'.$file) { throw new RuntimeException('Combined SDK pass did not activate: '.$class); }
+    }
+    if ($mode !== 'di-only' && ANNEAL_BENCHMARK_VALIDATION_EXPECTED) {
+        $validator = $app->make('validator')->make(['name' => 'Example', 'items' => [1, 2, 3]], ['name' => 'required|string|min:2|max:30', 'items' => 'required|array']);
+        $validationReady = method_exists($validator, '__anneal_builtinSuccess') && (new ReflectionMethod($validator, '__anneal_builtinSuccess'))->invoke($validator);
+        if (!$validationReady) { throw new RuntimeException('Builtin validation success protocol did not activate.'); }
     }
     if ($resolution) {
         $resolutionPolicies = (new ReflectionClass($app))->getStaticPropertyValue('__annealResolutionPolicies');
@@ -167,7 +197,7 @@ if ($mode !== 'native') {
         $rootMethod = '__annealMixed_'.substr(hash('sha256', \ApplicationBenchmark\Graph::class), 0, 20);
         $cachedReady = ['branch' => (new ReflectionMethod($app, $branchMethod))->invoke($app) instanceof \ApplicationBenchmark\Branch,
             'root' => (new ReflectionMethod($app, $rootMethod))->invoke($app) instanceof \ApplicationBenchmark\Graph];
-        if (!$cachedReady['branch']) { throw new RuntimeException('Cached dependency branch did not activate.'); }
+        if (!$cachedReady['branch'] || !$cachedReady['root']) { throw new RuntimeException('Recursive cached dependency graph did not activate.'); }
     }
     $policy = (new ReflectionClass($app))->getStaticPropertyValue('__annealBuildCallbacks');
     if (($policy[$app::class] ?? null) !== true) { throw new RuntimeException('Constructor plans did not activate.'); }
@@ -181,7 +211,7 @@ if ($mode !== 'native') {
     }
 }
 $samples = [];
-for ($round = 0; $round < ($smoke ? 1 : 9); $round++) { for ($i = 0; $i < ($smoke ? 3 : 200); $i++) { $samples[] = $cycle(); } }
+for ($i = 0; $i < $requests; $i++) { $samples[] = $cycle(); }
 $di = [];
 $rootBuilds = 0;
 $rootBuildCallbacks = null;
@@ -215,8 +245,14 @@ sort($samples); $count = count($samples);
 $status = function_exists('opcache_get_status') ? opcache_get_status(false) : false;
 $usage = function_exists('getrusage') ? getrusage() : [];
 $rss = isset($usage['ru_maxrss']) ? $usage['ru_maxrss'] / (PHP_OS_FAMILY === 'Darwin' ? 1048576 : 1024) : null;
-echo json_encode(['mode' => $mode, 'cached_graph_ready' => $cachedReady, 'pure_graph_ready' => $pureReady, 'pure_callback_boundaries' => $pureCallbacks, 'di_transient_ns' => $di['transient'][intdiv(count($di['transient']), 2)], 'di_nested_ns' => $di['nested'][intdiv(count($di['nested']), 2)], 'di_root_build_ns' => $di['root-build'][intdiv(count($di['root-build']), 2)], 'root_build_callbacks' => $rootBuildCallbacks, 'di_singleton_ns' => $di['singleton'][intdiv(count($di['singleton']), 2)], 'php' => PHP_VERSION, 'opcache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false, 'requests' => $count, 'throughput' => $count * 1e9 / array_sum($samples), 'p50_us' => $samples[(int) floor(($count - 1) * 0.50)] / 1000, 'p95_us' => $samples[(int) floor(($count - 1) * 0.95)] / 1000, 'p99_us' => $samples[(int) floor(($count - 1) * 0.99)] / 1000, 'setup_ms' => $setup / 1e6, 'activation_ms' => $activation / 1e6, 'cold_request_ms' => $cold / 1e6, 'cold_start_ms' => ($setup + $cold) / 1e6, 'php_peak_mib' => memory_get_peak_usage(true) / 1048576, 'rss_peak_mib' => $rss, 'opcache_mib' => ($status['memory_usage']['used_memory'] ?? 0) / 1048576, 'response_hash' => hash_final($hash)], JSON_THROW_ON_ERROR);
+echo json_encode(['mode' => $mode, 'validation_success_ready' => $validationReady, 'cached_graph_ready' => $cachedReady, 'pure_graph_ready' => $pureReady, 'pure_callback_boundaries' => $pureCallbacks, 'di_transient_ns' => $di['transient'][intdiv(count($di['transient']), 2)], 'di_nested_ns' => $di['nested'][intdiv(count($di['nested']), 2)], 'di_root_build_ns' => $di['root-build'][intdiv(count($di['root-build']), 2)], 'root_build_callbacks' => $rootBuildCallbacks, 'di_singleton_ns' => $di['singleton'][intdiv(count($di['singleton']), 2)], 'php' => PHP_VERSION, 'opcache' => $status['opcache_enabled'] ?? false, 'jit' => $status['jit']['on'] ?? false, 'requests' => $count, 'throughput' => $count * 1e9 / array_sum($samples), 'p50_us' => $samples[(int) floor(($count - 1) * 0.50)] / 1000, 'p95_us' => $samples[(int) floor(($count - 1) * 0.95)] / 1000, 'p99_us' => $samples[(int) floor(($count - 1) * 0.99)] / 1000, 'setup_ms' => $setup / 1e6, 'activation_ms' => $activation / 1e6, 'cold_request_ms' => $cold / 1e6, 'cold_start_ms' => ($setup + $cold) / 1e6, 'php_peak_mib' => memory_get_peak_usage(true) / 1048576, 'rss_peak_mib' => $rss, 'opcache_mib' => ($status['memory_usage']['used_memory'] ?? 0) / 1048576, 'response_hash' => hash_final($hash)], JSON_THROW_ON_ERROR);
 SOURCE);
+    if ($exportFixture) {
+        $retainFixture = true;
+        echo $root."\n";
+
+        return;
+    }
     $command = [PHP_BINARY];
     foreach (['opcache.enable_cli', 'opcache.jit', 'opcache.jit_buffer_size'] as $option) {
         $command = [...$command, '-d', $option.'='.ini_get($option)];
@@ -232,11 +268,20 @@ SOURCE);
         $modes[] = 'instances';
         $modes[] = 'di-only';
     }
+    if ($confirm !== null) {
+        if ($confirm === 'native' || ! in_array($confirm, $modes, true)) {
+            throw new InvalidArgumentException('Confirmation mode must be an enabled compiled mode: '.implode(', ', array_diff($modes, ['native'])));
+        }
+        $modes = ['native', $confirm];
+        $trials = $smoke ? 2 : 20;
+    }
     $raw = [];
     for ($trial = 0; $trial < $trials; $trial++) {
-        $order = [...array_slice($modes, $trial), ...array_slice($modes, 0, $trial)];
+        $order = $confirm === null
+            ? [...array_slice($modes, $trial), ...array_slice($modes, 0, $trial)]
+            : ($trial % 2 === 0 ? $modes : array_reverse($modes));
         foreach ($order as $mode) {
-            $process = proc_open([...$command, '-d', 'opcache.file_update_protection=0', $root.'/run.php', $mode, $smoke ? 'smoke' : 'measure', $resolution ? 'resolution' : 'constructors', $graphs ? 'graphs' : 'constructors', $cached ? 'cached' : 'transient'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+            $process = proc_open([...$command, '-d', 'opcache.file_update_protection=0', $root.'/run.php', $mode, $smoke ? 'smoke' : 'measure', $resolution ? 'resolution' : 'constructors', $graphs ? 'graphs' : 'constructors', $cached ? 'cached' : 'transient', (string) $requests], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
             $output = stream_get_contents($pipes[1]);
             $error = stream_get_contents($pipes[2]);
             fclose($pipes[1]);
@@ -277,17 +322,47 @@ SOURCE);
         $summary['throughput_max'] = max(array_column($rows, 'throughput'));
         $results[$mode] = $summary;
     }
+    $confirmation = null;
+    if ($confirm !== null) {
+        $pairs = [];
+        $logs = [];
+        for ($trial = 1; $trial <= $trials; $trial++) {
+            $rows = array_values(array_filter($raw, static fn ($row) => $row['trial'] === $trial));
+            $byMode = array_column($rows, null, 'mode');
+            $ratio = $byMode[$confirm]['throughput'] / $byMode['native']['throughput'];
+            $logs[] = log($ratio);
+            $pairs[] = ['trial' => $trial, 'order' => array_column($rows, 'mode'),
+                'native_throughput' => $byMode['native']['throughput'],
+                'compiled_throughput' => $byMode[$confirm]['throughput'], 'throughput_ratio' => $ratio];
+        }
+        $mean = array_sum($logs) / count($logs);
+        $variance = array_sum(array_map(static fn ($value) => ($value - $mean) ** 2, $logs)) / (count($logs) - 1);
+        // Prespecified one-sided 95% Student t lower bound, df=19 for 20 pairs.
+        $lower = $smoke ? null : exp($mean - 1.7291328 * sqrt($variance / count($logs)));
+        $confirmation = ['mode' => $confirm, 'measurement' => 'synthetic_in_process_http_kernel_no_network',
+            'pairs' => $pairs, 'pair_count' => count($pairs), 'geometric_mean_throughput_ratio' => exp($mean),
+            'mean_log_throughput_ratio' => $mean, 'log_ratio_sample_standard_deviation' => sqrt($variance),
+            'confidence_level' => $smoke ? null : 0.95, 'confidence_sidedness' => 'one-sided',
+            'student_t_degrees_of_freedom' => $smoke ? null : 19, 'student_t_critical_value' => $smoke ? null : 1.7291328,
+            'throughput_ratio_lower_bound' => $lower, 'required_throughput_ratio' => 1.30,
+            'accepted' => $smoke ? null : $lower >= 1.30];
+    }
     if (in_array('--json', $argv, true)) {
-        echo json_encode(['smoke' => $smoke, 'cached_graphs' => $cached, 'assignment_graphs' => $assignments, 'resolution' => $resolution, 'graphs' => $graphs, 'trials' => $trials, 'results' => array_values($results), 'samples' => $raw], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n";
+        echo json_encode(['smoke' => $smoke, 'cached_graphs' => $cached, 'assignment_graphs' => $assignments, 'resolution' => $resolution, 'graphs' => $graphs, 'trials' => $trials, 'requests_per_process' => $requests, 'confirmation' => $confirmation, 'results' => array_values($results), 'samples' => $raw], JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR)."\n";
     } elseif ($smoke) {
         echo "PASS: native/compiled HTTP response streams, active application DI and SDK plans, scoped reset and singleton identity.\n";
     } else {
         $runtime = $results['native'];
-        echo 'PHP '.$runtime['php'].'; OPcache '.($runtime['opcache'] ? 'on' : 'off').'; JIT '.($runtime['jit'] ? 'on' : 'off').'; fresh process per mode; 1,024 warmup + 1,800 timed requests; '.$trials." counterbalanced trials (one short correctness trial with --smoke).\n";
+        echo 'PHP '.$runtime['php'].'; OPcache '.($runtime['opcache'] ? 'on' : 'off').'; JIT '.($runtime['jit'] ? 'on' : 'off').'; fresh process per mode; 1,024 warmup + '.$requests.' timed requests; '.$trials." counterbalanced trials (one short correctness trial with --smoke).\n";
         echo "Synthetic in-process HTTP kernel: validation, DI, middleware, events and jobs; no database/network. Verification excluded from timing.\n";
         printf("%-12s %9s %9s %9s %10s %10s %10s %10s\n", 'Mode', 'req/s', 'p50 us', 'p95 us', 'cold ms', 'PHP MiB', 'RSS MiB', 'cache MiB');
         foreach ($results as $mode => $result) {
             printf("%-12s %9.0f %9.1f %9.1f %10.1f %10.1f %10s %10.1f\n", $mode, $result['throughput'], $result['p50_us'], $result['p95_us'], $result['cold_start_ms'], $result['php_peak_mib'], $result['rss_peak_mib'] === null ? 'n/a' : sprintf('%.1f', $result['rss_peak_mib']), $result['opcache_mib']);
+        }
+        if ($confirmation !== null) {
+            printf("Confirmation %s: paired geometric mean %.3fx; one-sided 95%% lower bound %.3fx; >=1.30x %s.\n",
+                $confirm, $confirmation['geometric_mean_throughput_ratio'], $confirmation['throughput_ratio_lower_bound'],
+                $confirmation['accepted'] ? 'PASS' : 'NOT MET');
         }
         echo 'Application DI (median ns per make, '.($cached ? 'two fresh objects with one cached dependency' : 'transient four-object graph')." and warm singleton control):\n";
         foreach ($results as $mode => $result) {
@@ -295,5 +370,7 @@ SOURCE);
         }
     }
 } finally {
-    Filesystem::remove($root);
+    if (! $retainFixture) {
+        Filesystem::remove($root);
+    }
 }

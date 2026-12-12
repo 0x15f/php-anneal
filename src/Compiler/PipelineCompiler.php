@@ -126,6 +126,9 @@ final class PipelineCompiler
             $carry->stmts[] = $statement;
         }
         $strings = PipelineStrings::specialize($framework->declaration, array_keys($pipes), $pipelines, $stockHelpers);
+        if ($stockHelpers) {
+            PipelineArguments::specialize($framework->declaration);
+        }
         $this->diagnostics[] = new Diagnostic('pipelines', $strings ? 'compiled' : 'fallback', 'literal-pipe-strings',
             $strings ? 'Bare middleware class names have compiled parse results; parameterized names and custom pipeline parsers remain live.' : 'Installed pipe-string parser policy is unsupported; native parsing remains live.');
         $result = $framework->generate();

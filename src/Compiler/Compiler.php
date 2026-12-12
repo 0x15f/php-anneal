@@ -22,7 +22,7 @@ final class Compiler
 {
     public const VERSION = '0.1.0-dev';
 
-    public const FORMAT = 75;
+    public const FORMAT = 76;
 
     public function run(Configuration $config, bool $write = true, ?object $application = null): array
     {
@@ -71,6 +71,10 @@ final class Compiler
             $constructorClasses = $classes;
             if (in_array('graphs', $config->passes, true)) {
                 $constructorClasses = array_values(array_unique([...$classes, ...array_filter(array_column($dependencyGraph['nodes'], 'concrete'), 'is_string')]));
+                sort($constructorClasses);
+            }
+            if (in_array('http.middleware', $config->intrinsics, true)) {
+                $constructorClasses = array_values(array_unique([...$constructorClasses, ...HttpRoots::classes()]));
                 sort($constructorClasses);
             }
             $generated['BuildsServices.php'] = $container->compile($constructorClasses, $config->root, in_array('attributes.noop', $config->intrinsics, true), $stockHelpers);
@@ -265,6 +269,11 @@ final class Compiler
             $frameworkOverlays['map'] += $validatorFiles['map'];
             $generated += $validatorFiles['files'];
             $diagnostics = [...$diagnostics, ...$validators->diagnostics];
+            $parser = new ValidationRuleParserCompiler;
+            $parserFiles = $parser->compile($config->root, $stockHelpers);
+            $frameworkOverlays['map'] += $parserFiles['map'];
+            $generated += $parserFiles['files'];
+            $diagnostics = [...$diagnostics, ...$parser->diagnostics];
         }
         if (in_array('routes', $config->passes, true)) {
             $routes = new RouteCompiler;

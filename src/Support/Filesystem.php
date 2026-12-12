@@ -14,15 +14,31 @@ final class Filesystem
         $path = $root.'/'.$relative;
         // Resolve existing ancestors too, so an output symlink cannot escape.
         $ancestor = $path;
-        while (! file_exists($ancestor) && ! is_link($ancestor)) {
+        while (true) {
+            while (! file_exists($ancestor) && ! is_link($ancestor)) {
+                $parent = dirname($ancestor);
+                if ($parent === $ancestor) {
+                    throw new RuntimeException('Cannot resolve project path.');
+                }
+                $ancestor = $parent;
+            }
+            $resolved = realpath($ancestor);
+            if ($resolved !== false) {
+                break;
+            }
+            // A competing cleaner can remove an observed ancestor before
+            // realpath(). Only a vanished path may move to its parent.
+            clearstatcache(true, $ancestor);
+            if (file_exists($ancestor) || is_link($ancestor)) {
+                throw new RuntimeException('Path escapes the project directory.');
+            }
             $parent = dirname($ancestor);
             if ($parent === $ancestor) {
                 throw new RuntimeException('Cannot resolve project path.');
             }
             $ancestor = $parent;
         }
-        $resolved = realpath($ancestor);
-        if ($resolved === false || ($resolved !== $root && ! str_starts_with($resolved, $root.'/'))) {
+        if ($resolved !== $root && ! str_starts_with($resolved, $root.'/')) {
             throw new RuntimeException('Path escapes the project directory.');
         }
 

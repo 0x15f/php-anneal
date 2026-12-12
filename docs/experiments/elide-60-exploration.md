@@ -6,7 +6,7 @@ new acceptance criterion. The published alpha results remain separate.
 
 ## Socket exploration
 
-Both runs used the existing synthetic application, native Laravel baseline,
+These runs used the existing synthetic application, native Laravel baseline,
 stock compiler configuration, PHP 8.4.7 / Laravel 13.46, OPcache and tracing JIT.
 Each completed four alternating pairs of 10,000 requests per worker, concurrency
 eight, 256 network warmup requests and 1,024 internal warmup requests. All 80,000
@@ -17,6 +17,7 @@ worker settings were checked; the runs used separate frozen source trees.
 | --- | ---: | ---: | ---: | --- |
 | `ed620b256f39511b6295551d4176a84f212a4079` | 1.571652 | 3,345.51 | 5,260.71 | No |
 | Development snapshot, December 12 2026, 08:43 UTC | 1.514735 | 3,500.51 | 5,283.06 | No |
+| `d936ad04c4e7ace596630cd8e139c8b498ea43b9` (format 81) | 1.602262 | 3,413.87 | 5,481.53 | No |
 
 The development snapshot includes owned SDK callback compilation and additional
 model-storage, validation MessageBag lifecycle and FormRequest source guards.
@@ -25,10 +26,16 @@ effect of callback compilation: both native throughput and compiled code changed
 Four pairs do not satisfy the preregistered sample count, and no accepted lower
 bound is reported.
 
+The format 81 run includes source-targeted method dispatch and bounded validation
+path metadata. Its four ratios were 1.60426, 1.53208, 1.60707 and 1.66857. A point
+estimate above 1.60 does not establish the required conservative lower bound;
+the fixed confirmation has not run for this candidate.
+
 Raw result SHA-256 identifiers retained with the experiment records:
 
 - Checkpoint: `c663665203f42aff11ab113186f0189eb5510c29aea7c2518fce3e3ce3267513`.
 - Development: `a130b7ea15b19fb9f91039e9e52284ba617f350080cad695c6aca8ac930406cf`.
+- Format 81: `af86d75d99cde71af2721a7090c4f496034f6740418db6d0b37b92729100c159`.
 
 These identifiers identify retained local evidence; they are not links to
 published, independently reproducible artifacts. Final confirmation requires a
@@ -65,6 +72,20 @@ All four block comparisons favored the smaller dispatcher: +4.21%, +2.87%,
 +3.17% and +1.50% full-kernel throughput, averaging +2.94%. Every response and
 activation check passed. This supports implementing source-targeted selection;
 it does not establish a socket gain or satisfy the 60% acceptance criterion.
+
+A later balanced experiment reduced controller dependency dispatch and SDK action
+catalogs separately. Despite substantially fewer opcodes, temporary-slot counts
+did not fall. Geometric throughput changes were +0.14%, −1.36% and +1.52% for
+dependency dispatch, action catalogs and both respectively; all uncertainty
+intervals crossed zero. These variants were not promoted. All 64,000 kernel
+responses and activation/source checks passed.
+
+A separate bounded native-build `ReflectionClass` cache also failed to establish
+a gain: −0.41% geometric throughput across four ABBA blocks. It preserved fresh
+parameter/attribute reflection and corrected two custom by-reference helper
+cases before timing, but the metadata lookup cost offset the allocation saving.
+All 64,000 kernel responses and activation/source checks passed. The prototype
+remains outside production source.
 
 ## Safe model primitive reads
 
